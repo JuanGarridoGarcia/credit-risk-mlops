@@ -111,11 +111,14 @@ def paired_bootstrap(
     resamples: int = RESAMPLES,
     seed: int = 0,
     stratify: bool = True,
+    level: float = LEVEL,
 ) -> Comparison:
     """Compare two models' predictions on the same loans (D-075).
 
     Each resample draws the loans with replacement (keeping the number of defaults when
     ``stratify``), scores both models on the *same* draw and keeps the improvement.
+    ``level`` is the width of the interval: 95% to decide (D-075), 80% for a step of the
+    experiment of engineered features, which a confirmation at 95% follows (D-162).
     """
     score = METRICS[metric]
     sign = 1.0 if HIGHER_IS_BETTER[metric] else -1.0
@@ -124,7 +127,7 @@ def paired_bootstrap(
     for i in range(resamples):
         idx = _resample(y, rng, stratify)
         improvements[i] = sign * (score(y[idx], new[idx]) - score(y[idx], current[idx]))
-    tail = (1 - LEVEL) / 2 * 100
+    tail = (1 - level) / 2 * 100
     low, high = np.nanpercentile(improvements, [tail, 100 - tail])
     return Comparison(
         metric=metric,

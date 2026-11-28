@@ -20,6 +20,7 @@ from lightgbm import LGBMRegressor, early_stopping
 from sklearn.linear_model import Ridge
 
 from credit_risk.compare import Comparison, choose, paired_bootstrap, rmse
+from credit_risk.features import FEATURES
 from credit_risk.model import LGDModel, Matrix, Prepare
 from credit_risk.snapshot import LGD, SPLIT
 from credit_risk.train import (
@@ -77,8 +78,13 @@ def fit_level(model: LGDModel, validation: pl.DataFrame) -> LGDModel:
     return dataclasses.replace(model, shift=gap)
 
 
-def fit_ridge(train: pl.DataFrame, alpha: float, terms: tuple[int, ...]) -> LGDModel:
-    prepare = Prepare("linear").fit(train)
+def fit_ridge(
+    train: pl.DataFrame,
+    alpha: float,
+    terms: tuple[int, ...],
+    features: tuple[str, ...] = FEATURES,
+) -> LGDModel:
+    prepare = Prepare("linear", features).fit(train)
     estimator = Ridge(alpha=alpha).fit(prepare.transform(train), _y(train))
     return LGDModel("ridge", terms, prepare, estimator, params={"alpha": alpha})
 
@@ -90,8 +96,9 @@ def fit_lightgbm(
     n_estimators: int,
     terms: tuple[int, ...],
     stop_on: pl.DataFrame | None = None,
+    features: tuple[str, ...] = FEATURES,
 ) -> LGDModel:
-    prepare = Prepare("trees").fit(train)
+    prepare = Prepare("trees", features).fit(train)
     estimator = LGBMRegressor(
         objective="regression",
         n_estimators=n_estimators,
@@ -124,11 +131,12 @@ def search_ridge(
     inner_validation: pl.DataFrame,
     terms: tuple[int, ...],
     seen: Seen | None = None,
+    features: tuple[str, ...] = FEATURES,
 ) -> Search:
     trials = []
     for alpha in RIDGE_GRID:
         _record(seen, inner_train, inner_validation)
-        model = fit_ridge(inner_train, alpha, terms)
+        model = fit_ridge(inner_train, alpha, terms, features)
         trials.append(({"alpha": alpha}, -_rmse(model, inner_validation)))
     params, score = max(trials, key=lambda t: t[1])
     return Search(params, score, trials)
@@ -141,6 +149,7 @@ def search_lightgbm(
     terms: tuple[int, ...],
     seen: Seen | None = None,
     trials: int = LIGHTGBM_TRIALS,
+    features: tuple[str, ...] = FEATURES,
 ) -> Search:
     import optuna  # training only: not in the serve image (D-078)
 
@@ -157,7 +166,9 @@ def search_lightgbm(
             "reg_lambda": trial.suggest_float("reg_lambda", 1e-3, 10.0, log=True),
         }
         _record(seen, inner_train, inner_validation)
-        model = fit_lightgbm(inner_train, params, seed, MAX_TREES, terms, inner_validation)
+        model = fit_lightgbm(
+            inner_train, params, seed, MAX_TREES, terms, inner_validation, features
+        )
         n = int(model.estimator.best_iteration_ or MAX_TREES)
         score = -_rmse(model, inner_validation)
         done.append(({**params, "n_estimators": n}, score))
@@ -191,9 +202,10 @@ def train_lgd(
     params: dict[str, dict[str, Any]] | None = None,
     seen: Seen | None = None,
     trials: int = LIGHTGBM_TRIALS,
+    features: tuple[str, ...] = FEATURES,
 ) -> LGDTraining:
     """Run the LGD procedure on ``frame`` (from :func:`credit_risk.train.prepare_frame`,
-    with the ``lgd`` column) for the terms the PD covers."""
+    with the ``lgd`` column) for the terms the PD covers, on ``features`` (D-160)."""
     rows = lgd_rows(frame)
     train = rows.filter(pl.col(SPLIT) == "train")
     validation = rows.filter(pl.col(SPLIT) == "validation")
@@ -203,15 +215,15 @@ def train_lgd(
         # Scored only on the terms the PD covers, as validation is below: the LGD of any
         # other term is null and its error has no value (E-065). Training keeps every term.
         inner_validation = inner_validation.filter(pl.col("term").is_in(list(terms)))
-        searches["ridge"] = search_ridge(inner_train, inner_validation, terms, seen)
+        searches["ridge"] = search_ridge(inner_train, inner_validation, terms, seen, features)
         searches["lightgbm"] = search_lightgbm(
-            inner_train, inner_validation, seed, terms, seen, trials
+            inner_train, inner_validation, seed, terms, seen, trials, features
         )
         params = {name: dict(s.params) for name, s in searches.items()}
-    ridge = fit_ridge(train, params["ridge"]["alpha"], terms)
+    ridge = fit_ridge(train, params["ridge"]["alpha"], terms, features)
     lgbm_params = dict(params["lightgbm"])
     n_estimators = int(lgbm_params.pop("n_estimators"))
-    lightgbm = fit_lightgbm(train, lgbm_params, seed, n_estimators, terms)
+    lightgbm = fit_lightgbm(train, lgbm_params, seed, n_estimators, terms, features=features)
     baseline = fit_baseline(train, terms)
     covered = validation.filter(pl.col("term").is_in(list(terms)))
     # The level of every model, the baseline included, is set on validation (D-094).

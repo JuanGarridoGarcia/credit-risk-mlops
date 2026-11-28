@@ -166,6 +166,12 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-156](#d-156) | 2026-11-26 | 6.2 | The values of the thresholds, by rules written before reading the study | Active |
 | [D-157](#d-157) | 2026-11-26 | 6.2 | The study of the thresholds runs whole in CI, on the history of the clock tests with dates of its own | Active |
 | [D-158](#d-158) | 2026-11-28 | 6.2 | A fresh start with no champion yet is an `info`, recorded and never delivered; a champion lost after serving stays an error | Active |
+| [D-159](#d-159) | 2026-11-28 | 6.2 | Engineered features: a closed list of seven candidates, each with a meaning an analyst can explain, written before measuring | Active |
+| [D-160](#d-160) | 2026-11-28 | 6.2 | The candidates are chosen on the inner split of the training data and confirmed once on validation by the rule of D-075 | Active |
+| [D-161](#d-161) | 2026-11-28 | 6.2 | Forward selection, for the PD and the LGD apart, with the whole procedure each time | Active |
+| [D-162](#d-162) | 2026-11-28 | 6.2 | A candidate passes a step if the 80% paired bootstrap interval of its improvement is above zero | Active |
+| [D-163](#d-163) | 2026-11-28 | 6.2 | The new features of the PD keep fixed directions, as those of D-080; the instalment and the LGD have none | Active |
+| [D-164](#d-164) | 2026-11-28 | 6.2 | The selection runs once, at T0; what it accepts is the second version of the features, fixed for every retraining | Active |
 
 ## Decisions
 
@@ -1847,3 +1853,63 @@ Date: 2026-11-28 · Step: 6.2 · Status: Active
 - **Alternatives considered**: (B) the same case as a `warning`: a smaller change, but it is still delivered on every fresh start; (C) leave it as it is: no work, a false error every fresh start, and F8 (the public demo) will start from empty more than once.
 - **Why**: chosen by Juan. It says what the state is, the normal wait before the first training; if that training fails, its own `flow_failed` is already an error, so nothing is hidden.
 - **Consequences**: the Alerts panel of Grafana shows it like any other row; T32.4 already checks that an `info` is never delivered. Tests T34.1 to T34.3.
+
+### D-159 Engineered features: a closed list of seven candidates, each with a meaning an analyst can explain, written before measuring
+
+Date: 2026-11-28 · Step: 6.2 (before 6.3) · Status: Active
+
+- **Context**: the models received the 30 listing features as they come (D-063), plus what the model learns inside (filling gaps, encoding, scaling); no feature had been built from them. The exam 2014 to 2018 showed the PD under-predicting more and more. Ratios a credit analyst uses could help in every cohort, not only the first, so Juan decided to test them now, before step 6.3, and to measure the exam before and after.
+- **Decision**: (A) a closed list of seven candidates, written before anything was measured, the same for the PD and the LGD: the instalment recomputed by the amortisation formula, payment to income, loan to income, log of the income, revolving balance to income, the DTI with this loan's instalment added, and the sub grade as a number from 1 (A1) to 35 (G5). Each is computed from the 30 features only, so it is visible at listing. **They were chosen because each has a meaning that can be explained** to someone who is not a data scientist (how much of the monthly income the loan takes, how large it is for the borrower, how much card debt the borrower already carries), so whatever enters the model can be defended in words.
+- **Alternatives considered**: (B) an automatic search over hundreds of products and ratios of the features, keeping the winners: high risk of winners by chance, and a winner such as "open accounts times the square of the FICO" explains nothing; (C) the list of A, open to new candidates after seeing the first results: the list would be shaped by the results it is meant to test.
+- **Why**: chosen by Juan, explicitly because these variables let us explain things. A short list fixed in advance keeps the risk of winning by chance small, and every feature that enters keeps a business meaning for the model card, the explanations (F3) and the public demo (F8).
+- **Consequences**: `credit_risk.features.CANDIDATES` and `CANDIDATE_SOURCES`; a ratio over an income missing, zero or negative is missing, never infinite. The instalment is rounded to cents, so one listing and a whole month give the same value ([E-068](errors.md#e-068)). The original `installment` stays out (funded amount leak, F3). Tests T35.1 and T35.2; the full explanation in [features.md](features.md).
+
+### D-160 The candidates are chosen on the inner split of the training data and confirmed once on validation by the rule of D-075
+
+Date: 2026-11-28 · Step: 6.2 (before 6.3) · Status: Active
+
+- **Context**: choosing among seven candidates on validation would make validation part of the training: after many comparisons, one wins there by chance, and the same split would then judge it.
+- **Decision**: (A) the choice is made inside the training split, on its inner split (the last six listing months of each term, D-073), and the set chosen is then compared once on validation against today's procedure, by the rule of every decision of the project (D-075: the 95% paired bootstrap interval of the improvement above zero). If nothing was chosen, validation is not looked at.
+- **Alternatives considered**: (B) each candidate tested on validation with a stricter interval (99.3%, Bonferroni for seven): validation chooses and judges at once, and so strict a bar probably lets nothing in; (C) backtesting at several cutoffs before T0, keeping what wins in most: the older cutoffs have few matured loans, and it multiplies the cost.
+- **Why**: chosen by Juan. Selection and judgement use different rows, as hyperparameters already do (D-073), and the final test is the same one every model passed.
+- **Consequences**: `selection.inner_frame` and `selection.confirm`. T35.4 checks that no validation row reaches the selection and that only a target that chose something is confirmed; T35.5 checks the confirmation.
+
+### D-161 Forward selection, for the PD and the LGD apart, with the whole procedure each time
+
+Date: 2026-11-28 · Step: 6.2 (before 6.3) · Status: Active
+
+- **Context**: several candidates carry the same information (payment to income and DTI after the loan both hold the instalment over the income), so adding every one that helps alone would add copies.
+- **Decision**: (A) forward selection. From today's features, each candidate left is added in turn; the one that improves the score most enters (by the rule of D-162) and the step repeats on top of it, until none passes. PD and LGD are selected apart, and each trial runs the whole procedure of its target, search of hyperparameters included (D-067 for the PD, D-087 for the LGD). The PD is scored by the AUC, the LGD by the RMSE.
+- **Alternatives considered**: (B) each candidate measured alone on top of the 30, all that improve entering together: overlapping candidates enter together; (C) all seven or none, letting the regularisation switch off the useless ones: LightGBM has no such switch, and a weak candidate could sink a good one.
+- **Why**: chosen by Juan. Once a candidate is in, its copy no longer improves anything, so it stays out; every step is kept, so the path of the choice can be read afterwards.
+- **Consequences**: `selection.forward`. T35.3 checks it on made-up data: it takes the signal, leaves its noisier copy and the noise. A full run tries up to 28 sets per target, so `make features` takes long.
+
+### D-162 A candidate passes a step if the 80% paired bootstrap interval of its improvement is above zero
+
+Date: 2026-11-28 · Step: 6.2 (before 6.3) · Status: Active
+
+- **Context**: the inner validation has a few thousand loans, so a small improvement can be noise. A step needs a bar that rejects noise but is not as strict as the final test, which comes next anyway.
+- **Decision**: (A) a candidate passes a step if the 80% paired bootstrap interval of its improvement on the inner validation (D-075's bootstrap, 1,000 resamples, stratified for the PD) is above zero. Among those that pass, the one with the largest improvement enters. The final confirmation keeps 95%.
+- **Alternatives considered**: (B) any improvement, however small: more noise enters, and the confirmation is more likely to reject the whole set; (C) a fixed minimum set by hand (+0.002 of AUC, −0.001 of RMSE): it ignores how noisy each comparison is.
+- **Why**: chosen by Juan. A step only proposes; the 95% test on rows the selection never saw decides.
+- **Consequences**: `selection.STEP_LEVEL`; `compare.paired_bootstrap` takes the level of its interval. T35.3 checks that the step's interval is the 80% one.
+
+### D-163 The new features of the PD keep fixed directions, as those of D-080; the instalment and the LGD have none
+
+Date: 2026-11-28 · Step: 6.2 (before 6.3) · Status: Active
+
+- **Context**: the PD keeps the directions of D-080 (monotone constraints in LightGBM, signs checked and removed in the logistic regression, D-092), so that a model can never say that a higher interest rate lowers the risk. New features need the same guard, or the model could learn a reversed relation from noise.
+- **Decision**: (A) six candidates keep a direction in the PD: payment to income, loan to income, revolving balance to income, DTI after the loan and the sub grade number raise the risk; the log of the income lowers it. The instalment alone has no direction (a large instalment can go with a large income). The LGD keeps no directions, as before.
+- **Alternatives considered**: (B) no direction rules for the new features: the data decide alone, and a reversed relation could enter; (C) the same rules in the LGD as well: the LGD has never had them, and its relations with these ratios are not clear.
+- **Why**: chosen by Juan. The directions are the ones any analyst expects, and they keep the explanations of the model sensible.
+- **Consequences**: `model.CANDIDATE_DIRECTIONS`, and `model.DIRECTIONS` (the base directions and those of the candidates) used by the sign checks and the monotone constraints. T35.6.
+
+### D-164 The selection runs once, at T0; what it accepts is the second version of the features, fixed for every retraining
+
+Date: 2026-11-28 · Step: 6.2 (before 6.3) · Status: Active
+
+- **Context**: the system retrains every quarter (D-106). Choosing the features again each time would change the inputs of the models from one version to the next, and the monitoring, the API and the model cards would follow a moving list.
+- **Decision**: (A) the experiment runs once, on the training set at T0 (2014-01). The accepted candidates become `features.ENGINEERED`, part of `FEATURES` (the second version of the features), the same in training, in the API and in monitoring, for every retraining. Choosing again would be a new experiment and a new decision.
+- **Alternatives considered**: (B) select again at every retraining: features could change every quarter, and the exam would take about ten hours more; (C) fixed at T0 and selected again every January, with its confirmation: the same moving list, once a year.
+- **Why**: chosen by Juan. A fixed list keeps every version comparable and the system simple; the monitoring tells when the models drift.
+- **Consequences**: `make features` runs it on the exam's database at T0 and writes `reports/features/selection.json` and the tables of [features.md](features.md); T35.7 checks that it reads nothing after T0, that it is reproducible, and that the published result is its own. If something is accepted, the threshold study is run again with the rules of D-156 and then the exam, to compare before and after. Result of the run at T0 (2026-11-28): nothing accepted (payment to income entered the selection of the PD, but its confirmation interval on validation, [-0.0002, +0.0104], touches zero), so `ENGINEERED` stays empty and nothing needs to run again.

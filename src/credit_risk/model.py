@@ -20,7 +20,20 @@ import numpy.typing as npt
 import polars as pl
 from scipy.special import expit
 
-from credit_risk.features import CATEGORICAL, FEATURES, FICO, HISTORY, SCHEMA
+from credit_risk.features import (
+    CATEGORICAL,
+    DTI_AFTER_LOAN,
+    ENGINEERED,
+    FEATURES,
+    FICO,
+    HISTORY,
+    LOAN_TO_INCOME,
+    LOG_INCOME,
+    PAYMENT_TO_INCOME,
+    REVOLVING_TO_INCOME,
+    SCHEMA,
+    SUB_GRADE_NUMBER,
+)
 
 Matrix = npt.NDArray[np.float64]
 Kind = Literal["linear", "trees"]
@@ -28,7 +41,18 @@ Kind = Literal["linear", "trees"]
 #: D-070: a term is covered with at least this many defaults in training and in validation.
 MIN_DEFAULTS: Final = 200
 
-#: D-080: risk does not fall when these rise (+1) / does not rise when these rise (-1).
+#: D-163: the direction of each engineered candidate with an undisputed one (the PD only);
+#: the instalment alone has none: a large one may be a large loan of a large income.
+CANDIDATE_DIRECTIONS: Final = {
+    PAYMENT_TO_INCOME: 1,
+    LOAN_TO_INCOME: 1,
+    LOG_INCOME: -1,
+    REVOLVING_TO_INCOME: 1,
+    DTI_AFTER_LOAN: 1,
+    SUB_GRADE_NUMBER: 1,
+}
+#: D-080: risk does not fall when these rise (+1) / does not rise when these rise (-1);
+#: with the engineered features of the model that have a direction (D-163).
 MONOTONE: Final = {
     "int_rate": 1,
     "dti": 1,
@@ -39,7 +63,11 @@ MONOTONE: Final = {
     FICO: -1,
     "annual_inc": -1,
     HISTORY: -1,
+    **{c: CANDIDATE_DIRECTIONS[c] for c in ENGINEERED if c in CANDIDATE_DIRECTIONS},
 }
+#: Every direction a model of the PD is held to, candidates included: a model of the
+#: experiment of features (D-160) keeps the same rules as the one it would replace.
+DIRECTIONS: Final = {**MONOTONE, **CANDIDATE_DIRECTIONS}
 
 #: The grade-only baseline (D-004).
 BASELINE_FEATURES: Final = ("grade",)
@@ -222,8 +250,8 @@ def covered_terms(
 
 
 def monotone_constraints(prepare: Prepare) -> list[int]:
-    """LightGBM constraint per output column of ``prepare`` (D-080), 0 for the others."""
-    return [MONOTONE.get(c, 0) for c in prepare.names]
+    """LightGBM constraint per output column of ``prepare`` (D-080, D-163), 0 for the others."""
+    return [DIRECTIONS.get(c, 0) for c in prepare.names]
 
 
 def check_signs(model: PDModel) -> dict[str, bool]:

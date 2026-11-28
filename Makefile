@@ -13,7 +13,7 @@ DOCKER_BUILD_FLAGS ?=
 # Loads .env into the environment of a recipe line (the Python settings read it from there).
 LOAD_ENV := set -a && . ./.env && set +a
 
-.PHONY: help install lint format test build test-image up down test-integration clean audit check data publish test-data migrate ingest snapshot diff-cover notebooks train advance replay rollback exam calibrate
+.PHONY: help install lint format test build test-image up down test-integration clean audit check data publish test-data migrate ingest snapshot diff-cover notebooks train advance replay rollback exam calibrate features
 
 help: ## List the available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -85,6 +85,9 @@ exam: data migrate ## Exam of the alert thresholds (D-150): replay 2014-01 to 20
 
 calibrate: up ## Study of the alert thresholds on the exam's database at T0 (D-150); writes reports/thresholds and the tables of docs/thresholds.md
 	$(LOAD_ENV) && POSTGRES_DB=threshold_exam $(UV) python -m credit_risk.monitoring.calibrate --prefix exam-
+
+features: up ## Experiment of engineered features at T0 (D-159 to D-164) on the exam's database; writes reports/features and the tables of docs/features.md
+	$(LOAD_ENV) && POSTGRES_DB=threshold_exam $(UV) python -m credit_risk.selection
 
 notebooks: ## Run the audit notebook top to bottom; fails if its outputs differ from the committed ones (D-065)
 	$(UV) --group notebooks jupyter nbconvert --to notebook --execute --inplace notebooks/00_data_audit.ipynb

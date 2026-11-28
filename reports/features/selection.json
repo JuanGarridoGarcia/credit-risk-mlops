@@ -1,0 +1,217 @@
+{
+ "candidates": [
+  "instalment",
+  "payment_to_income",
+  "loan_to_income",
+  "log_income",
+  "revolving_to_income",
+  "dti_after_loan",
+  "sub_grade_number"
+ ],
+ "cutoff": "2014-01",
+ "lgd": {
+  "accepted": [],
+  "chosen": [],
+  "confirmation": null,
+  "metric": "rmse",
+  "steps": [
+   {
+    "added": null,
+    "trials": [
+     {
+      "candidate": "instalment",
+      "current": 0.25786,
+      "high": 5.6e-05,
+      "low": -0.000371,
+      "new": 0.258015,
+      "passed": false
+     },
+     {
+      "candidate": "payment_to_income",
+      "current": 0.25786,
+      "high": 0.000624,
+      "low": -0.000472,
+      "new": 0.257768,
+      "passed": false
+     },
+     {
+      "candidate": "loan_to_income",
+      "current": 0.25786,
+      "high": 0.000632,
+      "low": -0.000415,
+      "new": 0.257735,
+      "passed": false
+     },
+     {
+      "candidate": "log_income",
+      "current": 0.25786,
+      "high": 6.2e-05,
+      "low": -0.001415,
+      "new": 0.258542,
+      "passed": false
+     },
+     {
+      "candidate": "revolving_to_income",
+      "current": 0.25786,
+      "high": -0.000174,
+      "low": -0.001886,
+      "new": 0.258887,
+      "passed": false
+     },
+     {
+      "candidate": "dti_after_loan",
+      "current": 0.25786,
+      "high": 0.000339,
+      "low": -5.5e-05,
+      "new": 0.257718,
+      "passed": false
+     },
+     {
+      "candidate": "sub_grade_number",
+      "current": 0.25786,
+      "high": -6.4e-05,
+      "low": -0.000333,
+      "new": 0.25805,
+      "passed": false
+     }
+    ]
+   }
+  ],
+  "target": "lgd"
+ },
+ "pd": {
+  "accepted": [],
+  "chosen": [
+   "payment_to_income"
+  ],
+  "confirmation": {
+   "accepted": false,
+   "current": 0.677272,
+   "features": [
+    "payment_to_income"
+   ],
+   "high": 0.010418,
+   "low": -0.000221,
+   "new": 0.681902
+  },
+  "metric": "auc",
+  "steps": [
+   {
+    "added": "payment_to_income",
+    "trials": [
+     {
+      "candidate": "instalment",
+      "current": 0.627054,
+      "high": 0.000124,
+      "low": -0.000286,
+      "new": 0.626967,
+      "passed": false
+     },
+     {
+      "candidate": "payment_to_income",
+      "current": 0.627054,
+      "high": 0.030647,
+      "low": 0.00987,
+      "new": 0.647112,
+      "passed": true
+     },
+     {
+      "candidate": "loan_to_income",
+      "current": 0.627054,
+      "high": 0.006949,
+      "low": -0.001533,
+      "new": 0.629671,
+      "passed": false
+     },
+     {
+      "candidate": "log_income",
+      "current": 0.627054,
+      "high": 0.013741,
+      "low": 0.005543,
+      "new": 0.636715,
+      "passed": true
+     },
+     {
+      "candidate": "revolving_to_income",
+      "current": 0.627054,
+      "high": 0.002923,
+      "low": -0.001821,
+      "new": 0.627611,
+      "passed": false
+     },
+     {
+      "candidate": "dti_after_loan",
+      "current": 0.627054,
+      "high": 0.000561,
+      "low": -0.003159,
+      "new": 0.625723,
+      "passed": false
+     },
+     {
+      "candidate": "sub_grade_number",
+      "current": 0.627054,
+      "high": 0.00519,
+      "low": 0.002505,
+      "new": 0.630954,
+      "passed": true
+     }
+    ]
+   },
+   {
+    "added": null,
+    "trials": [
+     {
+      "candidate": "instalment",
+      "current": 0.647112,
+      "high": -0.008299,
+      "low": -0.027002,
+      "new": 0.629573,
+      "passed": false
+     },
+     {
+      "candidate": "loan_to_income",
+      "current": 0.647112,
+      "high": -0.007952,
+      "low": -0.026742,
+      "new": 0.629909,
+      "passed": false
+     },
+     {
+      "candidate": "log_income",
+      "current": 0.647112,
+      "high": -0.002705,
+      "low": -0.020694,
+      "new": 0.635508,
+      "passed": false
+     },
+     {
+      "candidate": "revolving_to_income",
+      "current": 0.647112,
+      "high": -0.006902,
+      "low": -0.025785,
+      "new": 0.630872,
+      "passed": false
+     },
+     {
+      "candidate": "dti_after_loan",
+      "current": 0.647112,
+      "high": -0.008398,
+      "low": -0.027191,
+      "new": 0.629533,
+      "passed": false
+     },
+     {
+      "candidate": "sub_grade_number",
+      "current": 0.647112,
+      "high": -0.004011,
+      "low": -0.022487,
+      "new": 0.63387,
+      "passed": false
+     }
+    ]
+   }
+  ],
+  "target": "pd"
+ },
+ "step_level": 0.8
+}

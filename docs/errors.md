@@ -75,6 +75,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-065](#e-065) | 2026-11-26 | 6.2 (exam) | The exam stopped at 2016-04: the inner search of the LGD scored loans of a term the PD does not cover, and every error was NaN | Serious |
 | [E-066](#e-066) | 2026-11-26 | 6.2 (exam) | Starting the exam again from nothing kept the models of the previous exam in MLflow, and its first month failed | Minor |
 | [E-067](#e-067) | 2026-11-26 | 6.2 (exam) | Stopping the exam left its API running alone; it wrote ten false `model_load_failed` errors into the exam's database | Minor |
+| [E-068](#e-068) | 2026-11-28 | 6.2 (features) | One listing and a whole month gave the new features with a different last digit | Minor |
 
 ## Errors
 
@@ -730,3 +731,13 @@ Date: 2026-11-26 · Step: 6.2 (exam of the thresholds) · Severity: minor
 - **Cause**: the exam had been stopped with SIGTERM to move it to another way of running (the machine is suspended while the session is idle, so the exam now runs as a task the session follows). SIGTERM ends Python at once, without running the `finally` of `api_process`, so the API of the exam kept running, orphaned, on the exam's database. Its standard error was a pipe whose reader had died: MLflow writes its download progress there, so every reload it attempted failed, and it recorded the failure as an alert.
 - **Fix**: the orphans were stopped. `tests/data/exam.py` turns SIGTERM into a normal exit, so the API is stopped with the exam. Checked: SIGTERM to a running exam stops its API within seconds and writes no alert. The ten rows stay in the exam's database as a record; the exam reads only the alerts of monitoring.
 - **Prevention**: the check above; the exam is now stopped and resumed only this way.
+
+<a id="e-068"></a>
+### E-068 One listing and a whole month gave the new features with a different last digit
+
+Date: 2026-11-28 · Step: 6.2 (engineered features, D-159) · Severity: minor
+
+- **Symptom**: T35.2, written to check that every candidate depends only on its own row, failed while being written: on 2,000 synthetic loans, the instalment computed for each loan alone differed from the one computed for the whole set on 652 loans, in the last binary digit. The payment to income also differed when divided by `annual_inc / 12`.
+- **Cause**: polars computes some operations on a whole column with vectorised code and on a single value in another way. `pow` (in the amortisation formula) and dividing a column by a number can then round the last digit differently. The logarithm and dividing one column by another gave the same result both ways. The 30 features of D-063 are not affected: the only arithmetic among them is the FICO midpoint, a division by 2, which is exact.
+- **Fix**: the instalment is rounded to cents, as Lending Club states it, so both ways give the same value; the ratios over the income are written as `12 * instalment / annual_inc` and `1200 * instalment / annual_inc`, never over `annual_inc / 12`. A first attempt, raising to the power by repeated squaring, still differed and made the expression slow (12 seconds), so it was dropped. Checked bit for bit on two samples of 5,000 loans.
+- **Prevention**: T35.2 compares a whole set with every row computed alone, for every candidate; T6.6 already does it for the 30 features. The API scores one listing and training a whole month, so a difference here would be a small training and serving skew.

@@ -42,6 +42,7 @@ Every test of the project, what it checks, where it lives and where it runs. Jua
 - [T32 Grafana](#t32-grafana)
 - [T33 Calibration and exam](#t33-calibration-and-exam)
 - [T34 Fresh start without champions](#t34-fresh-start-without-champions)
+- [T35 Engineered features](#t35-engineered-features)
 - [Change history](#change-history)
 
 ## How tests are organised
@@ -104,7 +105,8 @@ Changing what an approved test checks needs Juan's approval again. B6 fails if a
 | T32 Grafana | F6, step 6.2, second pull request | 6 | 2026-11-26 | [technical.md, F6](technical.md#second-pull-request-dashboards-and-alerts) |
 | T33 Calibration and exam | F6, step 6.2, second pull request; T33.5 and T33.6 after PR #22 | 6 | 2026-11-26 | [thresholds.md](thresholds.md), [technical.md, F6](technical.md#second-pull-request-dashboards-and-alerts) |
 | T34 Fresh start without champions | F6, step 6.2, after PR #23 | 3 | 2026-11-28 | [decisions.md, D-158](decisions.md#d-158) |
-| **Total** | | **235** | | |
+| T35 Engineered features | F6, before step 6.3, after PR #24 | 7 | 2026-11-28 | [features.md](features.md) |
+| **Total** | | **242** | | |
 
 ## B Foundations
 
@@ -586,6 +588,20 @@ F6, step 6.2, after PR #23 (D-158). The API on a registry with no champion yet, 
 | T34.2 | An API that served a pair and then finds no PD champion in the registry keeps serving the pair it had and records a `model_load_failed` error, not a `no_champion_yet` | `tests/unit/test_api.py::test_a_champion_gone_after_serving_is_still_an_error` | Unit | CI, image |
 | T34.3 | The migration accepts `no_champion_yet` with severity info and still refuses an unknown kind; that an info is never delivered is T32.4 | `tests/integration/test_alerting.py::test_the_kind_of_a_fresh_start_is_accepted_as_info` | Integration | CI |
 
+## T35 Engineered features
+
+F6, before step 6.3, after PR #24 (D-159 to D-164), written up in [features.md](features.md). T35.1 to T35.6 run in CI on synthetic data; T35.7 reads the database that `make exam` leaves and runs the whole experiment with the real number of trials, so it is local.
+
+| ID | What it checks | Functions | Kind | Runs in |
+|---|---|---|---|---|
+| T35.1 | Each candidate is computed as written: the instalment of 10,000 at 12% over 36 months is 332.14; payment to income, loan to income, log income, revolving to income and DTI after the loan on that loan; the sub grade number of A1, A5, B1 and G5 is 1, 5, 6 and 35, and of an unknown or missing sub grade is missing; a zero rate gives the amount over the months; with an income missing, zero or negative every ratio over it is missing, never infinite, and the instalment is still computed | `tests/unit/test_selection.py::test_each_candidate_is_computed_as_written` | Unit | CI, image |
+| T35.2 | Every source of every candidate is visible at listing in the data dictionary and is one of the 30 features; a whole set gives the same values, bit for bit, as every row computed alone ([E-068](errors.md#e-068)) | `tests/unit/test_selection.py::test_the_candidates_read_only_what_is_visible_at_listing` | Unit | CI, image |
+| T35.3 | On made-up data where the label follows `x` and `signal`, forward selection on top of `x` takes `signal`, leaves its noisier copy (which passes alone at the first step) and the noise, and stops; every trial is kept; a step uses the 80% interval, narrower than the 95% one | `tests/unit/test_selection.py::test_forward_selection_takes_the_signal_and_leaves_its_copy_and_the_noise` | Unit | CI, image |
+| T35.4 | On the synthetic training set, with a label in which the heaviest payments to income carry more risk: the inner frame holds exactly the training rows and its cutoff is six months earlier; every row the selection fits or scores on is a training row; the PD chooses the payment to income, and the confirmation on validation runs and accepts it; only a target that chose something is confirmed | `tests/unit/test_selection.py::test_the_selection_sees_only_training_rows_and_validation_only_confirms` | Unit | CI, image |
+| T35.5 | The confirmation accepts a set only when the 95% interval of the improvement on validation is above zero, and rejects one that does not change the predictions; with nothing chosen, validation is never asked for and nothing is accepted | `tests/unit/test_selection.py::test_the_confirmation_accepts_only_a_clear_improvement_on_validation` | Unit | CI, image |
+| T35.6 | The directions of the six candidates of D-163, none for the instalment; a logistic regression with every candidate keeps every sign at three strengths of regularisation, and LightGBM gets exactly the constraints of the directions | `tests/unit/test_selection.py::test_the_new_features_of_the_pd_keep_their_directions` | Unit | CI, image |
+| T35.7 | On the real data: the experiment asks only for the training set at T0, which holds no loan listed at T0 or later; run again it gives the committed `reports/features/selection.json`, and the tables of `docs/features.md` are those of that report | `tests/data/test_selection_data.py::test_the_experiment_at_t0_reads_nothing_later_and_its_published_result_is_its_own` | Data | Local |
+
 ## Change history
 
 | Date | Test | Change | Why |
@@ -637,3 +653,4 @@ F6, step 6.2, after PR #23 (D-158). The API on a registry with no champion yet, 
 | 2026-11-26 | T12.8, T22.7 | Written (F6, after PR #21) | Prevention of [E-065](errors.md#e-065) and [E-064](errors.md#e-064). Each was shown to fail without its fix and pass with it. The environment of the smoke test moved to its own function so T22.7 can read it without Docker; what the smoke test does is unchanged. Approved by Juan |
 | 2026-11-26 | T33.5, T33.6; T33.1 (data part) | Written (F6, after PR #22). The record of what the study asks the database for moved from T33.1 to `tests/calibrate_support.py`, so that T33.5 uses the same one; what T33.1 checks is unchanged. As approved, T33.5 checked that `propose` gives values of its grids; the first run gave a PSI of the PD of 3.03 on 15 loans a month, and Juan chose that T33.5 and T33.6 check the refusal of the rules instead | The study is checked in CI instead of being left out of the coverage ([D-157](decisions.md#d-157)). Approved by Juan |
 | 2026-11-28 | T34.1 to T34.3 | Written (F6, after PR #23). T34.1 was shown to fail without the change of the API (it recorded a `model_load_failed` error) | [D-158](decisions.md#d-158). Approved by Juan |
+| 2026-11-28 | T35.1 to T35.7 | Written (F6, after PR #24). As approved, T35.4 ran on the synthetic training set; there nothing gets chosen, so the confirmation was never exercised, and its label was changed so that the payment to income carries risk the 30 features cannot draw. T35.7 compares its run with the committed report, which is the first run, so the experiment runs once inside the test instead of twice | [D-159](decisions.md#d-159) to [D-164](decisions.md#d-164). Approved by Juan |
