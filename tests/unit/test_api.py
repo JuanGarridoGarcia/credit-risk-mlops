@@ -48,12 +48,18 @@ class Api:
     """One application with its registry, store and recorded alerts."""
 
     def __init__(
-        self, models: tuple[PDModel, LGDModel], config: ApiSettings, *, polling: bool = False
+        self,
+        models: tuple[PDModel, LGDModel],
+        config: ApiSettings,
+        *,
+        polling: bool = False,
+        empty: bool = False,
     ) -> None:
         self.registry = FakeRegistry()
-        self.registry.put("pd", "1", models[0])
-        self.registry.put("lgd", "1", models[1])
-        self.registry.put("buy_rule", "1", rule())
+        if not empty:
+            self.registry.put("pd", "1", models[0])
+            self.registry.put("lgd", "1", models[1])
+            self.registry.put("buy_rule", "1", rule())
         self.store = MemoryStore()
         self.alerts: list[Alert] = []
         self.holder = Holder(self.registry, self.alerts.append)
@@ -329,6 +335,43 @@ def test_a_champion_that_fails_to_load_leaves_the_pair_in_use(
     assert (body["versions"]["pd"], body["versions"]["lgd"]) == ("1", "1")
     assert [x.kind for x in a.alerts] == ["model_load_failed"]
     assert a.alerts[0].severity == "error"
+
+
+# T34.1
+def test_a_fresh_start_waits_for_its_first_champions_with_one_info(
+    models: tuple[PDModel, LGDModel],
+) -> None:
+    a = Api(models, settings(), empty=True)
+    with TestClient(a.app) as client:
+        answer = client.post("/predict", json=loan(900), headers=PREDICT)
+        assert answer.status_code == 503
+        assert answer.json()["detail"] == "no champion models loaded yet"
+        assert [(x.kind, x.severity) for x in a.alerts] == [("no_champion_yet", "info")]
+        assert client.post("/admin/reload", headers=ADMIN).status_code == 503
+        a.registry.put("pd", "1", models[0])
+        assert client.post("/admin/reload", headers=ADMIN).status_code == 503
+        assert len(a.alerts) == 1, "one alert for the whole wait, the PD alone included"
+        a.registry.put("lgd", "1", models[1])
+        reload = client.post("/admin/reload", headers=ADMIN).json()
+        assert reload["changed"] is True
+        body = client.post("/predict", json=loan(901), headers=PREDICT).json()
+        assert (body["versions"]["pd"], body["versions"]["lgd"]) == ("1", "1")
+    assert [x.kind for x in a.alerts] == ["no_champion_yet"]
+
+
+# T34.2
+def test_a_champion_gone_after_serving_is_still_an_error(
+    api: tuple[Api, TestClient],
+) -> None:
+    a, client = api
+    a.registry.aliases["pd"] = None
+    answer = client.post("/admin/reload", headers=ADMIN)
+    assert answer.status_code == 503
+    assert answer.json()["versions"] == {"pd": "1", "lgd": "1", "buy_rule": "1"}
+    body = client.post("/predict", json=loan(902), headers=PREDICT).json()
+    assert (body["versions"]["pd"], body["versions"]["lgd"]) == ("1", "1")
+    assert [(x.kind, x.severity) for x in a.alerts] == [("model_load_failed", "error")]
+    assert a.alerts[0].details["kept"] == {"pd": "1", "lgd": "1", "buy_rule": "1"}
 
 
 def test_no_request_mixes_two_pairs_during_a_swap(models: tuple[PDModel, LGDModel]) -> None:

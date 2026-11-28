@@ -8,7 +8,9 @@ thread asks the registry whether an alias moved, in case that call never arrived
 Replacing is atomic: the three are loaded first and then swapped in one assignment, and
 a request takes the current set once, so no request ever mixes versions. A load that
 fails leaves the set in use untouched and records a ``model_load_failed`` alert (once
-while the same failure repeats).
+while the same failure repeats). Before any champion was ever loaded, a registry with no
+PD or no LGD champion is the normal state of a fresh system: that records one
+``no_champion_yet`` (info, never delivered) for the whole wait instead (D-158).
 """
 
 import logging
@@ -72,7 +74,7 @@ class Holder:
         self._loaded_at: datetime | None = None
         self._lock = threading.Lock()  # one refresh at a time; reading needs no lock
         # The last failure alerted: the same failure repeating every poll alerts once.
-        self._last_failure: tuple[Versions, str] | None = None
+        self._last_failure: tuple[Versions | None, str] | None = None
 
     @property
     def current(self) -> Champions:
@@ -133,24 +135,39 @@ class Holder:
             return True
 
     def _failed(self, versions: Versions, error: Exception) -> None:
-        log.error("could not load the champions %s: %r", versions, error)
-        key = (versions, type(error).__name__)
+        waiting = self._current is None and isinstance(error, NotReadyError)
+        if waiting:
+            # D-158: nothing was ever loaded and the registry has no pair yet. One alert
+            # for the whole wait, even if the PD is registered before the LGD.
+            log.warning("no champion registered yet %s: waiting for the first", versions)
+            key: tuple[Versions | None, str] = (None, "no_champion_yet")
+        else:
+            log.error("could not load the champions %s: %r", versions, error)
+            key = (versions, type(error).__name__)
         if key == self._last_failure:
             return
         self._last_failure = key
         kept = self._current.versions() if self._current else None
-        try:
-            self.alert(
-                alerts.Alert(
-                    "model_load_failed",
-                    f"the API could not load the champions {versions}: {error!r}; "
-                    f"kept {kept or 'nothing'}",
-                    model="api",
-                    details={"wanted": list(versions), "kept": kept, "error": repr(error)},
-                )
+        if waiting:
+            alert = alerts.Alert(
+                "no_champion_yet",
+                f"no champion registered yet {versions}: the API answers 503 until the "
+                "first training promotes a PD and an LGD",
+                model="api",
+                details={"wanted": list(versions)},
             )
+        else:
+            alert = alerts.Alert(
+                "model_load_failed",
+                f"the API could not load the champions {versions}: {error!r}; "
+                f"kept {kept or 'nothing'}",
+                model="api",
+                details={"wanted": list(versions), "kept": kept, "error": repr(error)},
+            )
+        try:
+            self.alert(alert)
         except Exception:
-            log.exception("could not record the model_load_failed alert")
+            log.exception("could not record the %s alert", alert.kind)
 
 
 def poll(holder: Holder, seconds: float, stop: threading.Event) -> None:

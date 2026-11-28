@@ -162,3 +162,21 @@ def test_the_new_kinds_are_accepted_with_their_severity_and_others_refused(
             "INSERT INTO ops.alerts (kind, severity, period, message)"
             " VALUES ('early_warning', 'warning', '2015-01-01', 'x')"
         )
+
+
+# T34.3
+def test_the_kind_of_a_fresh_start_is_accepted_as_info(
+    mdb: PgConnection,  # noqa: F811
+) -> None:
+    alert = alerts.Alert("no_champion_yet", "waiting", model="api")
+    assert alert.severity == "info"
+    assert alerts.record(alert, mdb)
+    with mdb.cursor() as cursor:
+        found = cursor.execute(
+            "SELECT severity FROM ops.alerts WHERE kind = 'no_champion_yet'"
+        ).fetchall()
+    assert found == [("info",)]
+    with pytest.raises(errors.CheckViolation):
+        mdb.execute(
+            "INSERT INTO ops.alerts (kind, severity, message) VALUES ('no_champion', 'info', 'x')"
+        )
