@@ -165,6 +165,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-155](#d-155) | 2026-11-26 | 6.2 | Grafana reads with a read-only role and asks for a login; no anonymous access until F8 | Active |
 | [D-156](#d-156) | 2026-11-26 | 6.2 | The values of the thresholds, by rules written before reading the study | Active |
 | [D-157](#d-157) | 2026-11-26 | 6.2 | The study of the thresholds runs whole in CI, on the history of the clock tests with dates of its own | Active |
+| [D-158](#d-158) | 2026-11-28 | 6.2 | A fresh start with no champion yet is an `info`, recorded and never delivered; a champion lost after serving stays an error | Active |
 
 ## Decisions
 
@@ -1836,3 +1837,13 @@ Date: 2026-11-26 · Step: 6.2 · Status: Active
 - **Alternatives considered**: (A) leave `calibrate.py` out of the coverage measure, since its real check is the data tests: rejected by Juan, as leaving code out reads like hardcoding a way around the rule; (B) unit tests of its pure parts and `pragma: no cover` on the parts that read the database: marked lines are the same patch on a smaller scale.
 - **Why**: the study writes the thresholds the system runs with, so a change that breaks it should fail where every other change fails, in CI, not hours later in `make test-data`. Reusing the clock story costs no new training: the models and the history are already there, and the study on about 360 loans takes seconds.
 - **Consequences**: the dates of the made-up history are in `tests/integration/test_clock.py` (`STUDY`), next to the story that makes it. T33.5 checks the mechanics (no month after T0, every part has rows, two runs agree), not the values: on 15 loans a month they mean nothing. There chance alone gives a PSI of the PD of about 3, so the rules of `propose` refuse to choose a threshold, and T33.5 and T33.6 check that refusal (Juan, against raising the loans of the made-up history, which would slow every clock and flow test and still not promise a PSI below 0.25); that the rules choose values of their grids is T33.3, on the real study, and the values are checked on the real data by T33.2 and T33.4.
+
+### D-158 A fresh start with no champion yet is an `info`, recorded and never delivered; a champion lost after serving stays an error
+
+Date: 2026-11-28 · Step: 6.2 · Status: Active
+
+- **Context**: when the API starts it asks the registry for the champions (D-110). On a fresh system none is registered until the first training, so every new exam and every `make up` on an empty database wrote a `model_load_failed` of severity error ("no champion: pd None, lgd None"), which Grafana delivers to Telegram (D-148, D-149). Nothing is wrong in that state, and a channel that cries wolf teaches to ignore it.
+- **Decision**: a new kind, `no_champion_yet`, of severity `info`. The API records it when it has never loaded a pair and the registry has no PD or no LGD champion, once for the whole wait (the PD registered before the LGD adds nothing). Every other failure to load stays `model_load_failed`, an error: a registry with no champion after the API served one, a registry out of reach, a model that does not load. A migration adds the kind to `ops.alerts`.
+- **Alternatives considered**: (B) the same case as a `warning`: a smaller change, but it is still delivered on every fresh start; (C) leave it as it is: no work, a false error every fresh start, and F8 (the public demo) will start from empty more than once.
+- **Why**: chosen by Juan. It says what the state is, the normal wait before the first training; if that training fails, its own `flow_failed` is already an error, so nothing is hidden.
+- **Consequences**: the Alerts panel of Grafana shows it like any other row; T32.4 already checks that an `info` is never delivered. Tests T34.1 to T34.3.

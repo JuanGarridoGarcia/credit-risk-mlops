@@ -31,6 +31,9 @@ KINDS: Final = {
     # the flow's reload notice did not reach the API (its polling catches up).
     "model_load_failed": "error",
     "reload_failed": "warning",
+    # D-158: the API started before any champion was registered, the normal state of a
+    # fresh system until its first training: recorded, never delivered.
+    "no_champion_yet": "info",
     # Step 6.2 (D-149, D-151): what the monitoring of a month and a new LGD found.
     "prediction_drift": "warning",
     "early_warning": "warning",
