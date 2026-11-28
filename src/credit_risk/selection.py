@@ -401,13 +401,19 @@ def at_t0(conn: Any, *, trials: int = LIGHTGBM_TRIALS) -> dict[str, Any]:
     return report(run(prepare_frame(listings), REAL.t0, trials=trials), REAL.t0)
 
 
-def main(argv: list[str] | None = None) -> None:
-    """The command line of ``make features``: the experiment at T0, saved and published."""
-    import argparse
-
+def from_database(trials: int = LIGHTGBM_TRIALS) -> dict[str, Any]:
+    """:func:`at_t0` on the database of the settings (the exam's, for ``make features``)."""
     import psycopg
 
     from credit_risk.settings import Settings
+
+    with psycopg.connect(Settings().postgres_conninfo()) as conn:
+        return at_t0(conn, trials=trials)
+
+
+def main(argv: list[str] | None = None) -> None:
+    """The command line of ``make features``: the experiment at T0, saved and published."""
+    import argparse
 
     parser = argparse.ArgumentParser(description="The experiment of engineered features.")
     parser.add_argument("--root", type=Path, default=Path(), help="root of the repository")
@@ -415,8 +421,7 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     start = time.perf_counter()
-    with psycopg.connect(Settings().postgres_conninfo()) as conn:
-        result = at_t0(conn, trials=args.trials)
+    result = from_database(args.trials)
     save(result, args.root / REPORT)
     path = args.root / DOCUMENT
     path.write_text(publish(path.read_text(), result))

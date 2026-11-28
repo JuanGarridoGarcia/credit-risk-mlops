@@ -105,8 +105,8 @@ Changing what an approved test checks needs Juan's approval again. B6 fails if a
 | T32 Grafana | F6, step 6.2, second pull request | 6 | 2026-11-26 | [technical.md, F6](technical.md#second-pull-request-dashboards-and-alerts) |
 | T33 Calibration and exam | F6, step 6.2, second pull request; T33.5 and T33.6 after PR #22 | 6 | 2026-11-26 | [thresholds.md](thresholds.md), [technical.md, F6](technical.md#second-pull-request-dashboards-and-alerts) |
 | T34 Fresh start without champions | F6, step 6.2, after PR #23 | 3 | 2026-11-28 | [decisions.md, D-158](decisions.md#d-158) |
-| T35 Engineered features | F6, before step 6.3, after PR #24 | 7 | 2026-11-28 | [features.md](features.md) |
-| **Total** | | **242** | | |
+| T35 Engineered features | F6, before step 6.3, after PR #24 | 8 | 2026-11-28 (T35.8 the same day, D-064) | [features.md](features.md) |
+| **Total** | | **243** | | |
 
 ## B Foundations
 
@@ -590,7 +590,7 @@ F6, step 6.2, after PR #23 (D-158). The API on a registry with no champion yet, 
 
 ## T35 Engineered features
 
-F6, before step 6.3, after PR #24 (D-159 to D-164), written up in [features.md](features.md). T35.1 to T35.6 run in CI on synthetic data; T35.7 reads the database that `make exam` leaves and runs the whole experiment with the real number of trials, so it is local.
+F6, before step 6.3, after PR #24 (D-159 to D-164), written up in [features.md](features.md). T35.1 to T35.6 and T35.8 run in CI; T35.7 reads the database that `make exam` leaves and runs the whole experiment with the real number of trials, so it is local.
 
 | ID | What it checks | Functions | Kind | Runs in |
 |---|---|---|---|---|
@@ -601,6 +601,7 @@ F6, before step 6.3, after PR #24 (D-159 to D-164), written up in [features.md](
 | T35.5 | The confirmation accepts a set only when the 95% interval of the improvement on validation is above zero, and rejects one that does not change the predictions; with nothing chosen, validation is never asked for and nothing is accepted | `tests/unit/test_selection.py::test_the_confirmation_accepts_only_a_clear_improvement_on_validation` | Unit | CI, image |
 | T35.6 | The directions of the six candidates of D-163, none for the instalment; a logistic regression with every candidate keeps every sign at three strengths of regularisation, and LightGBM gets exactly the constraints of the directions | `tests/unit/test_selection.py::test_the_new_features_of_the_pd_keep_their_directions` | Unit | CI, image |
 | T35.7 | On the real data: the experiment asks only for the training set at T0, which holds no loan listed at T0 or later; run again it gives the committed `reports/features/selection.json`, and the tables of `docs/features.md` are those of that report | `tests/data/test_selection_data.py::test_the_experiment_at_t0_reads_nothing_later_and_its_published_result_is_its_own` | Data | Local |
+| T35.8 | On a result made by hand (the PD chooses and confirms a candidate, the LGD chooses nothing): the report and the tables say what the result says, one row per trial; publishing changes only what lies between the markers and twice gives the same document; the command line, with only the reading at T0 replaced, writes the report and the tables into a copy of `docs/features.md` and leaves the rest of it as it was; a trial or a confirmation scored on other rows is refused | `tests/unit/test_selection.py::test_the_result_is_published_as_found_and_only_between_the_markers` | Unit | CI, image |
 
 ## Change history
 
@@ -654,3 +655,4 @@ F6, before step 6.3, after PR #24 (D-159 to D-164), written up in [features.md](
 | 2026-11-26 | T33.5, T33.6; T33.1 (data part) | Written (F6, after PR #22). The record of what the study asks the database for moved from T33.1 to `tests/calibrate_support.py`, so that T33.5 uses the same one; what T33.1 checks is unchanged. As approved, T33.5 checked that `propose` gives values of its grids; the first run gave a PSI of the PD of 3.03 on 15 loans a month, and Juan chose that T33.5 and T33.6 check the refusal of the rules instead | The study is checked in CI instead of being left out of the coverage ([D-157](decisions.md#d-157)). Approved by Juan |
 | 2026-11-28 | T34.1 to T34.3 | Written (F6, after PR #23). T34.1 was shown to fail without the change of the API (it recorded a `model_load_failed` error) | [D-158](decisions.md#d-158). Approved by Juan |
 | 2026-11-28 | T35.1 to T35.7 | Written (F6, after PR #24). As approved, T35.4 ran on the synthetic training set; there nothing gets chosen, so the confirmation was never exercised, and its label was changed so that the payment to income carries risk the 30 features cannot draw. T35.7 compares its run with the committed report, which is the first run, so the experiment runs once inside the test instead of twice | [D-159](decisions.md#d-159) to [D-164](decisions.md#d-164). Approved by Juan |
+| 2026-11-28 | T35.8 | Written (F6, after PR #24) | The publishing of the experiment and its command line were run only by T35.7, which is local, so 78% of the changed lines were covered, under the 90% of [D-064](decisions.md#d-064); Juan chose a fast unit test over an integration run of `make features` on the clock story. Approved by Juan |

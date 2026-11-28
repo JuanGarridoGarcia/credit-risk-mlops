@@ -1,6 +1,7 @@
-"""T35.1 to T35.6: the engineered candidates (D-159) and the experiment that chooses among
+"""T35.1 to T35.6 and T35.8: the engineered candidates (D-159) and the experiment that chooses among
 them at T0 (D-160 to D-164). Approved by Juan on 2026-11-28."""
 
+import json
 import math
 from datetime import date
 from pathlib import Path
@@ -272,3 +273,80 @@ def test_the_new_features_of_the_pd_keep_their_directions() -> None:
     for name, sign in CANDIDATE_DIRECTIONS.items():
         assert by_name[name] == sign, name
     assert by_name[INSTALMENT] == 0
+
+
+def _result() -> dict[str, Any]:
+    """A result made by hand: the PD chooses one candidate and confirms it, the LGD
+    chooses nothing."""
+    up = selection.Trial(LOG_INCOME, 0.62, 0.64, 0.01, 0.03, True)
+    flat = selection.Trial(PAYMENT_TO_INCOME, 0.62, 0.61, -0.02, 0.0, False)
+    after = selection.Trial(PAYMENT_TO_INCOME, 0.64, 0.635, -0.01, 0.001, False)
+    pd_steps = (selection.Step(LOG_INCOME, (up, flat)), selection.Step(None, (after,)))
+    confirmed = selection.Confirmation((LOG_INCOME,), 0.677, 0.69, 0.002, 0.02, True)
+    worse = selection.Trial(LOG_INCOME, 0.25, 0.26, -0.02, -0.005, False)
+    found = {
+        "pd": selection.Outcome("pd", "auc", pd_steps, (LOG_INCOME,), confirmed),
+        "lgd": selection.Outcome("lgd", "rmse", (selection.Step(None, (worse,)),), (), None),
+    }
+    return selection.report(found, date(2014, 1, 1))
+
+
+# T35.8
+def test_the_result_is_published_as_found_and_only_between_the_markers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    result = _result()
+    assert result["cutoff"] == "2014-01"
+    assert result["pd"]["accepted"] == [LOG_INCOME]
+    assert result["lgd"]["accepted"] == []
+    assert result["lgd"]["confirmation"] is None
+    text = selection.tables(result)
+    rows = [
+        line for line in text.splitlines() if line.startswith("| 1 ") or line.startswith("| 2 ")
+    ]
+    assert len(rows) == 4, "one row per trial"
+    assert f"| 1 | {LOG_INCOME} | 0.62 | 0.64 | 0.01 | 0.03 | yes | yes |" in rows
+    assert "0.677 without, 0.69 with" in text
+    assert "accepted" in text
+    assert "Nothing was chosen, so there is nothing to confirm." in text
+
+    # Publishing changes only what lies between the markers.
+    head, tail = "# Title\n\nBefore.\n\n", "\n\nAfter.\n"
+    document = f"{head}{selection.BEGIN}\nold tables\n{selection.END}{tail}"
+    published = selection.publish(document, result)
+    assert published.startswith(head + selection.BEGIN)
+    assert published.endswith(selection.END + tail)
+    assert selection.published(published) == text
+    assert selection.publish(published, result) == published
+
+    # The command line, on a copy of the real document, with the reading at T0 replaced.
+    asked: list[int] = []
+
+    def reading(trials: int) -> dict[str, Any]:
+        asked.append(trials)
+        return result
+
+    monkeypatch.setattr(selection, "from_database", reading)
+    (tmp_path / "docs").mkdir()
+    real = (ROOT / selection.DOCUMENT).read_text()
+    (tmp_path / selection.DOCUMENT).write_text(real)
+    selection.main(["--root", str(tmp_path), "--trials", "3"])
+    assert asked == [3]
+    assert json.loads((tmp_path / selection.REPORT).read_text()) == result
+    written = (tmp_path / selection.DOCUMENT).read_text()
+    assert selection.published(written) == text
+    assert written.split(selection.BEGIN)[0] == real.split(selection.BEGIN)[0]
+    assert written.split(selection.END)[1] == real.split(selection.END)[1]
+
+    # A trial or a confirmation scored on other rows is refused.
+    y = np.array([0.0, 1.0, 0.0, 1.0])
+    shifted: dict[tuple[str, ...], np.ndarray] = {("x",): np.array([0.2, 0.8, 0.3, 0.7])}
+
+    def other_rows(features: tuple[str, ...]) -> tuple[np.ndarray, np.ndarray]:
+        p = shifted.get(features, np.array([0.1, 0.9, 0.2, 0.6]))
+        return (y if features == ("x",) else y[::-1]), p
+
+    with pytest.raises(ValueError, match="same rows"):
+        selection.forward(("signal",), ("x",), other_rows, "auc")
+    with pytest.raises(ValueError, match="same rows"):
+        selection.confirm("pd", lambda f: (y if f == FEATURES else y[::-1], y), (LOG_INCOME,))
