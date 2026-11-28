@@ -18,5 +18,7 @@
 !docker-compose.yml
 # Read by a unit test (T33.3) in the test stage only (E-063).
 !reports/thresholds/summary.json
+# Read by a unit test (T35.8) in the test stage only (E-069).
+!docs/features.md
 **/__pycache__
 **/*.py[cod]

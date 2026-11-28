@@ -29,7 +29,7 @@ from credit_risk.compare import Comparison, auc, choose, paired_bootstrap
 from credit_risk.features import FEATURES, build_features
 from credit_risk.model import (
     BASELINE_FEATURES,
-    MONOTONE,
+    DIRECTIONS,
     Matrix,
     PDModel,
     Prepare,
@@ -102,7 +102,7 @@ def fit_logistic(
     """Prepare (linear) and a logistic regression with regularisation strength ``c``,
     with the signs of D-080 enforced.
 
-    While a feature of :data:`~credit_risk.model.MONOTONE` gets a coefficient with the
+    While a feature of :data:`~credit_risk.model.DIRECTIONS` gets a coefficient with the
     wrong sign, the one with the largest wrong coefficient is removed and the model is
     fitted again (D-092). Returns the removed features too.
     """
@@ -124,7 +124,7 @@ def _wrong_signs(prepare: Prepare, estimator: LogisticRegression) -> dict[str, f
     names = prepare.names
     return {
         f: float(-coef[names.index(f)] * sign)
-        for f, sign in MONOTONE.items()
+        for f, sign in DIRECTIONS.items()
         if f in names and coef[names.index(f)] * sign < 0
     }
 
@@ -149,13 +149,14 @@ def fit_lightgbm(
     seed: int,
     n_estimators: int,
     stop_on: pl.DataFrame | None = None,
+    features: tuple[str, ...] = FEATURES,
 ) -> tuple[Prepare, LGBMClassifier]:
     """Prepare (trees) and LightGBM with the monotone constraints of D-080.
 
     With ``stop_on``, trees are added until the AUC on it stops improving for
     :data:`EARLY_STOPPING_ROUNDS` rounds (used only inside the search, on inner rows).
     """
-    prepare = Prepare("trees").fit(train)
+    prepare = Prepare("trees", features).fit(train)
     estimator = _lightgbm(
         {**params, "monotone_constraints": monotone_constraints(prepare)}, seed, n_estimators
     )
@@ -184,13 +185,16 @@ def _inner_auc(prepare: Prepare, estimator: Any, frame: pl.DataFrame) -> float:
 
 
 def search_logistic(
-    inner_train: pl.DataFrame, inner_validation: pl.DataFrame, seen: Seen | None = None
+    inner_train: pl.DataFrame,
+    inner_validation: pl.DataFrame,
+    seen: Seen | None = None,
+    features: tuple[str, ...] = FEATURES,
 ) -> Search:
     """D-074: every value of :data:`LOGISTIC_GRID`, scored by AUC on the inner validation."""
     trials = []
     for c in LOGISTIC_GRID:
         _record(seen, inner_train, inner_validation)
-        prepare, estimator, _ = fit_logistic(inner_train, c)
+        prepare, estimator, _ = fit_logistic(inner_train, c, features)
         trials.append(({"C": c}, _inner_auc(prepare, estimator, inner_validation)))
     params, score = max(trials, key=lambda t: t[1])
     return Search(params, score, trials)
@@ -202,6 +206,7 @@ def search_lightgbm(
     seed: int,
     seen: Seen | None = None,
     trials: int = LIGHTGBM_TRIALS,
+    features: tuple[str, ...] = FEATURES,
 ) -> Search:
     """D-074: Optuna TPE, seeded, trials one after the other, early stopping on the inner
     validation. The number of trees found is kept as ``n_estimators``."""
@@ -221,7 +226,7 @@ def search_lightgbm(
         }
         _record(seen, inner_train, inner_validation)
         prepare, estimator = fit_lightgbm(
-            inner_train, params, seed, MAX_TREES, stop_on=inner_validation
+            inner_train, params, seed, MAX_TREES, stop_on=inner_validation, features=features
         )
         params["n_estimators"] = int(estimator.best_iteration_ or MAX_TREES)
         score = _inner_auc(prepare, estimator, inner_validation)
@@ -281,12 +286,15 @@ def train_pd(
     params: dict[str, dict[str, Any]] | None = None,
     seen: Seen | None = None,
     trials: int = LIGHTGBM_TRIALS,
+    features: tuple[str, ...] = FEATURES,
 ) -> PDTraining:
     """Run the procedure on ``frame`` (from :func:`prepare_frame`).
 
     ``params`` skips the search and uses the given hyperparameters (to rebuild a model
     from what its run recorded, T8.4). ``seen`` is called with the ids of every set used
-    to fit or score a search trial (T7.3).
+    to fit or score a search trial (T7.3). ``features`` are the inputs of the logistic
+    regression and of LightGBM; the experiment of engineered features (D-160) passes
+    candidates, which ``frame`` must hold.
     """
     train = frame.filter(pl.col(SPLIT) == "train")
     validation = frame.filter(pl.col(SPLIT) == "validation")
@@ -296,17 +304,19 @@ def train_pd(
     searches: dict[str, Search] = {}
     if params is None:
         inner_train, inner_validation = inner_split(train, cutoff)
-        searches["logistic"] = search_logistic(inner_train, inner_validation, seen)
-        searches["lightgbm"] = search_lightgbm(inner_train, inner_validation, seed, seen, trials)
+        searches["logistic"] = search_logistic(inner_train, inner_validation, seen, features)
+        searches["lightgbm"] = search_lightgbm(
+            inner_train, inner_validation, seed, seen, trials, features
+        )
         params = {name: dict(search.params) for name, search in searches.items()}
 
-    prepare, estimator, removed = fit_logistic(train, params["logistic"]["C"])
+    prepare, estimator, removed = fit_logistic(train, params["logistic"]["C"], features)
     logistic = PDModel(
         "logistic", prepare, estimator, terms, params={**params["logistic"], "removed": removed}
     )
     lgbm_params = dict(params["lightgbm"])
     n_estimators = int(lgbm_params.pop("n_estimators"))
-    prepare, estimator = fit_lightgbm(train, lgbm_params, seed, n_estimators)
+    prepare, estimator = fit_lightgbm(train, lgbm_params, seed, n_estimators, features=features)
     lightgbm = PDModel("lightgbm", prepare, estimator, terms, params=params["lightgbm"])
     prepare, estimator, _ = fit_logistic(train, math.inf, BASELINE_FEATURES)
     baseline = PDModel("baseline", prepare, estimator, terms, params={"C": math.inf})
