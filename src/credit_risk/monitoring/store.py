@@ -31,6 +31,7 @@ from credit_risk import alerts, registry
 from credit_risk.api.scoring import Champions, cleaning_errors, score
 from credit_risk.contracts import LISTINGS
 from credit_risk.features import CATEGORICAL, FEATURES
+from credit_risk.features import SCHEMA as FEATURE_SCHEMA
 from credit_risk.ingest import raw_frame
 from credit_risk.model import LGDModel, PDModel
 from credit_risk.monitoring import alerting
@@ -342,6 +343,24 @@ def cohort(conn: Connection, listed: date, at: date) -> pl.DataFrame:
             "total_pymnt": pl.Float64(),
             "collection_recovery_fee": pl.Float64(),
         },
+    )
+
+
+def window_loans(conn: Connection, cohorts: tuple[date, ...], at: date) -> pl.DataFrame:
+    """D-169: the loans listed in ``cohorts``, with the 30 features they were scored on,
+    ``listed`` and ``early`` (stopped paying within the first year of its cohort, as
+    known at ``at``), the same rule as :func:`cohort`."""
+    rows = conn.execute(_query("level_loans"), {"cohorts": list(cohorts), "at": at}).fetchall()
+    records = []
+    for loan_id, listed, features, status, last_paid in rows:
+        last_early = add_months(listed, EARLY_MONTHS - 1)
+        early = _label(status) == 1 and (
+            last_paid is None or last_paid.replace(day=1) <= last_early
+        )
+        records.append({**features, "id": loan_id, "listed": listed, "early": early})
+    schema = {**FEATURE_SCHEMA, "listed": pl.Date(), "early": pl.Boolean()}
+    return pl.DataFrame(
+        [{c: r.get(c) for c in schema} for r in records], schema=schema, strict=False
     )
 
 

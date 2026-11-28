@@ -374,6 +374,31 @@ def promote(
     return verdict
 
 
+def promote_level(name: str, version: str, verdict: Verdict) -> Verdict:
+    """D-171: make the level version ``version`` the champion if its own rules pass.
+
+    The level version is the champion's model with a new factor (:mod:`credit_risk.level`),
+    so the rules of :func:`judge` do not apply: they compare rankings, and a factor does
+    not change the ranking. Its verdict and evidence are stored like any other. Calling it
+    again for the same version changes nothing.
+    """
+    client = MlflowClient()
+    run_id = str(client.get_model_version(name, version).run_id)
+    stored = _stored(run_id)
+    current = champion(name)
+    if stored is not None:
+        verdict, tags = stored
+        if OUTCOME in tags:
+            return verdict
+        current = _none(tags[AGAINST])
+    else:
+        _record(run_id, verdict, current, None)
+    if verdict.passed and champion(name) != version:
+        _move(name, version, current, "promoted")
+    client.set_tag(run_id, OUTCOME, "promoted" if verdict.passed else "rejected")
+    return verdict
+
+
 def rollback(name: str, *, notify: Callable[[str, str], Any] | None = None) -> tuple[str, str]:
     """Point ``champion`` back to the champion before the current one.
 

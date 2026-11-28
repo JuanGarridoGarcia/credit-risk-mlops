@@ -13,7 +13,7 @@ Related documents: [problem definition](problem.md), [data audit](data_audit.md)
 5. F3 Model (steps 3.1 to 3.5)
 6. F4 Automation (step 4.1)
 7. F5 Deployment (steps 5.1, 5.2 and old step 4.2)
-8. F6 Monitoring (steps 6.1 and 6.2; 6.3 to come)
+8. F6 Monitoring (steps 6.1, 6.2 and 6.3)
 
 ---
 
@@ -45,7 +45,7 @@ Status of every step of the playbook. Updated in every pull request.
 | F6 Monitoring | 6.1 Drift and metrics | Done | PR 1 of F6 | D-137 to D-146; E-057; drift, early warning and real performance stored every month in `monitoring` |
 | | 6.2 Dashboard and alerts | Done | PR 2 of F6 (#20), its fixes (#21) and the result of the exam | D-147 to D-158; E-058 to E-067 (#21 fixed the publication of #20 on main, E-064, and two faults the exam found, E-065 and E-066; E-067 while running the exam); alert rules in the flow, thresholds calibrated at T0 and examined on 2014 to 2018 ([thresholds.md](thresholds.md)), three Grafana dashboards, delivery to Telegram |
 | | Engineered features (before 6.3) | Done | PR after #24 | D-159 to D-164; E-068, E-069; a closed list of seven explainable candidates chosen at T0 by forward selection on the inner split and confirmed once on validation; none accepted: payment to income entered the PD selection but its confirmation interval touched zero ([features.md](features.md)) |
-| | 6.3 Triggered retraining | Pending | | |
+| | 6.3 Triggered retraining | In review | PR after #25 | D-165 to D-172; an outcome alert out of the calendar retrains if the champion itself still misses the first year of recent cohorts; every retraining corrects the level of the PD with a factor on the odds, registered as a version of its own |
 | F7 Closing | 7.1 End to end and reproducibility | Pending | | |
 | | 7.2 Cloud and infrastructure as code | Pending | | |
 | | 7.3 Final documentation | Pending | | |
@@ -1136,3 +1136,23 @@ The result is in [thresholds.md, section 6](thresholds.md#6-the-exam-2014-to-201
 **After PR #24: engineered features ([D-159](decisions.md#d-159) to [D-164](decisions.md#d-164)).** Until now the models received the 30 listing features as they come; nothing was built from them. Before step 6.3, the PD and the LGD are offered a closed list of seven candidates, each with a meaning an analyst can explain (payment to income, DTI after the loan, sub grade as a number...), computed in `features.py` from the 30 (`CANDIDATES`, `with_candidates`). `selection.py` chooses among them once, at T0: forward selection on the inner split of the training data, a candidate entering a step when the 80% paired bootstrap interval of its improvement is above zero, then one confirmation on validation by the rule of D-075. The training functions take the list of features (`features=FEATURES` by default), and the directions of six candidates join those of D-080 in `model.DIRECTIONS`. What is accepted becomes `features.ENGINEERED`, part of `FEATURES` for every retraining. `make features` writes `reports/features/selection.json` and the tables of [features.md](features.md); tests T35.1 to T35.8. Result at T0 (6 minutes): nothing is accepted, so the features stay the 30 of D-063. Payment to income entered the selection of the PD (AUC 0.627 to 0.647 on the inner validation), but on validation it gave 0.682 against 0.677 with an interval of [-0.0002, +0.0104], which touches zero; no candidate improved the LGD.
 
 **For F8** (noted, not built): the Model dashboard is the base of the demo; publishing it needs a decision on anonymous, read-only access.
+
+### Step 6.3 Retraining on alerts and the level of the PD
+
+The exam of 6.2 left one question: the PD predicts fewer defaults every year, the early warning sees it 17 months after listing, and a retraining cannot fix it, because it learns only from loans listed more than 41 months before. Step 6.3 answers with two things, decided by Juan one at a time (D-165 to D-172).
+
+**When it retrains (D-165, D-167, D-172).** The quarterly calendar stays. In any other month, an `early_warning` or a `performance_drop` of the month starts the same retraining, with the same promotion rules, but only if the champion in service also misses: its own factor (below), measured on the recent cohorts, must be clear of the noise. An alert is about the version that scored the cohort at listing, up to 17 or 41 months before, so after a correction the same alerts keep coming for months about a problem the new champion already corrects; asking the champion avoids a retraining every month. The drift of the predictions alone never retrains: there are no outcomes yet to correct with.
+
+```
+ load -> monitor --(quarter month)--------------------------> version -> train-pd -> level -> train-lgd -> buy-rule -> reference [-> reload]
+                 \--(other month) -> trigger --(fires)------/
+                                             \--(does not)--> end (the alert stays in ops.alerts)
+```
+
+**The level of the PD (D-166, D-168 to D-170).** Every retraining, scheduled or triggered, measures a factor on the champion that the usual promotion leaves. The window is the six newest cohorts whose first year is known, listed from `M - 22` to `M - 17`; the champion scores their loans again from the features the API received, and the factor `c` multiplies its odds of default so that the first-year defaults it expects (PD times the share of defaults that come in the first year, as the early warning counts them) are the ones observed. On the odds every PD stays between 0 and 1 and the order of the loans does not change, so the AUC is the same; it is the same as adding `log c` to the intercept of the Platt scaling, so a corrected model is an ordinary model for the API, the explanations and rollback. The factor applies only if its 95% interval (the Wilson interval of the early warning, turned into factors) excludes 1; otherwise it is 1.
+
+**How it reaches production (D-171).** Found while designing: the promotion rules ask a challenger to beat the champion's AUC beyond the noise, and a factor does not change the AUC, so a corrected model could never be promoted. So there are two steps. The retrained model is judged without the factor, as always. The champion that comes out gets its factor and, if it applies, a new version is registered (the same model with the factor, role `level`, tagged with its base version, its month, the factor and its interval) and promoted by its own rule: the factor clear of the noise and built on the champion in service. Its evidence and its card are in MLflow, its promotion in `ops.alerts`, and rollback goes back to the version it corrects.
+
+**Code.** `credit_risk/level.py` (window, factor, corrected model, level version, trigger), `store.window_loans` and `sql/level_loans.sql`, `registry.promote_level`, the level paragraph of the model card, and the tasks `trigger` and `level` of `flows.monthly`.
+
+**Tests** (T36, approved by Juan on 2026-11-28): the factor on made-up cohorts (T36.1); the window and what is known at the month (T36.2); the level version and its rollback (T36.3); the promotion in two steps (T36.4); the rule of the trigger and the flow around it (T36.5); the flow retraining out of turn on a seeded alert (T36.6) and not retraining after a failed validation (T36.7); the exam again with the trigger (T36.8, local).

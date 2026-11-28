@@ -7,6 +7,10 @@ more than any single test may, so it is a command that resumes where it stopped 
 clock knows its month); ``FRESH=1`` starts it again from nothing. The data tests of
 ``test_calibration_data.py`` then read what it left.
 
+``EXAM=level`` (``make exam-level``) runs the same replay with the code of step 6.3, the
+trigger and the level of the PD, on a database, folder and model names of its own, so
+that the first exam stays as it was: T36.8 compares the two.
+
 Needs the real source file (``make data``) and the services of docker compose.
 """
 
@@ -35,51 +39,62 @@ NAME = "threshold_exam"
 PREFIX = "exam-"
 FOLDER = ROOT / "data" / "exam"
 FIRST, LAST = "2014-01", "2018-12"
+#: The same of the exam of step 6.3 (T36.8).
+LEVEL_NAME = "level_exam"
+LEVEL_PREFIX = "level-"
+LEVEL_FOLDER = ROOT / "data" / "level_exam"
 
 
-def conninfo(settings: Settings) -> str:
+def _chosen() -> tuple[str, str, Path]:
+    if os.environ.get("EXAM") == "level":
+        return LEVEL_NAME, LEVEL_PREFIX, LEVEL_FOLDER
+    return NAME, PREFIX, FOLDER
+
+
+def conninfo(settings: Settings, name: str = NAME) -> str:
     """How to reach the database of the exam."""
-    return settings.postgres_conninfo().replace(f"dbname={settings.postgres_db}", f"dbname={NAME}")
+    return settings.postgres_conninfo().replace(f"dbname={settings.postgres_db}", f"dbname={name}")
 
 
-def forget() -> None:
+def forget(prefix: str = PREFIX, folder: Path = FOLDER) -> None:
     """Remove what an earlier exam left outside its database: the folders the system writes
-    and the models and runs of :data:`PREFIX` (E-066). The log of the exam stays."""
-    for folder in ("landing", "validation", "training_sets"):
-        shutil.rmtree(FOLDER / folder, ignore_errors=True)
+    and the models and runs of its prefix (E-066). The log of the exam stays."""
+    for kind in ("landing", "validation", "training_sets"):
+        shutil.rmtree(folder / kind, ignore_errors=True)
     client = MlflowClient()
-    for model in client.search_registered_models(f"name LIKE '{PREFIX}%'"):
+    for model in client.search_registered_models(f"name LIKE '{prefix}%'"):
         for version in client.search_model_versions(f"name='{model.name}'"):
             client.delete_model_version(model.name, version.version)
         client.delete_registered_model(model.name)
     # The experiments stay, emptied: MLflow refuses to log into a deleted one.
-    for experiment in client.search_experiments(filter_string=f"name LIKE '{PREFIX}%'"):
+    for experiment in client.search_experiments(filter_string=f"name LIKE '{prefix}%'"):
         for found in client.search_runs([experiment.experiment_id], max_results=50000):
             client.delete_run(found.info.run_id)
 
 
 def run(until: str = LAST, *, fresh: bool = False) -> list[str]:
     """Replay up to ``until`` on the exam's database; return the months run now."""
+    name, prefix, folder = _chosen()
     settings = Settings()
     mlflow.set_tracking_uri(os.environ.get("MLFLOW_TRACKING_URI", "http://localhost:5000"))
     with psycopg.connect(settings.postgres_conninfo(), autocommit=True) as admin:
-        exists = admin.execute("SELECT 1 FROM pg_database WHERE datname = %s", (NAME,)).fetchone()
+        exists = admin.execute("SELECT 1 FROM pg_database WHERE datname = %s", (name,)).fetchone()
         if fresh or not exists:
-            admin.execute(f'DROP DATABASE IF EXISTS "{NAME}" WITH (FORCE)')
-            forget()
-            admin.execute(f'CREATE DATABASE "{NAME}"')
-    dbmate(database_url(settings, NAME), "up")
-    os.environ["POSTGRES_DB"] = NAME
+            admin.execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
+            forget(prefix, folder)
+            admin.execute(f'CREATE DATABASE "{name}"')
+    dbmate(database_url(settings, name), "up")
+    os.environ["POSTGRES_DB"] = name
     os.environ.setdefault("CREDIT_RISK_COMMIT", "e" * 40)
     paths = Paths(
-        landing=str(FOLDER / "landing"),
-        reports=str(FOLDER / "validation"),
-        training_sets=str(FOLDER / "training_sets"),
+        landing=str(folder / "landing"),
+        reports=str(folder / "validation"),
+        training_sets=str(folder / "training_sets"),
     )
     world = World(source=str(ROOT / World().source), cache=str(ROOT / World().cache))
-    with api_process(NAME, PREFIX, ready=False) as url:
+    with api_process(name, prefix, ready=False) as url:
         os.environ.update(API_URL=url, API_ADMIN_KEY=ADMIN_KEY, API_PREDICT_KEY=PREDICT_KEY)
-        return clock.replay(until, world, paths, FIRST, PREFIX)
+        return clock.replay(until, world, paths, FIRST, prefix)
 
 
 def _stop(signum: int, _frame: object) -> None:

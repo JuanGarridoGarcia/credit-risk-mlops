@@ -43,6 +43,7 @@ Every test of the project, what it checks, where it lives and where it runs. Jua
 - [T33 Calibration and exam](#t33-calibration-and-exam)
 - [T34 Fresh start without champions](#t34-fresh-start-without-champions)
 - [T35 Engineered features](#t35-engineered-features)
+- [T36 Retraining on alerts and the level of the PD](#t36-retraining-on-alerts-and-the-level-of-the-pd)
 - [Change history](#change-history)
 
 ## How tests are organised
@@ -106,7 +107,8 @@ Changing what an approved test checks needs Juan's approval again. B6 fails if a
 | T33 Calibration and exam | F6, step 6.2, second pull request; T33.5 and T33.6 after PR #22 | 6 | 2026-11-26 | [thresholds.md](thresholds.md), [technical.md, F6](technical.md#second-pull-request-dashboards-and-alerts) |
 | T34 Fresh start without champions | F6, step 6.2, after PR #23 | 3 | 2026-11-28 | [decisions.md, D-158](decisions.md#d-158) |
 | T35 Engineered features | F6, before step 6.3, after PR #24 | 8 | 2026-11-28 (T35.8 the same day, D-064) | [features.md](features.md) |
-| **Total** | | **243** | | |
+| T36 Retraining on alerts and the level of the PD | F6, step 6.3 | 8 | 2026-11-28 | [technical.md, F6](technical.md#step-63-retraining-on-alerts-and-the-level-of-the-pd) |
+| **Total** | | **251** | | |
 
 ## B Foundations
 
@@ -603,6 +605,21 @@ F6, before step 6.3, after PR #24 (D-159 to D-164), written up in [features.md](
 | T35.7 | On the real data: the experiment asks only for the training set at T0, which holds no loan listed at T0 or later; run again it gives the committed `reports/features/selection.json`, and the tables of `docs/features.md` are those of that report | `tests/data/test_selection_data.py::test_the_experiment_at_t0_reads_nothing_later_and_its_published_result_is_its_own` | Data | Local |
 | T35.8 | On a result made by hand (the PD chooses and confirms a candidate, the LGD chooses nothing): the report and the tables say what the result says, one row per trial; publishing changes only what lies between the markers and twice gives the same document; the command line, with only the reading at T0 replaced, writes the report and the tables into a copy of `docs/features.md` and leaves the rest of it as it was; a trial or a confirmation scored on other rows is refused | `tests/unit/test_selection.py::test_the_result_is_published_as_found_and_only_between_the_markers` | Unit | CI, image |
 
+## T36 Retraining on alerts and the level of the PD
+
+F6, step 6.3 (D-165 to D-172). T36.1 to T36.7 run in CI; T36.8 runs the whole exam 2014 to 2018 again, which takes hours, so it is local.
+
+| ID | What it checks | Functions | Kind | Runs in |
+|---|---|---|---|---|
+| T36.1 | On made-up cohorts with 1.2 times the first-year defaults a model expects, the factor makes the corrected model expect exactly the defaults observed; every PD stays between 0 and 1, the order of the loans and the AUC do not change, and two factors multiply; when the 95% interval contains 1 the factor is 1; with fewer defaults than expected the factor lowers every PD; a term not covered or a loan with no known share is left out | `tests/unit/test_level.py::test_the_factor_matches_the_first_year_defaults_and_keeps_the_ranking`, `tests/unit/test_level.py::test_a_factor_within_the_noise_is_one_and_fewer_defaults_lower_the_pd` | Unit | CI, image |
+| T36.2 | The window of a month is its six newest cohorts with a known first year, `M − 22` to `M − 17`; read from Postgres, only those cohorts count, a default delivered after the month or after the first year is not early, a loan scored twice counts with its first prediction, and the factor scores the loans again with the model it corrects, never with the PD stored by the API | `tests/unit/test_level.py::test_the_window_is_the_six_newest_cohorts_with_a_known_first_year`, `tests/integration/test_level.py::test_the_window_reads_its_six_cohorts_with_only_what_is_known_at_the_month` | Unit and integration | CI |
+| T36.3 | The level version predicts the PD of its base version with the factor applied, and the API loads it like any version; its registry tags hold the base version, the month and the role, its run the factor and its interval, its evidence the cohorts, and its card says what it corrects; rollback goes back to the base version | `tests/unit/test_level.py::test_the_level_version_is_its_base_with_the_factor_and_rolls_back` | Unit | CI, image |
+| T36.4 | A challenger no better than the champion is not promoted; the champion the usual rules leave gets its factor; out of the noise a new version is registered and promoted with its evidence in MLflow, the same month again registers nothing more; within the noise nothing is registered | `tests/unit/test_level.py::test_the_champion_after_the_usual_rules_gets_its_factor_only_out_of_the_noise` | Unit | CI, image |
+| T36.5 | Out of the calendar, an outcome alert with a champion whose factor excludes 1 retrains; with a champion whose factor contains 1 it does not, and the alert stays; the drift of the predictions alone never retrains and does not even measure the champion; the flow then runs every task of a retraining once, and a quarter month retrains once without asking the trigger | `tests/unit/test_level.py::test_an_outcome_alert_retrains_only_if_the_champion_also_misses`, `tests/unit/test_level.py::test_the_flow_retrains_out_of_turn_once_and_a_quarter_month_once` | Unit | CI, image |
+| T36.6 | With an early warning written in `ops.alerts` and recent cohorts that default far more than the champion expects, the monthly flow of a month out of the calendar retrains, corrects the level and promotes the level version, with its decision in MLflow and its promotion in `ops.alerts` | `tests/integration/test_level.py::test_an_outcome_alert_retrains_out_of_turn_and_corrects_the_level` | Integration | CI |
+| T36.7 | A month whose delivery fails validation does not retrain, even with an early warning and a performance drop open: only `load` runs, and the registry does not change | `tests/integration/test_level.py::test_a_month_that_fails_validation_does_not_retrain_even_with_alerts` | Integration | CI |
+| T36.8 | The exam 2014 to 2018 again, with the trigger: at least one whole cycle (alert, trigger, retraining, documented decision), and a published comparison before and after of the calibration of the matured cohorts, the early-warning ratios and the realised return | `tests/data/test_level_data.py::test_the_exam_with_the_trigger_closes_a_cycle_and_its_comparison_is_published` | Data | Local |
+
 ## Change history
 
 | Date | Test | Change | Why |
@@ -656,3 +673,5 @@ F6, before step 6.3, after PR #24 (D-159 to D-164), written up in [features.md](
 | 2026-11-28 | T34.1 to T34.3 | Written (F6, after PR #23). T34.1 was shown to fail without the change of the API (it recorded a `model_load_failed` error) | [D-158](decisions.md#d-158). Approved by Juan |
 | 2026-11-28 | T35.1 to T35.7 | Written (F6, after PR #24). As approved, T35.4 ran on the synthetic training set; there nothing gets chosen, so the confirmation was never exercised, and its label was changed so that the payment to income carries risk the 30 features cannot draw. T35.7 compares its run with the committed report, which is the first run, so the experiment runs once inside the test instead of twice | [D-159](decisions.md#d-159) to [D-164](decisions.md#d-164). Approved by Juan |
 | 2026-11-28 | T35.8 | Written (F6, after PR #24) | The publishing of the experiment and its command line were run only by T35.7, which is local, so 78% of the changed lines were covered, under the 90% of [D-064](decisions.md#d-064); Juan chose a fast unit test over an integration run of `make features` on the clock story. Approved by Juan |
+| 2026-11-28 | T36.1 to T36.7 | Written (F6, step 6.3). T36.2 was approved as a unit test; the part that reads only what is known at the month lives in the query, so it runs against Postgres in `tests/integration/test_level.py`, and the window itself stays a unit test | [D-165](decisions.md#d-165) to [D-172](decisions.md#d-172). Approved by Juan |
+| 2026-11-28 | T16.8, T17.6, T31.1 | T16.8: `trigger` and `level` never run after a failed validation either. T17.6 and T31.1: the months out of the cadence also run `trigger`, and the retraining months `level` after `train-pd`. What each test checks is unchanged | The flow has two more tasks ([D-165](decisions.md#d-165), [D-168](decisions.md#d-168)). Approved by Juan |

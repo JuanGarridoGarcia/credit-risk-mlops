@@ -13,7 +13,7 @@ DOCKER_BUILD_FLAGS ?=
 # Loads .env into the environment of a recipe line (the Python settings read it from there).
 LOAD_ENV := set -a && . ./.env && set +a
 
-.PHONY: help install lint format test build test-image up down test-integration clean audit check data publish test-data migrate ingest snapshot diff-cover notebooks train advance replay rollback exam calibrate features
+.PHONY: help install lint format test build test-image up down test-integration clean audit check data publish test-data migrate ingest snapshot diff-cover notebooks train advance replay rollback exam exam-level exam-level-report calibrate features
 
 help: ## List the available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -82,6 +82,12 @@ test-data: data ## Run the tests that need the real data file (not in CI)
 
 exam: data migrate ## Exam of the alert thresholds (D-150): replay 2014-01 to 2018-12 on a database of its own; resumes where it stopped (FRESH=1 starts again); takes hours
 	$(LOAD_ENV) && $(UV) python -m tests.data.exam
+
+exam-level: data migrate ## The exam again with the trigger and the level of the PD (step 6.3, T36.8), beside the first one; resumes where it stopped (FRESH=1 starts again); takes hours
+	$(LOAD_ENV) && EXAM=level $(UV) python -m tests.data.exam
+
+exam-level-report: up ## Compare the exam with the trigger against the first one (T36.8); writes reports/level and the tables of docs/level.md
+	$(LOAD_ENV) && $(UV) python -m tests.data.level_report
 
 calibrate: up ## Study of the alert thresholds on the exam's database at T0 (D-150); writes reports/thresholds and the tables of docs/thresholds.md
 	$(LOAD_ENV) && POSTGRES_DB=threshold_exam $(UV) python -m credit_risk.monitoring.calibrate --prefix exam-
