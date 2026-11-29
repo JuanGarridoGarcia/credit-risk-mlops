@@ -24,7 +24,8 @@ from typing import Any, Final, cast
 
 import psycopg
 from prefect import flow, task
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from credit_risk import flows
 from credit_risk.settings import Settings
@@ -49,6 +50,30 @@ class World(BaseModel):
     source: str = "data/raw/accepted_2007_to_2018Q4.csv.gz"
     source_sha256: str = SOURCE_SHA256
     cache: str = "data/simulator"
+
+
+class WorldSettings(BaseSettings):
+    """The simulated world, from the environment (D-177): unset, the real one of D-041.
+
+    ``SIM_SOURCE`` and ``SIM_SOURCE_SHA256`` name another source file and its hash (the
+    made-up world of ``make synthetic``), ``SIM_T0`` its first month. An empty variable
+    counts as unset, so compose can pass them through without a value. The hash is checked
+    against the file before anything is published (T1.1).
+    """
+
+    model_config = SettingsConfigDict(frozen=True, extra="ignore", env_ignore_empty=True)
+
+    sim_source: str = "data/raw/accepted_2007_to_2018Q4.csv.gz"
+    sim_source_sha256: str = Field(default=SOURCE_SHA256, pattern=r"^[0-9a-f]{64}$")
+    sim_t0: str = Field(default=T0, pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+
+    def world(self) -> World:
+        """The world these settings describe; another source gets a cache of its own."""
+        real = World()
+        if self.sim_source == real.source:
+            return World(source_sha256=self.sim_source_sha256)
+        cache = f"{real.cache}/{Path(self.sim_source).name.split('.')[0]}"
+        return World(source=self.sim_source, source_sha256=self.sim_source_sha256, cache=cache)
 
 
 def _month(text: str) -> date:
@@ -95,13 +120,18 @@ def publish_task(period: str, world: World, landing: str, history: bool) -> int:
 def advance(
     world: World | None = None,
     paths: flows.Paths | None = None,
-    start: str = T0,
+    start: str | None = None,
     prefix: str = "",
     trials: int = LIGHTGBM_TRIALS,
     cadence: str = flows.CADENCE,
 ) -> dict[str, Any]:
-    """Move the system one month forward; ``start`` is the first month of an empty clock."""
-    world, paths = world or World(), paths or flows.Paths()
+    """Move the system one month forward; ``start`` is the first month of an empty clock.
+
+    Without ``world`` or ``start``, both come from the environment (``WorldSettings``).
+    """
+    settings = WorldSettings()
+    world, paths = world or settings.world(), paths or flows.Paths()
+    start = start or settings.sim_t0
     last = now()
     month = _month(start) if last is None else _next(last)
     period = f"{month:%Y-%m}"
@@ -120,7 +150,7 @@ def replay(
     until: str,
     world: World | None = None,
     paths: flows.Paths | None = None,
-    start: str = T0,
+    start: str | None = None,
     prefix: str = "",
     trials: int = LIGHTGBM_TRIALS,
     cadence: str = flows.CADENCE,

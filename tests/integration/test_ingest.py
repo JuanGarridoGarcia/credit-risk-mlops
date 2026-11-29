@@ -14,7 +14,7 @@ from credit_risk.cleaning import clean_listings, clean_outcomes
 from credit_risk.contracts import LISTING_COLUMNS, OUTCOME_COLUMNS, delivery_path
 from credit_risk.ingest import DeliveryError, build_clean, delete_period, ingest, load_raw
 from credit_risk.settings import Settings
-from tests import valid_rows
+from credit_risk.simulator import rows as valid_rows
 
 from .conftest import MIGRATIONS, PgConnection, database_url, dbmate
 

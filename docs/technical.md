@@ -47,8 +47,8 @@ Status of every step of the playbook. Updated in every pull request.
 | | 6.2 Dashboard and alerts | Done | PR 2 of F6 (#20), its fixes (#21) and the result of the exam | D-147 to D-158; E-058 to E-067 (#21 fixed the publication of #20 on main, E-064, and two faults the exam found, E-065 and E-066; E-067 while running the exam); alert rules in the flow, thresholds calibrated at T0 and examined on 2014 to 2018 ([thresholds.md](thresholds.md)), three Grafana dashboards, delivery to Telegram |
 | | Engineered features (before 6.3) | Done | PR after #24 | D-159 to D-164; E-068, E-069; a closed list of seven explainable candidates chosen at T0 by forward selection on the inner split and confirmed once on validation; none accepted: payment to income entered the PD selection but its confirmation interval touched zero ([features.md](features.md)) |
 | | 6.3 Triggered retraining | Done | PR #26 | D-165 to D-173; an outcome alert out of the calendar retrains if the champion itself still misses the first year of recent cohorts; every retraining corrects the level of the PD with a factor on the odds, registered as a version of its own |
-| F7 Closing | Before 7.1: CI under its time limit | In review | PR after #26 | D-174, D-175 (scope: five pull requests); E-070; the unit tests run once in each place, coverage joined in its own job |
-| | 7.1 End to end and reproducibility | Pending | | |
+| F7 Closing | Before 7.1: CI under its time limit | Done | #27 | D-174, D-175 (scope: five pull requests); E-070; the unit tests run once in each place, coverage joined in its own job |
+| | 7.1 End to end and reproducibility | In review | PR after #27 | D-176, D-177; E-072, E-073; the README's commands are the test: on a made-up world in every pull request, on the real file up to T0 every week |
 | | 7.2 Cloud and infrastructure as code: base of the account | Pending | | D-175 |
 | | 7.2 Cloud and infrastructure as code: deployed system | Pending | | D-175 |
 | | 7.3 Final documentation | Pending | | |
@@ -1176,3 +1176,18 @@ Reviewing what was left for F7 found that CI on main had been cancelled after PR
 | coverage | after `tests` and `integration`: `make coverage` (joins both, at least 85% of branches) and `make diff-cover` (90% of changed lines) | the two reports in the run summary |
 
 `quality` and `secrets` are unchanged; `publish` waits for the six jobs. Locally `make check` runs the same steps in one command. Measured in the cloud machine on 2026-11-29: the integration tests take 13 minutes (18 on the runners of GitHub); the slowest are the delivery of a Grafana alert (91 s), the rehearsal of the publication (89 s, its setup) and the latency test of the API (84 s). Tests T22.2 (changed) and T37.1 (new), approved by Juan on 2026-11-29.
+
+### Step 7.1: End to end and reproducibility
+
+Two levels ([D-176](decisions.md#d-176)), both following the README's own commands, read by the tests from two blocks marked in it, so the guide cannot fall behind the code:
+
+| Run | When | World | Commands (README block) | Checks |
+|---|---|---|---|---|
+| `e2e` job of CI | every pull request, required | made up, 2012-01 to 2012-04 | `make install`, `make synthetic`, `make build`, `make up`, `make replay TO=2012-04` (`e2e`) | clock, data in `raw` and `clean`, champions, API and stored prediction, purchases, monitoring, task runs, Grafana (T38.3) |
+| workflow `reproducibility` | Mondays 06:00 UTC and by hand | the real file up to T0 | `make install`, `make data`, `make build`, `make up`, `make replay TO=2014-01` (`repro`) | training set, champions and every metric to 4 decimals equal to `reports/reproducibility/t0.json` (T38.5) |
+
+**The world as configuration ([D-177](decisions.md#d-177)).** `SIM_SOURCE`, `SIM_SOURCE_SHA256` and `SIM_T0` choose the source file, its hash and the first month; empty, the world is the real one. `make synthetic` writes the made-up source of the integration tests, now in the package (`credit_risk.simulator.synthetic`), and points `.env` at it. The hash is checked before anything is published (T38.1).
+
+**The reference.** `reports/reproducibility/t0.json` was written by `python -m tests.e2e.reproducibility --write` after a run of the `repro` block in the cloud machine, and checked by hand against the published results of T0 (section "How training works"): PD AUC 0.6773 (logistic, champion), 0.6804 (LightGBM), 0.6357 (grade baseline); LGD RMSE 0.2157 (ridge), 0.2176 (LightGBM), 0.2156 (grade baseline, champion); training set of 2014-01 with 7,733 training and 4,324 validation loans.
+
+**Measured on 2026-11-29 in the cloud machine.** The made-up path: 3 min 33 s (build 82 s, up 25 s, replay of four months 93 s). The real path up to T0: 2.5 min after the download. The first run of T38.5 found a race in `make up`: the clock and the worker counted as ready before registering their deployments, so `make replay` right after could find none ([E-072](errors.md#e-072)); both now have a healthcheck that asks Prefect for them. After the fix, from an empty system: T38.3 passed its 8 checks and T38.5 its 3 (replay up to T0 in 148 s). Tests T38.1 to T38.5, approved by Juan on 2026-11-29.

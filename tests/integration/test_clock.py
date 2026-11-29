@@ -7,13 +7,12 @@ each month inside the clock (D-138 to D-146), and T31.1, T31.2: the run of every
 the thresholds (D-150) and its command line on the history the story leaves (D-157),
 approved by Juan on 2026-11-26.
 
-As in ``test_flows.py``, the flows run in this process on a database of their own and
-model names of their own, with the small made-up source of ``tests/synthetic_source.py``;
-the API runs in a process of its own on the same database and model names. The clock
-starts at 2012-01 (its first retraining month) and the source goes up to 2012-06. One
-story runs once for the module: advances of 2012-01 and 02, one on a broken delivery of
-2012-03, 03 again, one of 04 with the API out of reach, 04 again; each test checks one
-part of it.
+As in ``test_flows.py``, the flows run in this process on a database of their own and model
+names of their own, with the small made-up source of ``credit_risk.simulator.synthetic``;
+the API runs in a process of its own on the same database and model names. The clock starts
+at 2012-01 (its first retraining month) and the source goes up to 2012-06. One story runs
+once for the module: advances of 2012-01 and 02, one on a broken delivery of 2012-03, 03
+again, one of 04 with the API out of reach, 04 again; each test checks one part of it.
 """
 
 import asyncio
@@ -46,11 +45,11 @@ from credit_risk.monitoring import store as monitoring
 from credit_risk.settings import Settings
 from credit_risk.simulator import clock, replayer
 from credit_risk.simulator.clock import World
+from credit_risk.simulator.rows import month_text
+from credit_risk.simulator.synthetic import write_source
 from tests.api_support import ADMIN_KEY, PREDICT_KEY
 from tests.calibrate_support import ASKED, months_found, spied_study
 from tests.investor_support import check_month
-from tests.synthetic_source import write_source
-from tests.valid_rows import month_text
 
 from .api_process import api_process, free_port
 from .conftest import database_url, dbmate

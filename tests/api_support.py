@@ -20,9 +20,9 @@ from credit_risk.api.store import ANSWER, Answer, Describe, RequestRow
 from credit_risk.buy_rule import BuyRule
 from credit_risk.lgd import train_lgd
 from credit_risk.model import LGDModel, PDModel
+from credit_risk.simulator.rows import listing
 from credit_risk.train import prepare_frame, train_pd
 from tests.synthetic import CUTOFF, training_set
-from tests.valid_rows import listing
 
 PREDICT_KEY: Final = "p" * 40
 NEXT_PREDICT_KEY: Final = "q" * 40

@@ -37,7 +37,7 @@ from credit_risk.model import PDModel, Prepare
 from credit_risk.monitoring import store
 from credit_risk.monitoring.outcomes import FirstYear
 from credit_risk.settings import Settings
-from tests.synthetic_source import CUTOFF
+from credit_risk.simulator.synthetic import CUTOFF
 
 from .conftest import database_url, dbmate
 from .test_flows import ENVIRONMENT, _publish, _remove_models, _task_runs

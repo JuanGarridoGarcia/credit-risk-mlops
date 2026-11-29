@@ -118,6 +118,13 @@ services:
       # Deliveries, validation reports and training sets (S3 in AWS). The deliveries are
       # written by the clock, the simulated provider (D-043, D-105).
       - flowdata:/app/data
+    # Healthy once its deployment is registered, so `make up` returns only when it can be run (E-072).
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, urllib.request; [urllib.request.urlopen(os.environ['PREFECT_API_URL'] + '/deployments/name/' + d, timeout=4) for d in ('monthly/monthly',)]"]
+      interval: 3s
+      timeout: 10s
+      retries: 40
+      start_period: 10s
     restart: unless-stopped
 
   clock:
@@ -146,11 +153,22 @@ services:
       API_URL: http://api:8000
       API_PREDICT_KEY: ${API_PREDICT_KEY:?set API_PREDICT_KEY in .env}
       API_ADMIN_KEY: ${API_ADMIN_KEY:?set API_ADMIN_KEY in .env}
+      # Which world it simulates (D-177): empty, the real file; `make synthetic` sets them.
+      SIM_SOURCE: ${SIM_SOURCE:-}
+      SIM_SOURCE_SHA256: ${SIM_SOURCE_SHA256:-}
+      SIM_T0: ${SIM_T0:-}
     command: ["python", "-m", "credit_risk.simulator.clock", "serve"]
     volumes:
       # The source file, read only: only the simulated world opens it (D-043).
       - ./data/raw:/app/data/raw:ro
       - flowdata:/app/data
+    # Healthy once both deployments are registered: `make replay` right after `make up` found none (E-072).
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, urllib.request; [urllib.request.urlopen(os.environ['PREFECT_API_URL'] + '/deployments/name/' + d, timeout=4) for d in ('advance/advance', 'replay/replay',)]"]
+      interval: 3s
+      timeout: 10s
+      retries: 40
+      start_period: 10s
     restart: unless-stopped
 
   api:

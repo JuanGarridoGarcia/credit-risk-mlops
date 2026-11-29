@@ -36,11 +36,11 @@ def _index(steps: list[dict[str, Any]], text: str) -> int:
     return found[0]
 
 
-CHECKS = {"quality", "tests", "secrets", "image", "integration", "coverage"}
+CHECKS = {"quality", "tests", "secrets", "image", "integration", "coverage", "e2e"}
 
 
 # T22.2
-def test_publish_runs_only_on_main_and_releases_after_the_six_jobs() -> None:
+def test_publish_runs_only_on_main_and_releases_after_the_seven_jobs() -> None:
     ci = _load("ci.yml")
     assert ci["on"]["push"] == {"branches": ["main"], "tags": ["v*"]}
     assert "pull_request" in ci["on"]

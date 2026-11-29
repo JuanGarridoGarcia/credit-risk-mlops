@@ -1,0 +1,79 @@
+{
+  "champions": {
+    "buy_rule": "buy rule pd v2 lgd v1",
+    "lgd": "lgd baseline 2014-01",
+    "pd": "pd logistic 2014-01"
+  },
+  "runs": {
+    "buy rule pd v2 lgd v1": {
+      "net_return": 0.1382,
+      "net_return.high": 0.1544,
+      "net_return.low": 0.1209
+    },
+    "lgd baseline 2014-01": {
+      "calibration_error": 0.0,
+      "calibration_error.high": 0.0263,
+      "calibration_error.low": 0.0,
+      "rmse": 0.2156,
+      "rmse.high": 0.2296,
+      "rmse.low": 0.2015
+    },
+    "lgd lightgbm 2014-01": {
+      "calibration_error": 0.0,
+      "calibration_error.high": 0.0259,
+      "calibration_error.low": 0.0,
+      "rmse": 0.2176,
+      "rmse.high": 0.2327,
+      "rmse.low": 0.2029
+    },
+    "lgd ridge 2014-01": {
+      "calibration_error": 0.0,
+      "calibration_error.high": 0.0257,
+      "calibration_error.low": 0.0,
+      "promotion.rmse.current": 0.2156,
+      "promotion.rmse.improvement.high": 0.0038,
+      "promotion.rmse.improvement.low": -0.0037,
+      "promotion.rmse.new": 0.2157,
+      "rmse": 0.2157,
+      "rmse.high": 0.2304,
+      "rmse.low": 0.2012
+    },
+    "pd baseline 2014-01": {
+      "auc": 0.6357,
+      "auc.high": 0.6608,
+      "auc.low": 0.6108,
+      "brier": 0.0874,
+      "brier.high": 0.0882,
+      "brier.low": 0.0866
+    },
+    "pd lightgbm 2014-01": {
+      "auc": 0.6804,
+      "auc.high": 0.7052,
+      "auc.low": 0.6541,
+      "brier": 0.086,
+      "brier.high": 0.0871,
+      "brier.low": 0.085
+    },
+    "pd logistic 2014-01": {
+      "auc": 0.6773,
+      "auc.high": 0.702,
+      "auc.low": 0.6516,
+      "brier": 0.0855,
+      "brier.high": 0.0867,
+      "brier.low": 0.0842,
+      "promotion.auc.current": 0.6357,
+      "promotion.auc.improvement.high": 0.0617,
+      "promotion.auc.improvement.low": 0.0206,
+      "promotion.auc.new": 0.6773
+    }
+  },
+  "training_sets": [
+    {
+      "cutoff": "2014-01-01",
+      "features_sha256": "c2787f0528ca175425b2fa36f40bcce9ff38e47ce5adc3316a40a01de2313bbe",
+      "rows_train": 7733,
+      "rows_validation": 4324,
+      "version": "a85eab63f58fe0372137a1afb37f7de779558825d07066bf9f56fc9645005819"
+    }
+  ]
+}

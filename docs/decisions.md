@@ -183,6 +183,8 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-173](#d-173) | 2026-11-29 | 6.3 | After the exam, the level correction stays as it was designed and its result is recorded as it came | Active |
 | [D-174](#d-174) | 2026-11-29 | F7 (before 7.1) | The unit tests run once in each place: their coverage is joined with that of the integration tests in a job of its own, and the tests inside the image get a job of their own | Active |
 | [D-175](#d-175) | 2026-11-29 | F7 | Scope of F7: five pull requests, with step 7.2 in two (the base of the account, then the deployed system) | Active |
+| [D-176](#d-176) | 2026-11-29 | 7.1 | The end to end test runs on a made-up world in every pull request, and the real file is followed up to T0 every week to reproduce the published results | Active |
+| [D-177](#d-177) | 2026-11-29 | 7.1 | The simulated world is configuration: source file, its hash and first month by environment variables, the real ones by default; the made-up source moves into the package | Active |
 
 ## Decisions
 
@@ -2036,3 +2038,23 @@ Date: 2026-11-29 · Step: F7 · Status: Active
 - **Alternatives considered**: (A) one pull request per step: the playbook as it is, but the one of 7.2 would be very large and a fault of the base would appear only at the end; (C) 7.2 before 7.1: AWS sooner, but against the order of the playbook, deploying something whose reproducibility is not yet shown.
 - **Why**: chosen by Juan. Spending is watched before anything that costs money exists, and each pull request has one goal, as in F5 and F6.
 - **Consequences**: the tracking sheet lists 7.2 in two rows. AWS credentials are asked from Juan when the third pull request starts.
+
+### D-176 The end to end test runs on a made-up world in every pull request, and the real file is followed up to T0 every week to reproduce the published results
+
+Date: 2026-11-29 · Step: 7.1 · Status: Active
+
+- **Context**: step 7.1 asks for two things: a test that starts the whole system, ingests, trains, predicts, monitors and queries the API; and a guide with which a clean clone gives the published model with the same metrics by following only the README. The second needs the real file (1.6 GB from Kaggle, with a token). Nothing followed the README from nothing: the story of the clock (T17) lives months on made-up data inside pytest, and T17.9 lives a real year only locally.
+- **Decision**: (B) two levels. In every pull request, a job `e2e` runs on a fresh runner the commands of the README's block marked `e2e`, read from the README itself, on the made-up world (D-177), and checks what the system left (T38.3); a unit test keeps the block to those commands (T38.4). Every Monday and by hand, the workflow `reproducibility.yml` runs on a fresh runner the block marked `repro`, with the real file up to T0, and compares the training set, the champions and every metric of every run, to 4 decimals, with `reports/reproducibility/t0.json` (T38.5). `publish` waits for `e2e` too.
+- **Alternatives considered**: (A) only the made-up world in every pull request: cheap, but does not show that the real metrics come back; (C) only the weekly run on the real file: nothing added to pull requests, but a pull request that breaks the path is found days later; (D) only locally, like the data tests: nothing in CI, against the playbook, which asks for CI or a scheduled run, and nobody else could see it.
+- **Why**: chosen by Juan. It covers the two criteria of the playbook: the system works together in every pull request, and a clean clone reproduces the metrics every week. Training is deterministic (Optuna seeded with a fixed number of trials, LightGBM with `deterministic=True` and fixed threads), so the comparison can be almost exact instead of within the noise.
+- **Consequences**: the README's two blocks are the test: a change to the path that is not in the README fails. The job `e2e` takes about 4 minutes in parallel with the others and is a required check. A difference in the weekly run fails it and GitHub e-mails the owner, like the audit notebook. Measured on 2026-11-29 in the cloud machine: the made-up path 3 min 33 s, the real path up to T0 2.5 min after the download.
+
+### D-177 The simulated world is configuration: source file, its hash and first month by environment variables, the real ones by default; the made-up source moves into the package
+
+Date: 2026-11-29 · Step: 7.1 · Status: Active
+
+- **Context**: to follow the README (`make up`, `make replay`), the services of compose must read a source file. The simulated world was fixed in the code (`World` in `simulator/clock.py`): the file of Kaggle, its hash and T0 2014-01. The integration tests went around it by calling the flows from pytest with a world of their own, made by `tests/synthetic_source.py`; a test that follows the README cannot.
+- **Decision**: (A) three optional variables, `SIM_SOURCE`, `SIM_SOURCE_SHA256` and `SIM_T0`, read by `WorldSettings`; unset or empty, the world is the real one, so nothing changes. Another source gets a cache of its own. The made-up source and the valid rows move from `tests/` to `credit_risk.simulator.synthetic` and `credit_risk.simulator.rows`; `make synthetic` writes `data/raw/synthetic.csv.gz` (listings from June 2007 to June 2012, T0 2012-01) and points `.env` at it, and `make data` downloads nothing then.
+- **Alternatives considered**: (B) a pytest test that drives compose but swaps the file and its hash behind it: no change to production code, but it is a shortcut and no longer follows the README; (C) a small sample of the real data in git: real data in every pull request, but reaching T0 needs history from 2007, several MB in git, and the fixed hash would need A anyway.
+- **Why**: chosen by Juan. Configuration is what changes between environments (twelve-factor); it is the only option that tests exactly what another person would do, and F8 reuses it for a demo that starts from nothing in minutes.
+- **Consequences**: production code has a made-up mode, but the hash is checked before anything is published, so worlds cannot be mixed by mistake (T38.1). Going back to the real file means emptying the three variables and starting from an empty database.

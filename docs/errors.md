@@ -79,6 +79,8 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-069](#e-069) | 2026-11-28 | 6.2 (features) | In CI, T35.8 failed inside the test image: `docs/features.md` was not copied into it | Minor |
 | [E-070](#e-070) | 2026-11-29 | F7 (before 7.1) | CI on main after PR #26 was cancelled at the 35-minute limit of the integration job, so the images of #26 were never published | Serious |
 | [E-071](#e-071) | 2026-11-29 | F7 (before 7.1) | In CI, T37.1 failed inside the test image: the `Makefile` was not copied into it | Minor |
+| [E-072](#e-072) | 2026-11-29 | 7.1 | `make replay` right after `make up` found no deployment: compose said the clock was ready before it had registered `replay/replay` | Major |
+| [E-073](#e-073) | 2026-11-29 | 7.1 | In CI, T38.4 failed inside the test image: the README was not copied into it | Minor |
 
 ## Errors
 
@@ -774,3 +776,21 @@ Date: 2026-11-29 · Step: F7, before 7.1 (PR #27) · Severity: minor
 - **Cause**: the same as E-063 and E-069. The test image receives only the files `.dockerignore` lets in and the `Dockerfile` copies; T37.1 reads the `Makefile` to check the recipes of `test-integration` and `coverage`, and the `Makefile` was in neither list.
 - **Fix**: `.dockerignore` lets the `Makefile` in and the test stage of the `Dockerfile` copies it, with a comment saying which test reads it. It never reaches the images that are shipped. Checked with `make test-image` (332 passed).
 - **Prevention**: the job `image` itself, which caught it before the merge, as designed (D-174).
+
+### E-072 `make replay` right after `make up` found no deployment: compose said the clock was ready before it had registered `replay/replay`
+
+Date: 2026-11-29 · Step: 7.1 · Severity: major
+
+- **Symptom**: the first local run of T38.5 stopped at the last command of the README's block `repro`: `make replay TO=2014-01` exited 2 four seconds after `make up`, with `Deployment 'replay/replay' not found!`. Run again a minute later by hand, the same command worked. A new user following the README could hit it on the first try.
+- **Cause**: `make up` is `docker compose up -d --wait`, which waits for each service to be healthy. The clock and the worker had no healthcheck, so compose counted them ready as soon as their process started, before they had registered their deployments with the Prefect server (`advance/advance` and `replay/replay`, `monthly/monthly`). After `docker compose down -v` the Prefect database is empty, so the race is there on every fresh system; the end to end run on the made-up world (T38.3) had won it by chance.
+- **Fix**: the clock and the worker have a healthcheck that asks the Prefect server for their deployments by name; `make up` now returns only when they can be run. Checked with T38.3 and T38.5 from an empty system.
+- **Prevention**: T38.3 in every pull request and T38.5 every week follow the README from an empty system, which is how this was found.
+
+### E-073 In CI, T38.4 failed inside the test image: the README was not copied into it
+
+Date: 2026-11-29 · Step: 7.1 (PR #28) · Severity: minor
+
+- **Symptom**: the job `image (unit tests on the installed package)` of PR #28 failed. T38.4 reads the README's block marked `e2e`, and in the test image there was no `README.md`. In the cloud machine it passed, because there the tests run from the repository.
+- **Cause**: the same as E-063, E-069 and E-071. `.dockerignore` lets the README in, because the package build needs it, but the test stage of the `Dockerfile` did not copy it.
+- **Fix**: the test stage copies `README.md`, with a comment naming the test that reads it. It never reaches the images that are shipped. Checked with `make test-image` (344 passed).
+- **Prevention**: the job `image` caught it before the merge, as designed (D-174). A new unit test that reads a file of the repository must add it to the test stage.

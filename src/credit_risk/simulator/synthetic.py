@@ -1,10 +1,12 @@
-"""A small made-up source file in the format of the Lending Club snapshot (step 4.1 tests).
+"""A small made-up source file in the format of the Lending Club snapshot (D-177).
 
 The flow tests (T16.7 to T16.10) run the whole monthly cycle, simulator included, so they
 need a source file that the simulator reads, that passes every validation rule month by
 month, and whose training set at the cutoff has enough defaults for the PD to cover the
-36-month term (D-070). Rows start from ``tests/valid_rows.py`` and change only what must
-vary: the listing month, the risk features and the outcome.
+36-month term (D-070). The end to end test (T38.3) and the public demo (F8) run the whole
+system on it, following the README: ``make synthetic`` writes the file and points the
+simulated world at it in ``.env``. Rows start from ``credit_risk.simulator.rows`` and change
+only what must vary: the listing month, the risk features and the outcome.
 
 At ``CUTOFF`` = 2012-01 the matured 36-month loans are those listed up to 2008-08;
 validation is 2008-03 to 2008-08 (D-069) and training 2007-06 to 2008-02. Months up to
@@ -12,6 +14,7 @@ validation is 2008-03 to 2008-08 (D-069) and training 2007-06 to 2008-02. Months
 months carry a few loans each, so every month has a delivery.
 """
 
+import argparse
 import gzip
 import hashlib
 from datetime import date
@@ -22,7 +25,7 @@ import numpy as np
 import polars as pl
 
 from credit_risk.contracts import LISTING_COLUMNS, OUTCOME_ONLY_COLUMNS
-from tests.valid_rows import listing, month_text, outcome
+from credit_risk.simulator.rows import listing, month_text, outcome
 
 CUTOFF: Final = date(2012, 1, 1)
 FIRST: Final = date(2007, 6, 1)
@@ -177,3 +180,36 @@ def write_source(
     with path.open("wb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as gz:
         gz.write(frame.write_csv().encode())
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+#: Where ``make synthetic`` writes the made-up source: the folder the clock reads (compose
+#: mounts ``data/raw`` read only) and that ``.gitignore`` keeps out of git.
+PATH: Final = "data/raw/synthetic.csv.gz"
+#: The last listing month of the made-up world, and its first month (a retraining month).
+UNTIL: Final = date(2012, 6, 1)
+T0: Final = "2012-01"
+
+
+def point_env(env: Path, values: dict[str, str]) -> None:
+    """Set ``values`` in the ``.env`` file: replace each line of a key, add the missing."""
+    lines = env.read_text().splitlines() if env.exists() else []
+    kept = [line for line in lines if line.split("=", 1)[0].strip() not in values]
+    env.write_text("\n".join([*kept, *(f"{k}={v}" for k, v in values.items())]) + "\n")
+
+
+def main(argv: list[str] | None = None) -> dict[str, str]:
+    """``python -m credit_risk.simulator.synthetic``: write the source, point ``.env`` at it."""
+    parser = argparse.ArgumentParser(description="Write the made-up world (D-177).")
+    parser.add_argument("--path", default=PATH)
+    parser.add_argument("--env", default=".env")
+    parser.add_argument("--seed", type=int, default=0)
+    args = parser.parse_args(argv)
+    sha = write_source(Path(args.path), args.seed, until=UNTIL)
+    values = {"SIM_SOURCE": args.path, "SIM_SOURCE_SHA256": sha, "SIM_T0": T0}
+    point_env(Path(args.env), values)
+    print(f"made-up world: {args.path} ({sha[:12]}...), first month {T0}; {args.env} updated")
+    return values
+
+
+if __name__ == "__main__":  # pragma: no cover - thin command line, main() is tested
+    main()

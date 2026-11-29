@@ -1,6 +1,6 @@
 """Tests T4.1 to T4.9 of validation, approved by Juan on 2026-11-23 (docs/validation_rules.md).
 
-Every case starts from rows that pass every rule (``tests/valid_rows.py``) and changes
+Every case starts from rows that pass every rule (``src/credit_risk/simulator/rows.py``) and changes
 one thing, so the finding comes from the rule under test and from no other (T4.2).
 """
 
@@ -14,12 +14,12 @@ import pytest
 
 from credit_risk.cleaning import CLEANERS, CleaningError, clean_listings
 from credit_risk.contracts import LISTING_COLUMNS, LISTINGS, OUTCOME_COLUMNS, OUTCOMES
+from credit_risk.simulator import rows as valid_rows
+from credit_risk.simulator.rows import MONTH, Row
 from credit_risk.validation import report
 from credit_risk.validation.contract import CHANGES, contract_at
 from credit_risk.validation.report import null_findings, volume_findings
 from credit_risk.validation.rules import CATALOGUE, SCHEMAS, Engine, Finding, Level, validate_month
-from tests import valid_rows
-from tests.valid_rows import MONTH, Row
 
 ROOT = Path(__file__).resolve().parents[2]
 
