@@ -88,6 +88,7 @@ make test               # unit tests with coverage
 make build              # the two application images, serve and train
 make up                 # Postgres, MLflow (UI at http://localhost:5000), Prefect (UI at http://localhost:4200), its worker, the simulated clock, the API (http://localhost:8000/docs) and Grafana (http://localhost:3000, user admin)
 make test-integration   # tests against Postgres, MLflow and the images
+make coverage           # coverage of unit and integration tests together (at least 85% of branches)
 make train T=2014-01    # train, register and try to promote the PD and LGD models
 make advance            # simulated clock: publish the next month and run the monthly flow for it
 make replay TO=2014-12  # advance month by month until December 2014
@@ -121,8 +122,9 @@ TRAIN_IMAGE=ghcr.io/juangarridogarcia/credit-risk-train:main make up
 | F3 Model | Baselines, experiments, model tests, registry, explainability | Done |
 | F4 Automation | Orchestrated monthly cycle and simulated clock | Done |
 | F5 Deployment | API, replayer, published image, continuous delivery | Done (API in #12; simulated investor and purchases in #13; published images in #14, first publication after the fixes of #15 to #17) |
-| F6 Monitoring | Drift, dashboard, alerts, triggered retraining | In progress (drift, early warning and real performance every month in #19; dashboards, alerts and their calibrated thresholds in #20 and #21, with the exam of the thresholds; retraining triggered by outcome alerts and a level correction of the PD in #26, with the exam again) |
-| F7 Closing | End to end, AWS with infrastructure as code | Pending |
+| F6 Monitoring | Drift, dashboard, alerts, triggered retraining | Done (drift, early warning and real performance every month in #19; dashboards, alerts and their calibrated thresholds in #20 and #21, with the exam of the thresholds; retraining triggered by outcome alerts and a level correction of the PD in #26, with the exam again) |
+| F7 Closing | End to end, AWS with infrastructure as code, final documentation | In progress (CI back under its time limit in the first pull request) |
+| F8 Interface and public demo | A user-facing interface and a public demo | Pending |
 
 Step by step detail in the [tracking sheet](docs/technical.md#1-tracking-sheet).
 

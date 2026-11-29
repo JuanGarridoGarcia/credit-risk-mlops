@@ -13,7 +13,7 @@ DOCKER_BUILD_FLAGS ?=
 # Loads .env into the environment of a recipe line (the Python settings read it from there).
 LOAD_ENV := set -a && . ./.env && set +a
 
-.PHONY: help install lint format test build test-image up down test-integration clean audit check data publish test-data migrate ingest snapshot diff-cover notebooks train advance replay rollback exam exam-level exam-level-report calibrate features
+.PHONY: help install lint format test build test-image up down test-integration clean audit check data publish test-data migrate ingest snapshot diff-cover coverage notebooks train advance replay rollback exam exam-level exam-level-report calibrate features
 
 help: ## List the available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -33,8 +33,8 @@ format: ## Fix what can be fixed automatically (lint fixes and formatting)
 	$(UV) ruff check --fix .
 	$(UV) ruff format .
 
-test: ## Run the unit tests with branch coverage (no Docker needed)
-	$(UV) pytest tests/unit --cov --cov-report=term-missing --cov-report=xml --cov-fail-under=0
+test: ## Run the unit tests with branch coverage (no Docker needed); the data stays in .coverage.unit for 'make coverage'
+	COVERAGE_FILE=.coverage.unit $(UV) pytest tests/unit --cov --cov-report=term-missing --cov-fail-under=0
 
 SOURCE := data/raw/accepted_2007_to_2018Q4.csv.gz
 # Schema migrations (D-048): dbmate from its official image, pinned by version and digest.
@@ -114,22 +114,25 @@ up: ## Start the services (Postgres, MLflow, Prefect, its worker, the clock, the
 down: ## Stop the services; the data stays in the volume (use 'docker compose down -v' to wipe it)
 	docker compose down
 
-test-integration: up ## Tests that need Docker (run 'make build' first), destructive last; coverage of unit + integration at least 85% (D-064)
-	$(UV) coverage erase
-	$(UV) pytest tests/unit --cov --cov-report= --cov-fail-under=0
-	$(LOAD_ENV) && SERVE_IMAGE=$(SERVE_IMAGE) TRAIN_IMAGE=$(TRAIN_IMAGE) $(UV) pytest -m "integration and not destructive" --cov --cov-append --cov-report=xml --cov-fail-under=0
+test-integration: up ## Tests that need Docker (run 'make build' first), destructive last; the coverage stays in .coverage.integration for 'make coverage'
+	$(LOAD_ENV) && COVERAGE_FILE=.coverage.integration SERVE_IMAGE=$(SERVE_IMAGE) TRAIN_IMAGE=$(TRAIN_IMAGE) $(UV) pytest -m "integration and not destructive" --cov --cov-report= --cov-fail-under=0
 	$(LOAD_ENV) && $(UV) pytest -m destructive
+
+coverage: ## Join the coverage of 'make test' and 'make test-integration': at least 85% of branches (D-064, D-174)
+	rm -f .coverage
+	$(UV) coverage combine --keep .coverage.unit .coverage.integration
+	$(UV) coverage xml
 	$(UV) coverage report
 
-diff-cover: ## At least 90% of the lines changed against origin/main are covered (D-064; run after test-integration)
+diff-cover: ## At least 90% of the lines changed against origin/main are covered (D-064; run after coverage)
 	$(UV) diff-cover coverage.xml --compare-branch=origin/main --fail-under=90
 
 clean: ## Remove caches and build outputs
-	rm -rf .mypy_cache .ruff_cache .pytest_cache .coverage coverage.xml htmlcov build dist
+	rm -rf .mypy_cache .ruff_cache .pytest_cache .coverage .coverage.* coverage.xml htmlcov build dist
 	find . -type d -name __pycache__ -prune -exec rm -rf {} +
 
 audit: ## Check every locked dependency (all groups) against known vulnerabilities
 	uv export --frozen --all-groups --no-emit-project --format requirements-txt > .audit-requirements.txt
 	$(UV) pip-audit --strict --disable-pip --require-hashes -r .audit-requirements.txt; status=$$?; rm -f .audit-requirements.txt; exit $$status
 
-check: lint test build test-image test-integration diff-cover ## Everything CI runs on a pull request, in one command
+check: lint test build test-image test-integration coverage diff-cover ## Everything CI runs on a pull request, in one command
