@@ -8,7 +8,7 @@ import pytest
 from credit_risk.cleaning import clean_listings
 from credit_risk.contracts import OUTCOME_ONLY_COLUMNS
 from credit_risk.features import FEATURES, SCHEMA, SOURCES, build_features
-from tests import valid_rows
+from credit_risk.simulator import rows as valid_rows
 
 ROOT = Path(__file__).resolve().parents[2]
 

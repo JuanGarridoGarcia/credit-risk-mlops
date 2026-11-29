@@ -45,6 +45,7 @@ Every test of the project, what it checks, where it lives and where it runs. Jua
 - [T35 Engineered features](#t35-engineered-features)
 - [T36 Retraining on alerts and the level of the PD](#t36-retraining-on-alerts-and-the-level-of-the-pd)
 - [T37 Continuous integration](#t37-continuous-integration)
+- [T38 End to end and reproducibility](#t38-end-to-end-and-reproducibility)
 - [Change history](#change-history)
 
 ## How tests are organised
@@ -110,7 +111,8 @@ Changing what an approved test checks needs Juan's approval again. B6 fails if a
 | T35 Engineered features | F6, before step 6.3, after PR #24 | 8 | 2026-11-28 (T35.8 the same day, D-064) | [features.md](features.md) |
 | T36 Retraining on alerts and the level of the PD | F6, step 6.3 | 8 | 2026-11-28 | [technical.md, F6](technical.md#step-63-retraining-on-alerts-and-the-level-of-the-pd) |
 | T37 Continuous integration | F7, before step 7.1 | 1 | 2026-11-29 | [technical.md, F7](technical.md#9-f7-closing) |
-| **Total** | | **252** | | |
+| T38 End to end and reproducibility | F7, step 7.1 | 2 | 2026-11-29 | [technical.md, step 7.1](technical.md#step-71-end-to-end-and-reproducibility) |
+| **Total** | | **254** | | |
 
 ## B Foundations
 
@@ -630,6 +632,15 @@ F7, before step 7.1 (D-174, E-070). The unit tests run once in each place, and t
 |---|---|---|---|---|
 | T37.1 | The job `integration` runs only the integration tests (no `tests/unit` in `make test-integration`, no unit tests inside the image) and keeps its coverage as `coverage-integration`; `tests` runs `make test` and keeps its coverage as `coverage-unit`; `image` builds the `test` image and runs the unit tests inside it; `coverage` needs `tests` and `integration`, downloads both files, joins them with `coverage combine`, applies the minimum of 85% of branches from `pyproject.toml` and then `diff-cover` at 90% | `tests/unit/test_workflows.py::test_each_unit_run_has_one_place_and_the_coverage_minimums_stay` | Unit | CI, image |
 
+## T38 End to end and reproducibility
+
+F7, step 7.1 (D-176, D-177). The simulated world becomes configuration, so that the whole system can run on the made-up world by following the README.
+
+| ID | What it checks | Functions | Kind | Runs in |
+|---|---|---|---|---|
+| T38.1 | Without variables the world is the real one (the Kaggle file, its hash, T0 2014-01), and empty variables count as unset; with `SIM_SOURCE`, `SIM_SOURCE_SHA256` and `SIM_T0` it is the one given, with a cache of its own; a first month that is not `YYYY-MM` and a hash that is not a hash are refused with the name of the variable; a hash that does not match the file publishes nothing | `tests/unit/test_world.py::test_without_variables_the_world_is_the_real_one`<br>`tests/unit/test_world.py::test_with_variables_the_world_is_the_one_given`<br>`tests/unit/test_world.py::test_a_first_month_that_is_not_a_month_is_refused`<br>`tests/unit/test_world.py::test_a_hash_that_does_not_match_publishes_nothing` | Unit | CI, image |
+| T38.2 | The made-up world, now in the package (`credit_risk.simulator.synthetic`), is the same file byte for byte with the same seed and another with another seed; `make synthetic` (its `main`) writes the file and sets `SIM_SOURCE`, `SIM_SOURCE_SHA256` and `SIM_T0` in `.env`, keeping the other lines, and twice gives the same `.env`; the tests take the made-up source and the valid rows from the package, not from `tests/` | `tests/unit/test_world.py::test_the_made_up_world_is_the_same_byte_for_byte_with_the_same_seed`<br>`tests/unit/test_world.py::test_make_synthetic_writes_the_file_and_points_env_at_it` | Unit | CI, image |
+
 ## Change history
 
 | Date | Test | Change | Why |
@@ -687,3 +698,4 @@ F7, before step 7.1 (D-174, E-070). The unit tests run once in each place, and t
 | 2026-11-28 | T16.8, T17.6, T31.1 | T16.8: `trigger` and `level` never run after a failed validation either. T17.6 and T31.1: the months out of the cadence also run `trigger`, and the retraining months `level` after `train-pd`. What each test checks is unchanged | The flow has two more tasks ([D-165](decisions.md#d-165), [D-168](decisions.md#d-168)). Approved by Juan |
 | 2026-11-29 | T22.2 | `publish` needs six jobs, not four, and the workflow has seven: `image` and `coverage` are new. What the rest of T22.2 checks is unchanged | [D-174](decisions.md#d-174): the job `integration` reached its 35-minute limit on main ([E-070](errors.md#e-070)). Approved by Juan |
 | 2026-11-29 | T37.1 | Written (F7, before step 7.1) | [D-174](decisions.md#d-174): moving the coverage minimum to its own job must not lose it. Approved by Juan |
+| 2026-11-29 | T38.1, T38.2 | Written (F7, step 7.1). The made-up source and the valid rows moved from `tests/synthetic_source.py` and `tests/valid_rows.py` to `credit_risk.simulator.synthetic` and `credit_risk.simulator.rows`; the tests that used them import them from there, and what they check is unchanged | [D-177](decisions.md#d-177). Approved by Juan |

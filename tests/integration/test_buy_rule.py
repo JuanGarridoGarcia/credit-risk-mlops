@@ -2,7 +2,7 @@
 (D-111, D-120), approved by Juan on 2026-11-24.
 
 The flow runs in this process against a database of its own and the MLflow server, on
-the small made-up source of ``tests/synthetic_source.py``, as in ``test_flows.py``. The
+the small made-up source of ``src/credit_risk/simulator/synthetic.py``, as in ``test_flows.py``. The
 API is replaced by a small HTTP server that records what it receives.
 """
 
@@ -27,9 +27,9 @@ from credit_risk import buy_rule, flows, registry
 from credit_risk.business import GRID
 from credit_risk.flows import Paths, monthly
 from credit_risk.settings import Settings
+from credit_risk.simulator.synthetic import CUTOFF
 from credit_risk.snapshot import read_evaluation, read_features
 from credit_risk.storage import LocalStore
-from tests.synthetic_source import CUTOFF
 
 from .conftest import database_url, dbmate
 from .test_flows import ENVIRONMENT, PERIOD, TRIALS, _publish, _remove_models

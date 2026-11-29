@@ -16,9 +16,9 @@ import pytest
 
 from credit_risk.contracts import LISTING_COLUMNS, OUTCOME_COLUMNS, delivery_path
 from credit_risk.ingest import ingest
+from credit_risk.simulator import rows as valid_rows
+from credit_risk.simulator.rows import Row
 from credit_risk.validation.report import ValidationFailed
-from tests import valid_rows
-from tests.valid_rows import Row
 
 from .conftest import PgConnection
 

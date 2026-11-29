@@ -4,8 +4,8 @@
 The flow runs in this process against the services of docker compose: a database of its
 own (migrated here, dropped afterwards), the MLflow server under model names of its own,
 and the Prefect server, which records every run. The data are the small made-up source of
-``tests/synthetic_source.py``. The test publishes its deliveries with the real simulator
-before each run, as the simulated world does before the system's flow (D-043, D-105).
+``credit_risk.simulator.synthetic``. The test publishes its deliveries with the real
+simulator before each run, as the simulated world does before the system's flow (D-043, D-105).
 """
 
 import asyncio
@@ -31,7 +31,7 @@ from credit_risk import flows, registry
 from credit_risk.flows import Paths, monthly
 from credit_risk.settings import Settings
 from credit_risk.simulator.publish import load_prepared, publish
-from tests.synthetic_source import CUTOFF, write_source
+from credit_risk.simulator.synthetic import CUTOFF, write_source
 
 from .conftest import compose, database_url, dbmate, docker
 

@@ -1,7 +1,9 @@
 """Delivered rows (text, as in a delivery file) that pass every validation rule (step 2.2).
 
 Tests start from these rows and change only what they test, so a failure comes from
-that change and not from an unrelated rule (T4.2).
+that change and not from an unrelated rule (T4.2). The made-up world of
+``credit_risk.simulator.synthetic`` builds its loans from them too (D-177), which is why
+they live in the package and not under ``tests/``.
 """
 
 from datetime import date

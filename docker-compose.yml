@@ -146,6 +146,10 @@ services:
       API_URL: http://api:8000
       API_PREDICT_KEY: ${API_PREDICT_KEY:?set API_PREDICT_KEY in .env}
       API_ADMIN_KEY: ${API_ADMIN_KEY:?set API_ADMIN_KEY in .env}
+      # Which world it simulates (D-177): empty, the real file; `make synthetic` sets them.
+      SIM_SOURCE: ${SIM_SOURCE:-}
+      SIM_SOURCE_SHA256: ${SIM_SOURCE_SHA256:-}
+      SIM_T0: ${SIM_T0:-}
     command: ["python", "-m", "credit_risk.simulator.clock", "serve"]
     volumes:
       # The source file, read only: only the simulated world opens it (D-043).

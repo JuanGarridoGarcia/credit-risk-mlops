@@ -13,7 +13,7 @@ DOCKER_BUILD_FLAGS ?=
 # Loads .env into the environment of a recipe line (the Python settings read it from there).
 LOAD_ENV := set -a && . ./.env && set +a
 
-.PHONY: help install lint format test build test-image up down test-integration clean audit check data publish test-data migrate ingest snapshot diff-cover coverage notebooks train advance replay rollback exam exam-level exam-level-report calibrate features
+.PHONY: help install lint format test build test-image up down test-integration clean audit check data synthetic publish test-data migrate ingest snapshot diff-cover coverage notebooks train advance replay rollback exam exam-level exam-level-report calibrate features
 
 help: ## List the available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -42,8 +42,12 @@ DBMATE_IMAGE := amacneil/dbmate:2.38.2@sha256:fb4fe7cabfe98cf864d63ce083867f3c30
 # The URL travels as an environment variable, never on the command line (no password in `ps`).
 DATABASE_URL = postgres://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@127.0.0.1:$${POSTGRES_PORT:-5432}/$${POSTGRES_DB}?sslmode=disable
 
-data: ## Download the Lending Club file from Kaggle if missing (needs KAGGLE_API_TOKEN); its hash is checked on use
-	@if [ ! -f $(SOURCE) ]; then mkdir -p data/raw && $(UV) kaggle datasets download wordsforthewise/lending-club -f accepted_2007_to_2018Q4.csv.gz -p data/raw; fi
+data: ## Download the Lending Club file from Kaggle if missing (needs KAGGLE_API_TOKEN); its hash is checked on use; nothing to download with the made-up world (D-177)
+	@if [ -f .env ]; then $(LOAD_ENV); fi; \
+	if [ -z "$${SIM_SOURCE:-}" ] && [ ! -f $(SOURCE) ]; then mkdir -p data/raw && $(UV) kaggle datasets download wordsforthewise/lending-club -f accepted_2007_to_2018Q4.csv.gz -p data/raw; fi
+
+synthetic: ## The made-up world (D-177): write data/raw/synthetic.csv.gz and point .env at it (first month 2012-01); empty SIM_SOURCE, SIM_SOURCE_SHA256 and SIM_T0 in .env to go back to the real file
+	$(UV) python -m credit_risk.simulator.synthetic
 
 publish: data ## Simulator: publish every monthly delivery up to PERIOD (YYYY-MM) into data/landing
 	@test -n "$(PERIOD)" || { echo "usage: make publish PERIOD=YYYY-MM"; exit 1; }
