@@ -78,6 +78,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-068](#e-068) | 2026-11-28 | 6.2 (features) | One listing and a whole month gave the new features with a different last digit | Minor |
 | [E-069](#e-069) | 2026-11-28 | 6.2 (features) | In CI, T35.8 failed inside the test image: `docs/features.md` was not copied into it | Minor |
 | [E-070](#e-070) | 2026-11-29 | F7 (before 7.1) | CI on main after PR #26 was cancelled at the 35-minute limit of the integration job, so the images of #26 were never published | Serious |
+| [E-071](#e-071) | 2026-11-29 | F7 (before 7.1) | In CI, T37.1 failed inside the test image: the `Makefile` was not copied into it | Minor |
 
 ## Errors
 
@@ -763,3 +764,13 @@ Date: 2026-11-29 · Step: F7, before 7.1 (found in the review of what was left f
 - **Cause**: the job had been growing with every phase (E-052 already raised its limit from 25 to 35 minutes). The runs of PR #26 took 23 to 33 minutes; on main the same job is a little slower (the runners vary) and it also saves the images for `publish`. Of the 35 minutes, 10.5 were unit tests run twice more inside the same job (inside the image, and again for the coverage of D-064), work the job `tests` already did.
 - **Fix**: D-174. The unit tests leave the job: their coverage comes from the job `tests`, joined in a new job `coverage`, and the tests inside the image get their own job `image`. The integration job falls to about 25 minutes (measured: 13 minutes of integration tests in the cloud machine, 18 on the runners of GitHub). The merge of this fix publishes the images of #26 and of the fix.
 - **Prevention**: T37.1 keeps the unit tests out of `integration` and the coverage minimums in `coverage`. The limit stays at 35 minutes on purpose: a run that grows past it fails loudly instead of slowing every pull request. Watching the length of the job is part of each F7 pull request.
+
+<a id="e-071"></a>
+### E-071 In CI, T37.1 failed inside the test image: the `Makefile` was not copied into it
+
+Date: 2026-11-29 · Step: F7, before 7.1 (PR #27) · Severity: minor
+
+- **Symptom**: the new job `image (unit tests on the installed package)` of PR #27 failed: T37.1 raised `FileNotFoundError: /app/Makefile`. In the cloud machine it passed, because there the tests run from the repository.
+- **Cause**: the same as E-063 and E-069. The test image receives only the files `.dockerignore` lets in and the `Dockerfile` copies; T37.1 reads the `Makefile` to check the recipes of `test-integration` and `coverage`, and the `Makefile` was in neither list.
+- **Fix**: `.dockerignore` lets the `Makefile` in and the test stage of the `Dockerfile` copies it, with a comment saying which test reads it. It never reaches the images that are shipped. Checked with `make test-image` (332 passed).
+- **Prevention**: the job `image` itself, which caught it before the merge, as designed (D-174).
