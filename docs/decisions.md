@@ -172,6 +172,15 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-162](#d-162) | 2026-11-28 | 6.2 | A candidate passes a step if the 80% paired bootstrap interval of its improvement is above zero | Active |
 | [D-163](#d-163) | 2026-11-28 | 6.2 | The new features of the PD keep fixed directions, as those of D-080; the instalment and the LGD have none | Active |
 | [D-164](#d-164) | 2026-11-28 | 6.2 | The selection runs once, at T0; what it accepts is the second version of the features, fixed for every retraining | Active |
+| [D-165](#d-165) | 2026-11-28 | 6.3 | Retraining is mixed: the quarterly calendar stays, and an outcome alert in another month starts the flow out of turn | Active |
+| [D-166](#d-166) | 2026-11-28 | 6.3 | A triggered retraining also corrects the level of the PD with a factor on the odds, fitted on the first year of recent cohorts | Active |
+| [D-167](#d-167) | 2026-11-28 | 6.3 | Only the outcome alerts start a retraining: an early warning or a drop of real performance | Active |
+| [D-168](#d-168) | 2026-11-28 | 6.3 | The level of the PD is corrected in every retraining, scheduled or triggered | Active |
+| [D-169](#d-169) | 2026-11-28 | 6.3 | The factor is fitted on the six newest cohorts whose first year is known, scored again by the model it corrects | Active |
+| [D-170](#d-170) | 2026-11-28 | 6.3 | The factor applies only if its 95% interval excludes 1; otherwise it is 1 | Active |
+| [D-171](#d-171) | 2026-11-28 | 6.3 | The retrained model is judged without the factor; the champion that comes out gets it as a new version, promoted by its own rule | Active |
+| [D-172](#d-172) | 2026-11-28 | 6.3 | An outcome alert starts a retraining only if the factor of the current champion is also out of the noise | Active |
+| [D-173](#d-173) | 2026-11-29 | 6.3 | After the exam, the level correction stays as it was designed and its result is recorded as it came | Active |
 
 ## Decisions
 
@@ -1913,3 +1922,93 @@ Date: 2026-11-28 · Step: 6.2 (before 6.3) · Status: Active
 - **Alternatives considered**: (B) select again at every retraining: features could change every quarter, and the exam would take about ten hours more; (C) fixed at T0 and selected again every January, with its confirmation: the same moving list, once a year.
 - **Why**: chosen by Juan. A fixed list keeps every version comparable and the system simple; the monitoring tells when the models drift.
 - **Consequences**: `make features` runs it on the exam's database at T0 and writes `reports/features/selection.json` and the tables of [features.md](features.md); T35.7 checks that it reads nothing after T0, that it is reproducible, and that the published result is its own. If something is accepted, the threshold study is run again with the rules of D-156 and then the exam, to compare before and after. Result of the run at T0 (2026-11-28): nothing accepted (payment to income entered the selection of the PD, but its confirmation interval on validation, [-0.0002, +0.0104], touches zero), so `ENGINEERED` stays empty and nothing needs to run again.
+
+### D-165 Retraining is mixed: the quarterly calendar stays, and an outcome alert in another month starts the flow out of turn
+
+Date: 2026-11-28 · Step: 6.3 (amends D-106) · Status: Active
+
+- **Context**: the system retrains every quarter (D-106) and, since 6.2, records alerts in `ops.alerts` (D-147). The exam 2014 to 2018 showed the early warnings from cohort 2016-11 on, months before the next quarter, and nothing in the system reacted to them.
+- **Decision**: (A) mixed. The quarterly retraining stays. In a month out of the calendar, an outcome alert of that month (D-167) starts the same retraining, with the same promotion rules, if the rule of D-172 says so. A month that neither retrains by the calendar nor is triggered runs `load`, `monitor` and `trigger`.
+- **Alternatives considered**: (B) only by the trigger, no calendar: without alerts the model never sees new data, and it can grow old without anyone noticing; (C) only the calendar, as today: the alerts reach a person with a written procedure and nothing reacts by itself.
+- **Why**: chosen by Juan. The calendar keeps a model from ever getting too old; the trigger reacts sooner when the evidence says something changed. It is the usual pattern, already announced in D-106.
+- **Consequences**: new task `trigger` in `flows.monthly`, run only out of the calendar; the summary of a month says why it retrained (`triggered`). Tests T36.5 to T36.7; T17.6 and T31.1 now expect `trigger` in the months out of the calendar.
+
+### D-166 A triggered retraining also corrects the level of the PD with a factor on the odds, fitted on the first year of recent cohorts
+
+Date: 2026-11-28 · Step: 6.3 · Status: Active
+
+- **Context**: a PD learns only from matured loans, listed more than 41 months before. The exam showed that retraining alone does not fix the level: the models rank well but predict too few defaults, and the early warning sees it 17 months after listing. Retraining earlier, by itself, would learn from the same old cohorts.
+- **Decision**: (A) retrain, then correct the level of the PD with one factor `c` that multiplies its odds of default, so that the first-year defaults it expects on recent cohorts (PD times the share of the defaults that come in the first year, as the early warning counts them, D-143) are the ones observed. On the odds, every PD stays between 0 and 1 and the order of the loans, hence the AUC, does not change. It is the same idea as the level of the LGD (D-094): the shape comes from training, the level from the newest outcomes known. The factor is the same as adding `log c` to the intercept of the Platt scaling (D-076), so a corrected model is an ordinary model and the API, the explanations and rollback do not change.
+- **Alternatives considered**: (B) only retrain: the procedure as always, out of turn; the exam shows that it does not fix the level; (C) retrain giving more weight to the newest matured cohorts: they are still 41 months old, the gain is small and it adds a parameter.
+- **Why**: chosen by Juan. It uses the only fresh evidence the system has, the first year of recent cohorts, and it cannot spoil the ranking.
+- **Consequences**: `credit_risk.level` (`fit`, `corrected`, `measure`); the factor and its interval are solved by bisection on `log c`; its 95% interval is the Wilson interval of the observed first-year rate (D-143) turned into factors the same way. A corrected model keeps its factor in `params["level"]`, and factors multiply. Test T36.1.
+
+### D-167 Only the outcome alerts start a retraining: an early warning or a drop of real performance
+
+Date: 2026-11-28 · Step: 6.3 · Status: Active
+
+- **Context**: three kinds of alert of 6.2 could start a retraining: the drift of the predictions (warning), the early warning (warning) and the drop of real performance (error) (D-149).
+- **Decision**: (A) only `early_warning` and `performance_drop` start it. The drift of the predictions is still recorded and delivered, but starts nothing.
+- **Alternatives considered**: (B) the outcome alerts and the drift: the drift comes before there are any outcomes to correct with, so the retraining would find nothing to fix; (C) only the drop of real performance: matured cohorts only, so in the exam the first trigger would have come in 2017-07, a year and a half after the first early warning.
+- **Why**: chosen by Juan. The factor is fitted on outcomes, so only alerts about outcomes can have something to correct.
+- **Consequences**: `level.TRIGGERS`. Test T36.5.
+
+### D-168 The level of the PD is corrected in every retraining, scheduled or triggered
+
+Date: 2026-11-28 · Step: 6.3 · Status: Active
+
+- **Context**: if only the triggered retrainings corrected the level, the next quarterly retraining would replace the corrected champion with a model that has the old level again.
+- **Decision**: (A) every retraining, quarterly or triggered, fits the factor of the champion it leaves on the recent cohorts. The trigger only brings the retraining forward.
+- **Alternatives considered**: (B) only in the triggered one: the quarterly one would remove the correction three months later; (C) triggered, and inherited by the quarterly ones until another trigger: a factor fitted on another model, which grows old.
+- **Why**: chosen by Juan. Each model gets the factor measured on itself, with the newest cohorts.
+- **Consequences**: new task `level` after `train-pd` in every retraining. Tests T36.4 and T36.6; T17.6 and T31.1 now expect `level` in the retraining months.
+
+### D-169 The factor is fitted on the six newest cohorts whose first year is known, scored again by the model it corrects
+
+Date: 2026-11-28 · Step: 6.3 · Status: Active
+
+- **Context**: the first year of a cohort is known 17 months after listing (D-143). The window must be recent, so that it follows a change, and large enough that the factor is not noise.
+- **Decision**: (A) in the month `M` of the retraining, the cohorts listed from `M − 22` to `M − 17`, with what is known of their outcomes at `M`. The model being corrected scores those loans again from the features the API received (the first prediction of each loan); the ratios stored by the early warning are not used, because they belong to the version that scored the cohort at listing. Loans of a term the model does not cover are left out.
+- **Alternatives considered**: (B) the 12 newest cohorts: a whole year averages out the seasons, but follows a change with twice the delay; (C) every cohort since the training cutoff: the most stable, but it grows to about two years and dilutes a recent change.
+- **Why**: chosen by Juan. In the exam six cohorts are 7,000 to 45,000 loans each, enough for an error of the factor of about 1.5%.
+- **Consequences**: `level.window`, `store.window_loans` and `sql/level_loans.sql`; the shares of first-year defaults are those known at the training cutoff of the model (D-143). Test T36.2.
+
+### D-170 The factor applies only if its 95% interval excludes 1; otherwise it is 1
+
+Date: 2026-11-28 · Step: 6.3 · Status: Active
+
+- **Context**: a factor measured on six cohorts always differs a little from 1; applying every one would move the level with the noise.
+- **Decision**: (A) the factor applies only if its 95% interval excludes 1, up or down; otherwise it is 1 and no level version is registered.
+- **Alternatives considered**: (B) always the estimate: every retraining moves the level, also with noise; (C) always half of the excess: prudent, but with a number chosen by hand.
+- **Why**: chosen by Juan. The same rule as every decision of the project: act only on what is clear of the noise (D-075).
+- **Consequences**: `Fit.applies` and `Fit.factor`. Test T36.1.
+
+### D-171 The retrained model is judged without the factor; the champion that comes out gets it as a new version, promoted by its own rule
+
+Date: 2026-11-28 · Step: 6.3 · Status: Active
+
+- **Context**: found while designing 6.3: the promotion rules (`registry.judge`) ask a challenger to beat the champion's AUC beyond the noise (D-075). A factor does not change the AUC, so a corrected champion could never be promoted; and the calibration on validation, older than the window, would punish a factor that is right on the recent cohorts.
+- **Decision**: (A) two steps. The retrained model is judged without the factor, by the usual rules. Then the champion that comes out (the new model, or the old champion if it was rejected) gets its factor; if it applies (D-170), a new version is registered: the same model with the factor, tagged with its base version, its month, the factor, its interval and the cohorts. It is promoted by its own rule (the factor clear of the noise, and built on the current champion), with its evidence and its card in MLflow, and its promotion recorded in `ops.alerts` like any other.
+- **Alternatives considered**: (B) the factor as a separate layer, versioned outside the model and applied by the API: the API, the registry and rollback all change; (C) change the rules, so that a corrected PD is promoted if it does not make the AUC worse: the rule is relaxed for every model, and the champion itself is never corrected.
+- **Why**: chosen by Juan. The usual rules still choose the ranking; the level is a separate, documented and reversible step; rollback goes back to the version it corrects.
+- **Consequences**: `level.update` and `registry.promote_level`; the role of a level version is `level`; its card says what it corrects and that segments and battery are those of its base version. Run again in the same month, it registers nothing twice (D-101). Tests T36.3 and T36.4.
+
+### D-172 An outcome alert starts a retraining only if the factor of the current champion is also out of the noise
+
+Date: 2026-11-28 · Step: 6.3 (completes D-165) · Status: Active
+
+- **Context**: an alert measures the version that scored the cohort at listing, up to 17 months before (early warning) or 41 (performance). After a correction, the same alerts keep coming for up to 17 months about cohorts the new champion already corrects, and every one would start another retraining.
+- **Decision**: (A) on an outcome alert, the factor of the current champion is measured on the window of the month (D-169); the retraining starts only if its 95% interval excludes 1. Otherwise the alert is recorded and delivered as usual, and nothing retrains.
+- **Alternatives considered**: (B) a fixed wait, no trigger in the two months after a retraining: a number chosen by hand, which leaves almost no gap with the quarterly calendar; (C) every alert triggers: in the exam the system would retrain every month from 2016-02 on, for a problem already corrected.
+- **Why**: chosen by Juan. It asks the question that matters, whether the model in service still misses, with the same measure as the correction itself.
+- **Consequences**: `level.trigger` and `Trigger.fires`; the summary of the month keeps the alerts, the champion and its factor. Test T36.5.
+
+### D-173 After the exam, the level correction stays as it was designed and its result is recorded as it came
+
+Date: 2026-11-29 · Step: 6.3 (after T36.8) · Status: Active
+
+- **Context**: the exam 2014 to 2018 run again with 6.3 (T36.8) showed nine whole cycles of the trigger and 19 level versions, but a mixed level: the early-warning ratio of the cohorts 2016-11 to 2017-07 went from 1.38 to 1.07, and that of the cohorts 2015-08 to 2016-10 from 1.10 to 1.46. The window of the factor is 17 to 22 months old (D-169); the first factors were fitted on the cohorts of 2014, which defaulted less than expected, and lowered the PD (0.74 and 0.64) just before the defaults rose. Over the 24 cohorts reached, the mean distance of the ratio from 1 went from 0.21 to 0.31.
+- **Decision**: (A) keep the design of D-165 to D-172 and document the result in [level.md](level.md): the correction follows the level with a delay, helps while a trend lasts and hurts when it turns. Correcting only upwards is noted there as a candidate, not tested.
+- **Alternatives considered**: (B) correct only upwards (a factor below 1 is not applied), out of prudence: it would have avoided the two factors below 1, but it is chosen with the exam in view, would need the exam again (about six hours) without being a clean test, and keeps the PD high when the risk really falls; (C) remove the level correction and keep only the trigger: the first exam already showed that retraining alone leaves the level of 2017 at ratios of 1.3 to 1.4.
+- **Why**: chosen by Juan. The design was fixed before measuring, as the thresholds were (D-150); a change chosen after seeing the exam would be fitted to it, and the exam could no longer judge it. The result and its explanation are worth more than a tuned number.
+- **Consequences**: no change of code; [level.md](level.md) sections 2 and 3; the tracking sheet and README record step 6.3 as done in this pull request.

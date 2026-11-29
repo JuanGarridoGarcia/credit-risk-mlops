@@ -159,6 +159,20 @@ def build(name: str, version: str, target: registry.Target, validation: pl.DataF
     lines += ["| Metric | Value | Low | High |", "|---|---|---|---|"]
     lines += [f"| {m} | {v:.4f} | {lo:.4f} | {hi:.4f} |" for m, v, lo, hi in _metrics(run)]
     lines.append("")
+    level = evidence.get("level") if evidence is not None else None
+    if level is not None:
+        ratio = "unknown" if level["ratio"] is None else f"{level['ratio']:.4f}"
+        lines += [
+            f"A level version (D-171): version {level['base_version']} with its odds of "
+            f"default multiplied by {level['factor']:.4f}, 95% interval "
+            f"[{level['low']:.4f}, {level['high']:.4f}], fitted on the first year of the "
+            f"cohorts {level['cohorts'][0]} to {level['cohorts'][-1]}: {level['loans']} loans, "
+            f"{level['defaults']} first-year defaults, {ratio} times what version "
+            f"{level['base_version']} expected (D-166, D-169, D-170). Outcome: "
+            f"{tags.get('promotion.outcome', 'unknown')}.",
+            "",
+        ]
+        evidence = None
     if evidence is not None:
         overall = evidence["overall"]
         lines += [
@@ -171,7 +185,10 @@ def build(name: str, version: str, target: registry.Target, validation: pl.DataF
         ]
 
     lines += ["## Segments", ""]
-    if evidence is None:
+    if level is not None:
+        lines += ["Not judged again: a level version keeps the ranking of its base "
+                  "version, which was (D-171).", ""]  # fmt: skip
+    elif evidence is None:
         lines += ["Not judged: this version is the reference the first challenger was "
                   "compared with (D-090).", ""]  # fmt: skip
     else:
@@ -187,6 +204,9 @@ def build(name: str, version: str, target: registry.Target, validation: pl.DataF
     lines += ["## Behavioural battery", ""]
     if target == "lgd":
         lines += ["Not applicable: the battery checks the PD (D-086).", ""]
+    elif level is not None:
+        lines += ["Not run again: the factor keeps every check of the base version (D-171).",
+                  ""]  # fmt: skip
     elif evidence is None or "battery" not in evidence:
         lines += ["Not run: this version was not judged as a challenger (D-090).", ""]
     else:

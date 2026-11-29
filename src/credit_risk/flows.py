@@ -56,12 +56,12 @@ from psycopg import sql
 from pydantic import BaseModel, ConfigDict, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from credit_risk import alerts, buy_rule, pipeline, registry
+from credit_risk import alerts, buy_rule, level, pipeline, registry
 from credit_risk.ingest import catch_up
 from credit_risk.monitoring import alerting
 from credit_risk.monitoring import store as monitoring
 from credit_risk.settings import Settings
-from credit_risk.snapshot import ROOT, build, git_commit, read_evaluation, read_features
+from credit_risk.snapshot import ROOT, SPLIT, build, git_commit, read_evaluation, read_features
 from credit_risk.storage import LocalStore
 from credit_risk.train import LIGHTGBM_TRIALS
 
@@ -326,6 +326,58 @@ def train_pd_task(period: str, version: str, paths: Paths, prefix: str, trials: 
     )
 
 
+@task(name="trigger", **RETRY)
+@recorded("trigger")
+def trigger_task(period: str, prefix: str) -> dict[str, Any]:
+    """D-165, D-167, D-172: whether the outcome alerts of the month start a retraining."""
+    with _connect() as conn:
+        found = level.trigger(conn, _month(period), prefix)
+    return {
+        "alerts": list(found.alerts),
+        "champion": found.champion,
+        "fit": None if found.fit is None else asdict(found.fit),
+        "fires": found.fires,
+    }
+
+
+@dataclass(frozen=True)
+class Levelled:
+    """What the level task hands on (D-171)."""
+
+    base: str | None
+    version: str | None
+    factor: float
+    low: float
+    high: float
+    promoted: bool
+    changed: bool
+
+
+@task(name="level", **RETRY)
+@recorded("level")
+def level_task(period: str, paths: Paths, prefix: str) -> Levelled:
+    """D-168, D-171: correct the level of the PD champion with the recent cohorts."""
+    name = f"{prefix}pd"
+    before = registry.champion(name)
+
+    def validation_of(training_set: str) -> Any:
+        listings = _features(training_set, paths)
+        return listings.filter(listings[SPLIT] == "validation")
+
+    with _connect() as conn:
+        done = level.update(conn, name, _month(period), validation_of, commit=git_commit())
+    after = registry.champion(name)
+    if done.version is not None:
+        reasons = () if done.promoted else ("level within the noise",)
+        for alert in alerts.verdict_alerts(
+            name, done.version, done.promoted, reasons, before, after, _month(period)
+        ):
+            alerts.record(alert)
+    fit = done.fit
+    return Levelled(done.base, done.version, fit.factor, fit.low, fit.high, done.promoted,
+                    after != before)  # fmt: skip
+
+
 @task(name="train-lgd", **RETRY)
 @recorded("train-lgd")
 def train_lgd_task(
@@ -524,26 +576,33 @@ def monthly(
     run = str(flow_run.id)
     months = load_task(period, paths)
     monitored = monitor_task(period, prefix)
-    if not due:
+    # Out of the cadence, an outcome alert the champion still deserves retrains (D-165).
+    triggered = None if due else trigger_task(period, prefix)
+    if triggered is not None and not triggered["fires"]:
         log.info("monthly %s: loaded; no retraining this month (%s)", period, cadence)
         return {
             "period": period,
             "months_loaded": months,
             "monitoring": monitored,
             "retrained": False,
+            "triggered": triggered,
             "flow_run": run,
         }
     version = version_task(period, paths)
     pd_ = train_pd_task(period, version, paths, prefix, trials)
+    levelled = level_task(period, paths, prefix)
     lgd = train_lgd_task(period, version, pd_.covered_terms, paths, prefix, trials)
     rule_moved = buy_rule_task(period, version, paths, prefix)
     referenced = reference_task(period, prefix)
-    reloaded = reload_task(period) if pd_.changed or lgd.changed or rule_moved else None
+    changed = pd_.changed or levelled.changed or lgd.changed or rule_moved
+    reloaded = reload_task(period) if changed else None
     summary = {
         "period": period,
         "months_loaded": months,
         "monitoring": monitored,
         "retrained": True,
+        "triggered": triggered,
+        "level": levelled,
         "flow_run": run,
         "training_set": version,
         "pd": pd_,

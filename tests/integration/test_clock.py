@@ -222,8 +222,10 @@ def test_only_the_cadence_months_retrain(story: Story) -> None:
         assert summary["retrained"] is retrained, period
         tasks = asyncio.run(_task_runs(summary["flow_run"]))
         names = ["load", "monitor"]
+        if period not in ("2012-01", "2012-04"):
+            names.append("trigger")  # out of the cadence the trigger is asked (D-165)
         if retrained:
-            names += ["version", "train-pd", "train-lgd", "buy-rule", "reference"]
+            names += ["version", "train-pd", "level", "train-lgd", "buy-rule", "reference"]
             # The API is told only when a champion changed (D-111).
             if summary["pd"].changed or summary["lgd"].changed or summary["buy_rule_moved"]:
                 names.append("reload")
@@ -350,8 +352,10 @@ def test_every_task_of_a_month_leaves_its_run(story: Story) -> None:
         month = _month(period)
         done = {r["task"] for r in runs if r["period"] == month and r["state"] == "completed"}
         expected = {"load", "monitor"}
+        if summary["triggered"] is not None:
+            expected.add("trigger")  # out of the cadence (D-165)
         if summary["retrained"]:
-            expected |= {"version", "train-pd", "train-lgd", "buy-rule", "reference"}
+            expected |= {"version", "train-pd", "level", "train-lgd", "buy-rule", "reference"}
             if summary["api_reloaded"] is not None:
                 expected.add("reload")
         assert done == expected, period

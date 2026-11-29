@@ -121,7 +121,7 @@ TRAIN_IMAGE=ghcr.io/juangarridogarcia/credit-risk-train:main make up
 | F3 Model | Baselines, experiments, model tests, registry, explainability | Done |
 | F4 Automation | Orchestrated monthly cycle and simulated clock | Done |
 | F5 Deployment | API, replayer, published image, continuous delivery | Done (API in #12; simulated investor and purchases in #13; published images in #14, first publication after the fixes of #15 to #17) |
-| F6 Monitoring | Drift, dashboard, alerts, triggered retraining | In progress (drift, early warning and real performance every month in #19; dashboards, alerts and their calibrated thresholds in #20 and #21, with the exam of the thresholds; triggered retraining next) |
+| F6 Monitoring | Drift, dashboard, alerts, triggered retraining | In progress (drift, early warning and real performance every month in #19; dashboards, alerts and their calibrated thresholds in #20 and #21, with the exam of the thresholds; retraining triggered by outcome alerts and a level correction of the PD in #26, with the exam again) |
 | F7 Closing | End to end, AWS with infrastructure as code | Pending |
 
 Step by step detail in the [tracking sheet](docs/technical.md#1-tracking-sheet).
