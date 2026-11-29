@@ -180,6 +180,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-170](#d-170) | 2026-11-28 | 6.3 | The factor applies only if its 95% interval excludes 1; otherwise it is 1 | Active |
 | [D-171](#d-171) | 2026-11-28 | 6.3 | The retrained model is judged without the factor; the champion that comes out gets it as a new version, promoted by its own rule | Active |
 | [D-172](#d-172) | 2026-11-28 | 6.3 | An outcome alert starts a retraining only if the factor of the current champion is also out of the noise | Active |
+| [D-173](#d-173) | 2026-11-29 | 6.3 | After the exam, the level correction stays as it was designed and its result is recorded as it came | Active |
 
 ## Decisions
 
@@ -2001,3 +2002,13 @@ Date: 2026-11-28 · Step: 6.3 (completes D-165) · Status: Active
 - **Alternatives considered**: (B) a fixed wait, no trigger in the two months after a retraining: a number chosen by hand, which leaves almost no gap with the quarterly calendar; (C) every alert triggers: in the exam the system would retrain every month from 2016-02 on, for a problem already corrected.
 - **Why**: chosen by Juan. It asks the question that matters, whether the model in service still misses, with the same measure as the correction itself.
 - **Consequences**: `level.trigger` and `Trigger.fires`; the summary of the month keeps the alerts, the champion and its factor. Test T36.5.
+
+### D-173 After the exam, the level correction stays as it was designed and its result is recorded as it came
+
+Date: 2026-11-29 · Step: 6.3 (after T36.8) · Status: Active
+
+- **Context**: the exam 2014 to 2018 run again with 6.3 (T36.8) showed nine whole cycles of the trigger and 19 level versions, but a mixed level: the early-warning ratio of the cohorts 2016-11 to 2017-07 went from 1.38 to 1.07, and that of the cohorts 2015-08 to 2016-10 from 1.10 to 1.46. The window of the factor is 17 to 22 months old (D-169); the first factors were fitted on the cohorts of 2014, which defaulted less than expected, and lowered the PD (0.74 and 0.64) just before the defaults rose. Over the 24 cohorts reached, the mean distance of the ratio from 1 went from 0.21 to 0.31.
+- **Decision**: (A) keep the design of D-165 to D-172 and document the result in [level.md](level.md): the correction follows the level with a delay, helps while a trend lasts and hurts when it turns. Correcting only upwards is noted there as a candidate, not tested.
+- **Alternatives considered**: (B) correct only upwards (a factor below 1 is not applied), out of prudence: it would have avoided the two factors below 1, but it is chosen with the exam in view, would need the exam again (about six hours) without being a clean test, and keeps the PD high when the risk really falls; (C) remove the level correction and keep only the trigger: the first exam already showed that retraining alone leaves the level of 2017 at ratios of 1.3 to 1.4.
+- **Why**: chosen by Juan. The design was fixed before measuring, as the thresholds were (D-150); a change chosen after seeing the exam would be fitted to it, and the exam could no longer judge it. The result and its explanation are worth more than a tuned number.
+- **Consequences**: no change of code; [level.md](level.md) sections 2 and 3; the tracking sheet and README record step 6.3 as done in this pull request.
