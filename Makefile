@@ -13,7 +13,7 @@ DOCKER_BUILD_FLAGS ?=
 # Loads .env into the environment of a recipe line (the Python settings read it from there).
 LOAD_ENV := set -a && . ./.env && set +a
 
-.PHONY: help install lint format test build test-image up down test-integration clean audit check data synthetic publish test-data migrate ingest snapshot diff-cover coverage notebooks train advance replay rollback exam exam-level exam-level-report calibrate features
+.PHONY: help install lint format test build test-image up down test-integration test-e2e clean audit check data synthetic publish test-data migrate ingest snapshot diff-cover coverage notebooks train advance replay rollback exam exam-level exam-level-report calibrate features
 
 help: ## List the available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -121,6 +121,10 @@ down: ## Stop the services; the data stays in the volume (use 'docker compose do
 test-integration: up ## Tests that need Docker (run 'make build' first), destructive last; the coverage stays in .coverage.integration for 'make coverage'
 	$(LOAD_ENV) && COVERAGE_FILE=.coverage.integration SERVE_IMAGE=$(SERVE_IMAGE) TRAIN_IMAGE=$(TRAIN_IMAGE) $(UV) pytest -m "integration and not destructive" --cov --cov-report= --cov-fail-under=0
 	$(LOAD_ENV) && $(UV) pytest -m destructive
+
+test-e2e: ## End to end (T38.3): WIPES the compose volumes, then runs the README's block marked e2e on the made-up world and checks what the system left (D-176)
+	docker compose down -v
+	$(UV) pytest -m e2e -s
 
 coverage: ## Join the coverage of 'make test' and 'make test-integration': at least 85% of branches (D-064, D-174)
 	rm -f .coverage

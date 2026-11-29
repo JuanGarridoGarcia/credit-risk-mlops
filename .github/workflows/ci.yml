@@ -1,9 +1,10 @@
 # Continuous integration (decision A10, D-028). Runs on every pull request and on every
 # push to main. Five jobs in parallel (quality, tests, secrets, image, integration), then
-# coverage, which joins the coverage of tests and integration (D-174); all six are required
-# checks for merging into main (branch protection, decision A14).
+# coverage, which joins the coverage of tests and integration (D-174), and e2e, the README on
+# a made-up world (D-176); all seven are required checks for merging into main (branch
+# protection, decision A14).
 # Continuous delivery (step 5.2, D-130 to D-136): on main and on release tags vX.Y.Z, a
-# seventh job publishes the images the six jobs tested, once they all pass.
+# last job publishes the images the seven jobs tested, once they all pass.
 # Actions are pinned by commit hash with the version in a comment (decision A12);
 # Dependabot updates both.
 
@@ -188,6 +189,28 @@ jobs:
       - if: always()
         run: docker compose down -v
 
+  e2e:
+    # The ruleset on main requires this job by its name: rename both or neither (E-025).
+    # Step 7.1 (D-176): a fresh runner follows the README's block marked e2e on the made-up
+    # world (D-177) and checks the whole system; nothing is prepared by hand.
+    name: e2e (the README on a made-up world)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      # Only to start pytest; the README's own `make install` runs inside the test.
+      - run: uv sync --frozen
+      - run: uv run --frozen pytest -m e2e -s
+      - name: Logs of the services on failure
+        if: failure()
+        run: docker compose logs --tail 200
+      - if: always()
+        run: docker compose down -v
+
   coverage:
     # The ruleset on main requires this job by its name: rename both or neither (E-025).
     # Joins the coverage of the unit and the integration tests, each measured once in its
@@ -232,7 +255,7 @@ jobs:
     # Continuous delivery (step 5.2): only on main and on release tags, never on a pull
     # request, and only once the six jobs pass (D-133, D-174). See ci/publish.py for the steps.
     name: publish (GHCR)
-    needs: [quality, tests, secrets, image, integration, coverage]
+    needs: [quality, tests, secrets, image, integration, coverage, e2e]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-24.04
     timeout-minutes: 20

@@ -79,6 +79,24 @@ One line per theme; each links to its full card with the alternatives considered
 
 Requirements: [uv](https://docs.astral.sh/uv/), Docker with docker compose, and `make`. On Windows, use WSL2.
 
+### The whole system in a few minutes, on a made-up world
+
+Without the 1.6 GB file of Kaggle: `make synthetic` writes a small made-up source in the same format and points the simulated world at it ([D-177](docs/decisions.md#d-177)). These commands, exactly as written here, are the end to end test of every pull request (T38.3), so this guide cannot fall behind the code.
+
+<!-- e2e:start -->
+```bash
+make install
+make synthetic
+make build
+make up
+make replay TO=2012-04
+```
+<!-- e2e:end -->
+
+The clock lives January to April 2012: each month the provider delivers, the data are validated and loaded, the investor scores the listings through the API and buys, the flow monitors and, in January and April, retrains and promotes. Then open the API at http://localhost:8000/docs, MLflow at http://localhost:5000, Prefect at http://localhost:4200 and Grafana at http://localhost:3000 (user `admin`). To go back to the real file, empty `SIM_SOURCE`, `SIM_SOURCE_SHA256` and `SIM_T0` in `.env` and start again from an empty database (`docker compose down -v`).
+
+### Every command
+
 ```bash
 git clone https://github.com/JuanGarridoGarcia/credit-risk-mlops.git
 cd credit-risk-mlops

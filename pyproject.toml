@@ -128,6 +128,7 @@ markers = [
     "integration: needs Docker (Postgres via docker compose, or the built image)",
     "destructive: recreates containers; runs last and on its own",
     "data: needs the real Lending Club file in data/raw (not in CI)",
+    "e2e: runs the README on an empty system (job e2e, make test-e2e)",
 ]
 xfail_strict = true
 filterwarnings = [
