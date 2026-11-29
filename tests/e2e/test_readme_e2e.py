@@ -9,11 +9,7 @@ and CI runs it on a fresh runner (job ``e2e``).
 """
 
 import os
-import shlex
-import subprocess
-import time
 from datetime import date
-from pathlib import Path
 from typing import Any, Final
 
 import httpx
@@ -23,11 +19,10 @@ from mlflow import MlflowClient
 from mlflow.exceptions import MlflowException
 
 from tests.api_support import loan
-from tests.readme_support import commands
+from tests.readme_support import run
 
 pytestmark = pytest.mark.e2e
 
-ROOT: Final = Path(__file__).parents[2]
 #: The months the README's replay lives, from the first month of the made-up world.
 MONTHS: Final = [date(2012, m, 1) for m in (1, 2, 3, 4)]
 #: Months the investor scores: from the month after the first (D-127).
@@ -42,31 +37,10 @@ LOADED: Final = {
 COMMAND_SECONDS: Final = 1200
 
 
-def _env() -> dict[str, str]:
-    """``.env`` as the Makefile loads it, after ``make install`` and ``make synthetic``."""
-    values = {}
-    for line in (ROOT / ".env").read_text().splitlines():
-        if line.strip() and not line.lstrip().startswith("#") and "=" in line:
-            key, value = line.split("=", 1)
-            values[key.strip()] = value.strip()
-    return values
-
-
 @pytest.fixture(scope="module")
 def system() -> dict[str, str]:
     """Run the README's block, one command after the other; stop at the first that fails."""
-    for command in commands():
-        started = time.perf_counter()
-        done = subprocess.run(
-            shlex.split(command), cwd=ROOT, capture_output=True, text=True,
-            timeout=COMMAND_SECONDS, check=False,
-        )  # fmt: skip
-        seconds = time.perf_counter() - started
-        print(f"{command}: exit {done.returncode} in {seconds:.0f} s")
-        assert done.returncode == 0, (
-            f"{command} failed:\n{done.stdout[-4000:]}\n{done.stderr[-4000:]}"
-        )
-    env = _env()
+    env = run("e2e", COMMAND_SECONDS)
     os.environ["MLFLOW_TRACKING_URI"] = env.get("MLFLOW_TRACKING_URI", "http://localhost:5000")
     return env
 

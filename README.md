@@ -95,6 +95,20 @@ make replay TO=2012-04
 
 The clock lives January to April 2012: each month the provider delivers, the data are validated and loaded, the investor scores the listings through the API and buys, the flow monitors and, in January and April, retrains and promotes. Then open the API at http://localhost:8000/docs, MLflow at http://localhost:5000, Prefect at http://localhost:4200 and Grafana at http://localhost:3000 (user `admin`). To go back to the real file, empty `SIM_SOURCE`, `SIM_SOURCE_SHA256` and `SIM_T0` in `.env` and start again from an empty database (`docker compose down -v`).
 
+### The real world up to T0, and the published results
+
+With the real file of Kaggle (`make data` downloads it with your token in the environment variable `KAGGLE_API_TOKEN`), these commands build the system from nothing and live the simulation up to T0, January 2014, where the first models are trained. Every Monday a clean GitHub runner follows them exactly as written and checks that the training set of T0 has the same hash, that the champions are the same and that every metric of every run is the same to 4 decimals as the reference in [`reports/reproducibility/t0.json`](reports/reproducibility/t0.json) (T38.5, [D-176](docs/decisions.md#d-176)). It takes the download and a few minutes more.
+
+<!-- repro:start -->
+```bash
+make install
+make data
+make build
+make up
+make replay TO=2014-01
+```
+<!-- repro:end -->
+
 ### Every command
 
 ```bash
@@ -141,7 +155,7 @@ TRAIN_IMAGE=ghcr.io/juangarridogarcia/credit-risk-train:main make up
 | F4 Automation | Orchestrated monthly cycle and simulated clock | Done |
 | F5 Deployment | API, replayer, published image, continuous delivery | Done (API in #12; simulated investor and purchases in #13; published images in #14, first publication after the fixes of #15 to #17) |
 | F6 Monitoring | Drift, dashboard, alerts, triggered retraining | Done (drift, early warning and real performance every month in #19; dashboards, alerts and their calibrated thresholds in #20 and #21, with the exam of the thresholds; retraining triggered by outcome alerts and a level correction of the PD in #26, with the exam again) |
-| F7 Closing | End to end, AWS with infrastructure as code, final documentation | In progress (CI back under its time limit in the first pull request) |
+| F7 Closing | End to end, AWS with infrastructure as code, final documentation | In progress (CI back under its time limit; end to end and reproducibility in review) |
 | F8 Interface and public demo | A user-facing interface and a public demo | Pending |
 
 Step by step detail in the [tracking sheet](docs/technical.md#1-tracking-sheet).
