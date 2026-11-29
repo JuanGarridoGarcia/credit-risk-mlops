@@ -44,6 +44,7 @@ Every test of the project, what it checks, where it lives and where it runs. Jua
 - [T34 Fresh start without champions](#t34-fresh-start-without-champions)
 - [T35 Engineered features](#t35-engineered-features)
 - [T36 Retraining on alerts and the level of the PD](#t36-retraining-on-alerts-and-the-level-of-the-pd)
+- [T37 Continuous integration](#t37-continuous-integration)
 - [Change history](#change-history)
 
 ## How tests are organised
@@ -52,7 +53,7 @@ Tests are grouped by the piece they check. Group B holds the foundations (packag
 
 | Kind | Folder | pytest marker | Needs | Command | Runs in |
 |---|---|---|---|---|---|
-| Unit | `tests/unit/` | none | Nothing | `make test`, `make test-image` | CI (job `tests`), and inside the image (job `integration`) |
+| Unit | `tests/unit/` | none | Nothing | `make test`, `make test-image` | CI (job `tests`), and inside the image (job `image`) |
 | Integration | `tests/integration/` | `integration` (`destructive` for B4 and T8.2) | Docker: compose Postgres and MLflow, or the built images | `make test-integration` | CI (job `integration`) |
 | Data | `tests/data/` | `data` | The real Lending Club file and its deliveries in `data/` (and Postgres for T3.13, T3.15, T4.15, T5.13, T5.14, T6.8, T10.6, T12.6, T14.6, T15.7, T17.9, T18.15, T28.1, T28.2, T33.1, T33.2, T33.4; MLflow for T14.6, T17.9, T28.2, T33.1, T33.2; the Prefect server for T17.9 and T28.2; T33 reads the database `make exam` leaves) | `make test-data` | Local only: the file is 1.6 GB and Kaggle needs a token |
 
@@ -93,7 +94,7 @@ Changing what an approved test checks needs Juan's approval again. B6 fails if a
 | T19 Buy rule in the flow | F5, step 5.1, first pull request | 2 | 2026-11-24 | [technical.md, F5](technical.md#first-pull-request-the-api-and-the-predictions-table) |
 | T20 Purchases | F5, old step 4.2, second pull request | 5 | 2026-11-25 | [technical.md, F5](technical.md#second-pull-request-the-simulated-investor-and-its-purchases) |
 | T21 Simulated investor | F5, old step 4.2, second pull request | 5 | 2026-11-25 | [technical.md, F5](technical.md#second-pull-request-the-simulated-investor-and-its-purchases) |
-| T22 Delivery | F5, step 5.2, third pull request | 7 | 2026-11-25 (T22.1 and T22.4 extended, T22.5 added, the same day; T22.6 added after E-056; T22.7 added 2026-11-26 after E-064) | [technical.md, F5](technical.md#third-pull-request-versioned-images-in-a-registry) |
+| T22 Delivery | F5, step 5.2, third pull request | 7 | 2026-11-25 (T22.1 and T22.4 extended, T22.5 added, the same day; T22.6 added after E-056; T22.7 added 2026-11-26 after E-064; T22.2 changed 2026-11-29 for D-174) | [technical.md, F5](technical.md#third-pull-request-versioned-images-in-a-registry) |
 | T23 Drift | F6, step 6.1, first pull request | 6 | 2026-11-26 | [technical.md, F6](technical.md#first-pull-request-drift-and-metrics) |
 | T24 Monitoring reference | F6, step 6.1, first pull request | 3 | 2026-11-26 | [technical.md, F6](technical.md#first-pull-request-drift-and-metrics) |
 | T25 Early warning | F6, step 6.1, first pull request | 4 | 2026-11-26 | [technical.md, F6](technical.md#first-pull-request-drift-and-metrics) |
@@ -108,7 +109,8 @@ Changing what an approved test checks needs Juan's approval again. B6 fails if a
 | T34 Fresh start without champions | F6, step 6.2, after PR #23 | 3 | 2026-11-28 | [decisions.md, D-158](decisions.md#d-158) |
 | T35 Engineered features | F6, before step 6.3, after PR #24 | 8 | 2026-11-28 (T35.8 the same day, D-064) | [features.md](features.md) |
 | T36 Retraining on alerts and the level of the PD | F6, step 6.3 | 8 | 2026-11-28 | [technical.md, F6](technical.md#step-63-retraining-on-alerts-and-the-level-of-the-pd) |
-| **Total** | | **251** | | |
+| T37 Continuous integration | F7, before step 7.1 | 1 | 2026-11-29 | [technical.md, F7](technical.md#9-f7-closing) |
+| **Total** | | **252** | | |
 
 ## B Foundations
 
@@ -452,7 +454,7 @@ F5, step 5.2, third pull request (D-130 to D-136). What runs only on main (the j
 | ID | What it checks | Functions | Kind | Runs in |
 |---|---|---|---|---|
 | T22.1 | Names and tags (D-132): main gives `sha-` and 7 characters of the commit, then `main`; a tag `vX.Y.Z` gives the same commit tag, reused, then `X.Y.Z`; the owner is lowercase for GHCR; a tag that is not the version of `pyproject.toml`, not of the form `vX.Y.Z`, another branch, a pull request or a commit that is not a full hash publish nothing and say why; a release of a commit with no published images fails and changes nothing | `tests/unit/test_release.py::test_main_publishes_the_commit_tag_and_then_moves_main`<br>`tests/unit/test_release.py::test_a_release_tag_reuses_the_commit_and_adds_its_version`<br>`tests/unit/test_release.py::test_anything_else_publishes_nothing_and_says_why`<br>`tests/unit/test_release.py::test_a_release_of_a_commit_never_published_from_main_fails` | Unit | CI, image |
-| T22.2 | The rules in the workflows (D-133, D-135): `publish` needs the four jobs and runs only on a push to main or a tag `v*`; only it can write packages, every other job reads; it builds nothing and takes the images the integration job saved; Trivy (HIGH and CRITICAL, blocking, with the exceptions file) runs before the publication; runs are cancelled only on pull requests; every action is pinned by its commit; the Monday scan reads the published `main` images | `tests/unit/test_workflows.py::test_publish_runs_only_on_main_and_releases_after_the_four_jobs`<br>`tests/unit/test_workflows.py::test_only_publish_can_write_packages`<br>`tests/unit/test_workflows.py::test_publish_builds_nothing_and_goes_scan_push_smoke_promote`<br>`tests/unit/test_workflows.py::test_every_action_is_pinned_by_its_commit`<br>`tests/unit/test_workflows.py::test_the_weekly_scan_reads_the_published_main_images` | Unit | CI, image |
+| T22.2 | The rules in the workflows (D-133, D-135): `publish` needs the six jobs (D-174) and runs only on a push to main or a tag `v*`; only it can write packages, every other job reads; it builds nothing and takes the images the integration job saved; Trivy (HIGH and CRITICAL, blocking, with the exceptions file) runs before the publication; runs are cancelled only on pull requests; every action is pinned by its commit; the Monday scan reads the published `main` images | `tests/unit/test_workflows.py::test_publish_runs_only_on_main_and_releases_after_the_six_jobs`<br>`tests/unit/test_workflows.py::test_only_publish_can_write_packages`<br>`tests/unit/test_workflows.py::test_publish_builds_nothing_and_goes_scan_push_smoke_promote`<br>`tests/unit/test_workflows.py::test_every_action_is_pinned_by_its_commit`<br>`tests/unit/test_workflows.py::test_the_weekly_scan_reads_the_published_main_images` | Unit | CI, image |
 | T22.3 | The smoke test (D-134) on the images of the pull request: it passes on good images (`/health` 200, a prediction with PD and LGD in range, train carrying its commit); it fails, saying where, when the API never gets ready (no champion: `/health` 503) and when train carries another commit; it leaves no service behind | `tests/integration/test_smoke.py::test_the_smoke_test_passes_on_good_images_and_leaves_nothing`<br>`tests/integration/test_smoke.py::test_the_smoke_test_fails_when_the_api_never_gets_ready`<br>`tests/integration/test_smoke.py::test_the_smoke_test_fails_when_train_carries_another_commit` | Integration | CI |
 | T22.4 | Rehearsal of the publication against a throwaway registry (D-132 to D-134): the images pulled back are the tested ones and `main` points to their digest; a failed smoke test leaves `main` where it was and the failed images under their commit; the tag of a commit is never rewritten with other images; a release tags the published images with the version without pushing anything else | `tests/integration/test_release.py::test_the_published_images_are_the_tested_ones_and_main_points_to_them`<br>`tests/integration/test_release.py::test_a_failed_smoke_test_leaves_main_where_it_was`<br>`tests/integration/test_release.py::test_the_tag_of_a_commit_is_never_rewritten`<br>`tests/integration/test_release.py::test_a_release_tags_the_published_images_without_pushing` | Integration | CI |
 | T22.5 | The brakes of the publication program, with a registry in memory: an image that was not tested is never pushed; an image pulled back that is not the tested one, a version already on another image, or a moved tag on another digest (E-051) stop the publication without moving `main`; a repeated run of the same commit finishes without pushing again; a fresh pull drops the local copies first; the answers of `docker` become clear errors ("not found" is absence, anything else stops); the command line exits 1 with the reason, and on success writes the summary of what it published | `tests/unit/test_publish.py::test_an_image_that_was_not_tested_is_never_pushed`<br>`tests/unit/test_publish.py::test_an_image_pulled_back_that_is_not_the_tested_one_stops_everything`<br>`tests/unit/test_publish.py::test_a_version_already_on_another_image_is_never_rewritten`<br>`tests/unit/test_publish.py::test_a_moved_tag_that_lands_on_another_digest_is_reported`<br>`tests/unit/test_publish.py::test_a_repeated_run_of_the_same_commit_finishes_without_pushing_again`<br>`tests/unit/test_publish.py::test_a_fresh_pull_drops_the_local_copies_before_pulling`<br>`tests/unit/test_publish.py::test_answers_of_docker_become_clear_errors`<br>`tests/unit/test_publish.py::test_the_command_line_says_why_it_stops_and_summarises_what_it_published` | Unit | CI, image |
@@ -620,6 +622,14 @@ F6, step 6.3 (D-165 to D-172). T36.1 to T36.7 run in CI; T36.8 runs the whole ex
 | T36.7 | A month whose delivery fails validation does not retrain, even with an early warning and a performance drop open: only `load` runs, and the registry does not change | `tests/integration/test_level.py::test_a_month_that_fails_validation_does_not_retrain_even_with_alerts` | Integration | CI |
 | T36.8 | The exam 2014 to 2018 again, with the trigger: at least one whole cycle (alert, trigger, retraining, documented decision), and a published comparison before and after of the calibration of the matured cohorts, the early-warning ratios and the realised return | `tests/data/test_level_data.py::test_the_exam_with_the_trigger_closes_a_cycle_and_its_comparison_is_published` | Data | Local |
 
+## T37 Continuous integration
+
+F7, before step 7.1 (D-174, E-070). The unit tests run once in each place, and the coverage minimums of D-064 move to a job of their own without being lost.
+
+| ID | What it checks | Functions | Kind | Runs in |
+|---|---|---|---|---|
+| T37.1 | The job `integration` runs only the integration tests (no `tests/unit` in `make test-integration`, no unit tests inside the image) and keeps its coverage as `coverage-integration`; `tests` runs `make test` and keeps its coverage as `coverage-unit`; `image` builds the `test` image and runs the unit tests inside it; `coverage` needs `tests` and `integration`, downloads both files, joins them with `coverage combine`, applies the minimum of 85% of branches from `pyproject.toml` and then `diff-cover` at 90% | `tests/unit/test_workflows.py::test_each_unit_run_has_one_place_and_the_coverage_minimums_stay` | Unit | CI, image |
+
 ## Change history
 
 | Date | Test | Change | Why |
@@ -675,3 +685,5 @@ F6, step 6.3 (D-165 to D-172). T36.1 to T36.7 run in CI; T36.8 runs the whole ex
 | 2026-11-28 | T35.8 | Written (F6, after PR #24) | The publishing of the experiment and its command line were run only by T35.7, which is local, so 78% of the changed lines were covered, under the 90% of [D-064](decisions.md#d-064); Juan chose a fast unit test over an integration run of `make features` on the clock story. Approved by Juan |
 | 2026-11-28 | T36.1 to T36.7 | Written (F6, step 6.3). T36.2 was approved as a unit test; the part that reads only what is known at the month lives in the query, so it runs against Postgres in `tests/integration/test_level.py`, and the window itself stays a unit test | [D-165](decisions.md#d-165) to [D-172](decisions.md#d-172). Approved by Juan |
 | 2026-11-28 | T16.8, T17.6, T31.1 | T16.8: `trigger` and `level` never run after a failed validation either. T17.6 and T31.1: the months out of the cadence also run `trigger`, and the retraining months `level` after `train-pd`. What each test checks is unchanged | The flow has two more tasks ([D-165](decisions.md#d-165), [D-168](decisions.md#d-168)). Approved by Juan |
+| 2026-11-29 | T22.2 | `publish` needs six jobs, not four, and the workflow has seven: `image` and `coverage` are new. What the rest of T22.2 checks is unchanged | [D-174](decisions.md#d-174): the job `integration` reached its 35-minute limit on main ([E-070](errors.md#e-070)). Approved by Juan |
+| 2026-11-29 | T37.1 | Written (F7, before step 7.1) | [D-174](decisions.md#d-174): moving the coverage minimum to its own job must not lose it. Approved by Juan |

@@ -77,6 +77,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-067](#e-067) | 2026-11-26 | 6.2 (exam) | Stopping the exam left its API running alone; it wrote ten false `model_load_failed` errors into the exam's database | Minor |
 | [E-068](#e-068) | 2026-11-28 | 6.2 (features) | One listing and a whole month gave the new features with a different last digit | Minor |
 | [E-069](#e-069) | 2026-11-28 | 6.2 (features) | In CI, T35.8 failed inside the test image: `docs/features.md` was not copied into it | Minor |
+| [E-070](#e-070) | 2026-11-29 | F7 (before 7.1) | CI on main after PR #26 was cancelled at the 35-minute limit of the integration job, so the images of #26 were never published | Serious |
 
 ## Errors
 
@@ -752,3 +753,13 @@ Date: 2026-11-28 · Step: 6.2 (engineered features, D-159) · Severity: minor
 - **Cause**: the same as E-063. The test image receives only the files listed in `.dockerignore` and copied by the `Dockerfile`; T35.8 reads the real document to run the command line on a copy of it, and the new document was in neither list.
 - **Fix**: `.dockerignore` lets `docs/features.md` in and the test stage of the `Dockerfile` copies it, with a comment saying which test reads it. It never reaches the images that are shipped.
 - **Prevention**: CI itself, which runs the unit tests inside the test image; a file a new test reads fails there before the merge, as here. Kept as the check, since listing every file a test reads in advance would be a second list to keep in step.
+
+<a id="e-070"></a>
+### E-070 CI on main after PR #26 was cancelled at the 35-minute limit of the integration job, so the images of #26 were never published
+
+Date: 2026-11-29 · Step: F7, before 7.1 (found in the review of what was left for F7) · Severity: serious
+
+- **Symptom**: the run of CI for the merge of PR #26 into main ([run 46255718615](https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/runs/46255718615)) ended as cancelled: the job `integration (image + Postgres)` was stopped at 35 minutes while the destructive tests were starting, and `publish` was skipped. GHCR kept the images of the commit before. Nobody was told: a cancelled run on main sends no alert, and it was found while reviewing what was left for F7.
+- **Cause**: the job had been growing with every phase (E-052 already raised its limit from 25 to 35 minutes). The runs of PR #26 took 23 to 33 minutes; on main the same job is a little slower (the runners vary) and it also saves the images for `publish`. Of the 35 minutes, 10.5 were unit tests run twice more inside the same job (inside the image, and again for the coverage of D-064), work the job `tests` already did.
+- **Fix**: D-174. The unit tests leave the job: their coverage comes from the job `tests`, joined in a new job `coverage`, and the tests inside the image get their own job `image`. The integration job falls to about 25 minutes (measured: 13 minutes of integration tests in the cloud machine, 18 on the runners of GitHub). The merge of this fix publishes the images of #26 and of the fix.
+- **Prevention**: T37.1 keeps the unit tests out of `integration` and the coverage minimums in `coverage`. The limit stays at 35 minutes on purpose: a run that grows past it fails loudly instead of slowing every pull request. Watching the length of the job is part of each F7 pull request.

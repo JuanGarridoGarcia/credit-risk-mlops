@@ -181,6 +181,8 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-171](#d-171) | 2026-11-28 | 6.3 | The retrained model is judged without the factor; the champion that comes out gets it as a new version, promoted by its own rule | Active |
 | [D-172](#d-172) | 2026-11-28 | 6.3 | An outcome alert starts a retraining only if the factor of the current champion is also out of the noise | Active |
 | [D-173](#d-173) | 2026-11-29 | 6.3 | After the exam, the level correction stays as it was designed and its result is recorded as it came | Active |
+| [D-174](#d-174) | 2026-11-29 | F7 (before 7.1) | The unit tests run once in each place: their coverage is joined with that of the integration tests in a job of its own, and the tests inside the image get a job of their own | Active |
+| [D-175](#d-175) | 2026-11-29 | F7 | Scope of F7: five pull requests, with step 7.2 in two (the base of the account, then the deployed system) | Active |
 
 ## Decisions
 
@@ -2012,3 +2014,25 @@ Date: 2026-11-29 · Step: 6.3 (after T36.8) · Status: Active
 - **Alternatives considered**: (B) correct only upwards (a factor below 1 is not applied), out of prudence: it would have avoided the two factors below 1, but it is chosen with the exam in view, would need the exam again (about six hours) without being a clean test, and keeps the PD high when the risk really falls; (C) remove the level correction and keep only the trigger: the first exam already showed that retraining alone leaves the level of 2017 at ratios of 1.3 to 1.4.
 - **Why**: chosen by Juan. The design was fixed before measuring, as the thresholds were (D-150); a change chosen after seeing the exam would be fitted to it, and the exam could no longer judge it. The result and its explanation are worth more than a tuned number.
 - **Consequences**: no change of code; [level.md](level.md) sections 2 and 3; the tracking sheet and README record step 6.3 as done in this pull request.
+
+<a id="d-174"></a>
+### D-174 The unit tests run once in each place: their coverage is joined with that of the integration tests in a job of its own, and the tests inside the image get a job of their own
+
+Date: 2026-11-29 · Step: F7, before 7.1 (follows E-070) · Status: Active
+
+- **Context**: the job `integration` of CI reached its limit of 35 minutes on the push of PR #26 to main and was cancelled, so nothing was published (E-070). Of those 35 minutes: 5.5 building the three images, 4 running the unit tests inside the test image, 1 starting compose, 6.5 running the unit tests again to measure the coverage of unit and integration tests together (D-064), 18 the integration tests; the destructive tests did not start. The unit tests ran three times in each pull request: in the job `tests`, inside the image and again in `integration`. F7 will add an end to end test.
+- **Decision**: (B) each run of the unit tests has one place. The job `tests` keeps its coverage data (`.coverage.unit`) and the job `integration` runs only the integration tests and keeps theirs (`.coverage.integration`); a new job `coverage (unit + integration)` waits for both, joins them with `coverage combine` (`make coverage`) and applies the two minimums of D-064 (85% of branches, `diff-cover` at 90%). The unit tests inside the image move to a new job, `image (unit tests on the installed package)`, in parallel. `publish` waits for the six jobs. `make check` runs everything in the same order as before, with `make coverage` before `make diff-cover`.
+- **Alternatives considered**: (A) only the job `coverage`: saves 6.5 minutes, the job stays at about 29, still close to its limit; (C) raise the limit to 50 minutes: no work, but every pull request still waits more than 35 minutes and the cause keeps growing; (D) split the integration tests into parallel shards: the largest saving, but the tests, the images and the coverage must be shared out among them, too much for the present size.
+- **Why**: chosen by Juan. It removes work done twice without losing any check, and leaves about ten minutes of margin for F7. The three runs keep their purpose: `tests` is fast feedback, `image` proves the installed package works without `src/`, and `coverage` measures what the two families cover together.
+- **Consequences**: two new required checks: Juan adds `image (unit tests on the installed package)` and `coverage (unit + integration)` to the ruleset `protect-main` (E-025: the ruleset names jobs). T22.2 changes (six jobs) and T37.1 keeps the coverage rules from being lost (approved by Juan on 2026-11-29). The wall time of a pull request does not grow: `coverage` takes about one minute after `integration`.
+
+<a id="d-175"></a>
+### D-175 Scope of F7: five pull requests, with step 7.2 in two (the base of the account, then the deployed system)
+
+Date: 2026-11-29 · Step: F7 · Status: Active
+
+- **Context**: the playbook has three steps in F7: 7.1 end to end and reproducibility, 7.2 cloud with infrastructure as code, 7.3 final documentation; 7.2 takes 7.1 as an input. Step 7.2 mixes two subjects: the base of the AWS account (Terraform state, budget and spending alerts, access of GitHub to AWS without stored keys, ECR) and the deployed system (database, API, MLflow, the monthly flow, Grafana, destroy and create again).
+- **Decision**: (B) five pull requests, in this order: (1) CI back under its limit (D-174); (2) step 7.1; (3) step 7.2, the base of the account; (4) step 7.2, the deployed system; (5) step 7.3.
+- **Alternatives considered**: (A) one pull request per step: the playbook as it is, but the one of 7.2 would be very large and a fault of the base would appear only at the end; (C) 7.2 before 7.1: AWS sooner, but against the order of the playbook, deploying something whose reproducibility is not yet shown.
+- **Why**: chosen by Juan. Spending is watched before anything that costs money exists, and each pull request has one goal, as in F5 and F6.
+- **Consequences**: the tracking sheet lists 7.2 in two rows. AWS credentials are asked from Juan when the third pull request starts.

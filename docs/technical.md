@@ -14,6 +14,7 @@ Related documents: [problem definition](problem.md), [data audit](data_audit.md)
 6. F4 Automation (step 4.1)
 7. F5 Deployment (steps 5.1, 5.2 and old step 4.2)
 8. F6 Monitoring (steps 6.1, 6.2 and 6.3)
+9. F7 Closing (steps 7.1 to 7.3)
 
 ---
 
@@ -45,9 +46,11 @@ Status of every step of the playbook. Updated in every pull request.
 | F6 Monitoring | 6.1 Drift and metrics | Done | PR 1 of F6 | D-137 to D-146; E-057; drift, early warning and real performance stored every month in `monitoring` |
 | | 6.2 Dashboard and alerts | Done | PR 2 of F6 (#20), its fixes (#21) and the result of the exam | D-147 to D-158; E-058 to E-067 (#21 fixed the publication of #20 on main, E-064, and two faults the exam found, E-065 and E-066; E-067 while running the exam); alert rules in the flow, thresholds calibrated at T0 and examined on 2014 to 2018 ([thresholds.md](thresholds.md)), three Grafana dashboards, delivery to Telegram |
 | | Engineered features (before 6.3) | Done | PR after #24 | D-159 to D-164; E-068, E-069; a closed list of seven explainable candidates chosen at T0 by forward selection on the inner split and confirmed once on validation; none accepted: payment to income entered the PD selection but its confirmation interval touched zero ([features.md](features.md)) |
-| | 6.3 Triggered retraining | In review | PR #26 | D-165 to D-173; an outcome alert out of the calendar retrains if the champion itself still misses the first year of recent cohorts; every retraining corrects the level of the PD with a factor on the odds, registered as a version of its own |
-| F7 Closing | 7.1 End to end and reproducibility | Pending | | |
-| | 7.2 Cloud and infrastructure as code | Pending | | |
+| | 6.3 Triggered retraining | Done | PR #26 | D-165 to D-173; an outcome alert out of the calendar retrains if the champion itself still misses the first year of recent cohorts; every retraining corrects the level of the PD with a factor on the odds, registered as a version of its own |
+| F7 Closing | Before 7.1: CI under its time limit | In review | PR after #26 | D-174, D-175 (scope: five pull requests); E-070; the unit tests run once in each place, coverage joined in its own job |
+| | 7.1 End to end and reproducibility | Pending | | |
+| | 7.2 Cloud and infrastructure as code: base of the account | Pending | | D-175 |
+| | 7.2 Cloud and infrastructure as code: deployed system | Pending | | D-175 |
 | | 7.3 Final documentation | Pending | | |
 
 ---
@@ -456,7 +459,7 @@ The full real load of the data tests now runs once per session (`tests/data/conf
 
 ### F2 cross-cutting: coverage minimum
 
-D-064 closes D-031. `make test-integration` runs the unit tests and the non-destructive integration tests under one coverage measurement and fails below 85% of branches; `make diff-cover` fails when less than 90% of the lines changed against `origin/main` are covered. Both run in the CI integration job, which also writes the two reports to the run summary. Measured on 2026-11-23: unit tests alone 58%, unit and integration 89%.
+D-064 closes D-031. `make test-integration` runs the unit tests and the non-destructive integration tests under one coverage measurement and fails below 85% of branches; `make diff-cover` fails when less than 90% of the lines changed against `origin/main` are covered. Both run in the CI integration job, which also writes the two reports to the run summary (since D-174, in the job `coverage`, which joins the coverage of the jobs `tests` and `integration`). Measured on 2026-11-23: unit tests alone 58%, unit and integration 89%.
 
 ### F2 cross-cutting: the audit notebook in CI
 
@@ -1158,3 +1161,18 @@ The exam of 6.2 left one question: the PD predicts fewer defaults every year, th
 **Tests** (T36, approved by Juan on 2026-11-28): the factor on made-up cohorts (T36.1); the window and what is known at the month (T36.2); the level version and its rollback (T36.3); the promotion in two steps (T36.4); the rule of the trigger and the flow around it (T36.5); the flow retraining out of turn on a seeded alert (T36.6) and not retraining after a failed validation (T36.7); the exam again with the trigger (T36.8, local).
 
 **The exam again (T36.8, [D-173](decisions.md#d-173)).** `make exam-level` replayed 2014 to 2018 with 6.3 beside the first exam, in 5 h 50 min. The trigger retrained in 9 of the 40 months it was asked, each a whole cycle, and 19 level versions were promoted. The level is mixed: the cohorts 2016-11 to 2017-07 went from an early-warning ratio of 1.38 to 1.07, but the cohorts 2015-08 to 2016-10 went from 1.10 to 1.46, because the first factors were fitted on the 2014 cohorts, which defaulted less than expected, and lowered the PD just before the defaults rose. The factor follows the level 17 to 22 months late. Juan kept the design as decided before the exam; tables and reading in [level.md](level.md).
+
+## 9. F7 Closing
+
+### Before step 7.1: CI back under its time limit
+
+Reviewing what was left for F7 found that CI on main had been cancelled after PR #26: the job `integration` reached its 35-minute limit, and the images of #26 were never published ([E-070](errors.md#e-070)). The unit tests ran three times in each pull request, twice of them in that job. Juan chose to give each run one place ([D-174](decisions.md#d-174)):
+
+| Job | What it does | Coverage |
+|---|---|---|
+| tests | `make test` | keeps `.coverage.unit` |
+| image | builds the `test` image and runs the unit tests inside it, against the installed package | none |
+| integration | builds `serve` and `train`, `make test-integration` (integration tests only, destructive last) | keeps `.coverage.integration` |
+| coverage | after `tests` and `integration`: `make coverage` (joins both, at least 85% of branches) and `make diff-cover` (90% of changed lines) | the two reports in the run summary |
+
+`quality` and `secrets` are unchanged; `publish` waits for the six jobs. Locally `make check` runs the same steps in one command. Measured in the cloud machine on 2026-11-29: the integration tests take 13 minutes (18 on the runners of GitHub); the slowest are the delivery of a Grafana alert (91 s), the rehearsal of the publication (89 s, its setup) and the latency test of the API (84 s). Tests T22.2 (changed) and T37.1 (new), approved by Juan on 2026-11-29.

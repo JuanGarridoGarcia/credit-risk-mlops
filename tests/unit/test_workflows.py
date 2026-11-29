@@ -36,14 +36,17 @@ def _index(steps: list[dict[str, Any]], text: str) -> int:
     return found[0]
 
 
+CHECKS = {"quality", "tests", "secrets", "image", "integration", "coverage"}
+
+
 # T22.2
-def test_publish_runs_only_on_main_and_releases_after_the_four_jobs() -> None:
+def test_publish_runs_only_on_main_and_releases_after_the_six_jobs() -> None:
     ci = _load("ci.yml")
     assert ci["on"]["push"] == {"branches": ["main"], "tags": ["v*"]}
     assert "pull_request" in ci["on"]
     publish = ci["jobs"]["publish"]
-    assert set(publish["needs"]) == {"quality", "tests", "secrets", "integration"}
-    assert set(ci["jobs"]) == {"quality", "tests", "secrets", "integration", "publish"}
+    assert set(publish["needs"]) == CHECKS
+    assert set(ci["jobs"]) == CHECKS | {"publish"}
     condition = publish["if"]
     assert "github.event_name == 'push'" in condition
     assert "github.ref == 'refs/heads/main'" in condition
@@ -107,3 +110,46 @@ def test_the_weekly_scan_reads_the_published_main_images() -> None:
     steps = _steps(image)
     assert all("build-push-action" not in s.get("uses", "") for s in steps)
     assert '"$IMAGE"' in steps[_index(steps, "Trivy")]["run"]
+
+
+def _runs(steps: list[dict[str, Any]]) -> str:
+    return "\n".join(str(s.get("run", "")) for s in steps)
+
+
+# T37.1
+def test_each_unit_run_has_one_place_and_the_coverage_minimums_stay() -> None:
+    jobs = _load("ci.yml")["jobs"]
+    makefile = (WORKFLOWS.parents[1] / "Makefile").read_text()
+    recipes = dict(re.findall(r"^([\w-]+):[^\n]*\n((?:\t[^\n]*\n?)*)", makefile, re.M))
+    # integration runs only the integration tests and hands its coverage over (D-174).
+    integration = _steps(jobs["integration"])
+    assert "make test-integration" in _runs(integration)
+    assert "docker run --rm credit-risk:test" not in _runs(integration)
+    assert "tests/unit" not in recipes["test-integration"]
+    upload = integration[_index(integration, "Keep the integration coverage")]
+    assert upload["with"]["name"] == "coverage-integration"
+    assert upload["with"]["path"] == ".coverage.integration"
+    # tests runs the unit tests once and hands its coverage over.
+    tests = _steps(jobs["tests"])
+    assert "make test" in _runs(tests).split("\n")
+    upload = tests[_index(tests, "Keep the unit coverage")]
+    assert upload["with"]["name"] == "coverage-unit"
+    assert upload["with"]["path"] == ".coverage.unit"
+    # image runs the unit tests inside the image, against the installed package.
+    image = _steps(jobs["image"])
+    built = image[_index(image, "Build the test image")]
+    assert built["with"]["target"] == "test"
+    assert "docker run --rm credit-risk:test" in _runs(image)
+    # coverage joins both and applies the two minimums of D-064.
+    coverage = jobs["coverage"]
+    assert set(coverage["needs"]) == {"tests", "integration"}
+    steps = _steps(coverage)
+    download = steps[_index(steps, "Download the coverage")]
+    assert download["with"] == {"pattern": "coverage-*", "merge-multiple": True}
+    assert _index(steps, "make coverage") < _index(steps, "make diff-cover")
+    assert "coverage combine --keep .coverage.unit .coverage.integration" in recipes["coverage"]
+    assert "coverage report" in recipes["coverage"]
+    assert "--fail-under=0" not in recipes["coverage"]
+    assert "--fail-under=90" in recipes["diff-cover"]
+    pyproject = (WORKFLOWS.parents[1] / "pyproject.toml").read_text()
+    assert re.search(r"^fail_under = 85$", pyproject, re.M)
