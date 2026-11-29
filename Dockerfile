@@ -117,6 +117,8 @@ COPY .github/workflows ./.github/workflows
 COPY docker-compose.yml ./
 # The Makefile, read by T37.1 (E-071); never shipped.
 COPY Makefile ./
+# Read by a unit test (T38.4) in the test stage only (E-073).
+COPY README.md ./
 # Prefect writes its settings folder at import; the test user has no home (E-041).
 ENV MPLCONFIGDIR=/tmp/matplotlib \
     PREFECT_HOME=/tmp/prefect

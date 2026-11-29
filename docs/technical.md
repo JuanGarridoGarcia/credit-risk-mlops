@@ -48,7 +48,7 @@ Status of every step of the playbook. Updated in every pull request.
 | | Engineered features (before 6.3) | Done | PR after #24 | D-159 to D-164; E-068, E-069; a closed list of seven explainable candidates chosen at T0 by forward selection on the inner split and confirmed once on validation; none accepted: payment to income entered the PD selection but its confirmation interval touched zero ([features.md](features.md)) |
 | | 6.3 Triggered retraining | Done | PR #26 | D-165 to D-173; an outcome alert out of the calendar retrains if the champion itself still misses the first year of recent cohorts; every retraining corrects the level of the PD with a factor on the odds, registered as a version of its own |
 | F7 Closing | Before 7.1: CI under its time limit | Done | #27 | D-174, D-175 (scope: five pull requests); E-070; the unit tests run once in each place, coverage joined in its own job |
-| | 7.1 End to end and reproducibility | In review | PR after #27 | D-176, D-177; E-072; the README's commands are the test: on a made-up world in every pull request, on the real file up to T0 every week |
+| | 7.1 End to end and reproducibility | In review | PR after #27 | D-176, D-177; E-072, E-073; the README's commands are the test: on a made-up world in every pull request, on the real file up to T0 every week |
 | | 7.2 Cloud and infrastructure as code: base of the account | Pending | | D-175 |
 | | 7.2 Cloud and infrastructure as code: deployed system | Pending | | D-175 |
 | | 7.3 Final documentation | Pending | | |
