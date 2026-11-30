@@ -212,7 +212,7 @@ services:
     # does is provisioned from grafana/ when it starts; nothing is made by hand. It reads
     # Postgres as grafana_reader, which can only SELECT what the dashboards need (D-155).
     # Pinned by version and digest; 12.4 is the line whose provisioning formats we test.
-    image: grafana/grafana:12.4.16@sha256:982fa6bf18cc38280a30bf08c3b673486067d4805b25a9d4756688a689a993c7
+    image: grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101
     depends_on:
       postgres:
         condition: service_healthy
