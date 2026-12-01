@@ -84,6 +84,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-074](#e-074) | 2026-12-01 | 7.2 | On main, after the merge of PR #33, the job `infra` failed: tflint could not download its plugin because GitHub's anonymous rate limit was spent | Minor |
 | [E-075](#e-075) | 2026-12-01 | 7.2 | The base merged in PR #33 would have stopped the system from being created: its role could not reach CloudFront or Route 53, nor give roles to the kill switch | Major |
 | [E-076](#e-076) | 2026-12-01 | 7.2 | T22.4 failed in the cloud machine before any image was published: it spoke to its registry before the registry listened | Minor |
+| [E-077](#e-077) | 2026-12-01 | 7.2 | In CI, B6 failed inside the test image: the Terraform test files were not in the build context | Minor |
 
 ## Errors
 
@@ -846,3 +847,13 @@ Date: 2026-12-01 · Step: 7.2 PR 2a · Severity: minor
 - **Cause**: the fixture starts the throwaway registry with `docker run --detach` and asks it for its first manifest a moment later. Docker opens the published port at once, but the registry inside starts listening a little after; a request in between is reset. In CI other steps took long enough to hide the race. A test that fails only sometimes is a test nobody trusts.
 - **Fix**: the fixture waits until `GET /v2/` answers (every 0.2 s, at most 30 s) before using the registry. What the tests check is unchanged. Checked: 4 passed.
 - **Prevention**: anything a test starts in a container is waited for by a request that proves it serves, never by the container having started (the same lesson as E-072 for compose).
+
+<a id="e-077"></a>
+### E-077 In CI, B6 failed inside the test image: the Terraform test files were not in the build context
+
+Date: 2026-12-01 · Step: 7.2 PR 2a (PR #35) · Severity: minor
+
+- **Symptom**: the job `image (unit tests on the installed package)` of PR #35 failed in B6: the catalogue named T42.1 and other IDs whose markers it could not find. In the cloud machine it passed, because there the tests run from the repository.
+- **Cause**: this pull request extended B6 to the runs of `infra/*/tests/*.tftest.hcl`. The test stage copies `infra`, but `.dockerignore` only lets in `infra/**/*.tf`, so the `.tftest.hcl` files never reached the image. The same family as E-071 and E-073, through `.dockerignore` this time.
+- **Fix**: `.dockerignore` lets in `infra/*/tests/*.tftest.hcl`, with a comment naming B6. They never reach the images that are shipped. Checked by building the test stage and running B6 inside it: 1 passed.
+- **Prevention**: the job `image` caught it before the merge, as designed (D-174). A unit test that reads a new kind of file must let it through `.dockerignore` and copy it in the test stage; running `make test-image` before opening the pull request would have found it.

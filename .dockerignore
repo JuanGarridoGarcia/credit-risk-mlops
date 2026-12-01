@@ -26,6 +26,8 @@
 !Makefile
 # Read by a unit test (T39.2) in the test stage only (as E-071, E-073).
 !infra/**/*.tf
+# Read by a unit test (B6) in the test stage only: the runs of terraform test (E-077).
+!infra/*/tests/*.tftest.hcl
 # Read by a unit test (T45.2) in the test stage only (as E-071, E-073).
 !infra/system/killswitch/handler.py
 **/__pycache__
