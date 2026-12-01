@@ -1,0 +1,30 @@
+# The infrastructure without AWS (step 7.2, T39.1 and T39.2): format, validation, tflint,
+# Trivy on the Terraform (HIGH and CRITICAL block) and terraform test with a simulated
+# provider. It runs on every pull request, whatever it touches, because the ruleset on main
+# requires it by name (E-025): a check that does not run would block the merge.
+
+name: Infrastructure
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: infra-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  infra:
+    # The ruleset on main requires this job by its name: rename both or neither (E-025).
+    name: infra (Terraform without AWS)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Every tool is an image pinned by digest in the Makefile: nothing to install.
+      - run: make infra-check

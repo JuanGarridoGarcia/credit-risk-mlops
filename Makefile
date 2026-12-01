@@ -10,10 +10,21 @@ TRAIN_IMAGE ?= credit-risk:train
 # Extra flags for `docker build`, e.g. on a machine behind a TLS-inspecting proxy:
 #   DOCKER_BUILD_FLAGS="--network host --secret id=extra_ca,src=/path/to/ca.pem"
 DOCKER_BUILD_FLAGS ?=
+# The tools of the infrastructure (step 7.2), as images pinned by digest: nothing to install.
+TERRAFORM_IMAGE := hashicorp/terraform:1.17.2@sha256:6e9c1e647c31a960dc9b59e13272f9111d90010c10b717f77ffb324767660475
+TFLINT_IMAGE := ghcr.io/terraform-linters/tflint:v0.66.0@sha256:65b9944a9274c4989492c1d79998c2801664bf8a55fddb4bd3a9e6d73a006ddc
+TRIVY_IMAGE := aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+# Extra flags for those containers, e.g. a local mirror of the providers when the Terraform
+# registry is out of reach:
+#   TF_DOCKER_FLAGS="-v /path/mirror:/mirror:ro -v /path/mirror.tfrc:/mirror.tfrc:ro -e TF_CLI_CONFIG_FILE=/mirror.tfrc"
+TF_DOCKER_FLAGS ?=
+TF_RUN := docker run --rm $(TF_DOCKER_FLAGS) -v $(CURDIR)/infra:/infra -w /infra/bootstrap
+TERRAFORM := $(TF_RUN) $(TERRAFORM_IMAGE)
+TFLINT := $(TF_RUN) -e TFLINT_PLUGIN_DIR=/infra/.tflint.d/plugins $(TFLINT_IMAGE) --config /infra/.tflint.hcl
 # Loads .env into the environment of a recipe line (the Python settings read it from there).
 LOAD_ENV := set -a && . ./.env && set +a
 
-.PHONY: help install lint format test build test-image up down test-integration test-e2e test-reproducibility clean audit check data synthetic publish test-data migrate ingest snapshot diff-cover coverage notebooks train advance replay rollback exam exam-level exam-level-report calibrate features
+.PHONY: help install lint format test build test-image up down test-integration test-e2e test-reproducibility infra-check infra-drift clean audit check data synthetic publish test-data migrate ingest snapshot diff-cover coverage notebooks train advance replay rollback exam exam-level exam-level-report calibrate features
 
 help: ## List the available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -125,6 +136,27 @@ test-integration: up ## Tests that need Docker (run 'make build' first), destruc
 test-e2e: ## End to end (T38.3): WIPES the compose volumes, then runs the README's block marked e2e on the made-up world and checks what the system left (D-176)
 	docker compose down -v
 	$(UV) pytest -m e2e -s
+
+infra-check: ## Infrastructure without AWS (T39.1, T39.2): format, validate, tflint, Trivy (HIGH and CRITICAL block) and terraform test with a simulated provider
+	$(TERRAFORM) fmt -check -recursive -diff /infra
+	$(TERRAFORM) init -backend=false -input=false
+	$(TERRAFORM) validate
+	$(TFLINT) --init
+	$(TFLINT) --format compact
+	docker run --rm $(TF_DOCKER_FLAGS) -v $(CURDIR)/infra:/infra:ro $(TRIVY_IMAGE) config --severity HIGH,CRITICAL --exit-code 1 --skip-dirs /infra/bootstrap/.terraform --skip-dirs /infra/.tflint.d /infra
+	$(TERRAFORM) test
+
+infra-drift: ## Drift of the base (T39.4): read-only plan with the role of GitHub, must show no change (needs AWS_ACCOUNT_ID, AWS_WEB_IDENTITY_TOKEN_FILE and TF_VAR_alert_email)
+	@test -n "$$AWS_ACCOUNT_ID" || { echo "set AWS_ACCOUNT_ID"; exit 1; }
+	@test -f "$$AWS_WEB_IDENTITY_TOKEN_FILE" || { echo "set AWS_WEB_IDENTITY_TOKEN_FILE to the OIDC token of the run"; exit 1; }
+	$(TF_RUN) -v "$$AWS_WEB_IDENTITY_TOKEN_FILE:/token:ro" -e AWS_WEB_IDENTITY_TOKEN_FILE=/token \
+		-e AWS_ROLE_ARN=arn:aws:iam::$$AWS_ACCOUNT_ID:role/credit-risk-bootstrap/credit-risk-github-plan \
+		-e AWS_REGION=eu-west-1 -e TF_VAR_alert_email -e TF_IN_AUTOMATION=1 $(TERRAFORM_IMAGE) \
+		init -input=false -backend-config=bucket=credit-risk-tfstate-$$AWS_ACCOUNT_ID
+	$(TF_RUN) -v "$$AWS_WEB_IDENTITY_TOKEN_FILE:/token:ro" -e AWS_WEB_IDENTITY_TOKEN_FILE=/token \
+		-e AWS_ROLE_ARN=arn:aws:iam::$$AWS_ACCOUNT_ID:role/credit-risk-bootstrap/credit-risk-github-plan \
+		-e AWS_REGION=eu-west-1 -e TF_VAR_alert_email -e TF_IN_AUTOMATION=1 $(TERRAFORM_IMAGE) \
+		plan -input=false -lock=false -detailed-exitcode
 
 test-reproducibility: ## Reproducibility (T38.5): WIPES the compose volumes, then runs the README's block marked repro on the real file up to T0 and compares the results with reports/reproducibility/t0.json (D-176); needs KAGGLE_API_TOKEN
 	docker compose down -v

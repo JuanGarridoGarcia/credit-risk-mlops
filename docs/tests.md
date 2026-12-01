@@ -46,6 +46,7 @@ Every test of the project, what it checks, where it lives and where it runs. Jua
 - [T36 Retraining on alerts and the level of the PD](#t36-retraining-on-alerts-and-the-level-of-the-pd)
 - [T37 Continuous integration](#t37-continuous-integration)
 - [T38 End to end and reproducibility](#t38-end-to-end-and-reproducibility)
+- [T39 Base of the AWS account](#t39-base-of-the-aws-account)
 - [Change history](#change-history)
 
 ## How tests are organised
@@ -57,6 +58,8 @@ Tests are grouped by the piece they check. Group B holds the foundations (packag
 | Unit | `tests/unit/` | none | Nothing | `make test`, `make test-image` | CI (job `tests`), and inside the image (job `image`) |
 | End to end | `tests/e2e/` | `e2e` | An empty system: Docker, and the README's commands, run by the test (T38.3) | `make test-e2e` (wipes the compose volumes first) | CI (job `e2e`) |
 | Reproducibility | `tests/e2e/` | `reproducibility` | An empty system, the real file and the Kaggle token; the README's commands, run by the test (T38.5) | `make test-reproducibility` (wipes the compose volumes first) | Every Monday and by hand (workflow `reproducibility`) |
+| Infrastructure | `infra/bootstrap/tests/` (`terraform test`) and `tests/unit/` | none | Docker, for the pinned images of Terraform, tflint and Trivy; no AWS (T39.1, T39.2) | `make infra-check` | CI (workflow `infrastructure`, job `infra`) |
+| Drift | none: a `terraform plan` | none | The base in AWS and a token of GitHub (OIDC) for the read-only role (T39.4) | `make infra-drift` | Weekly, by hand and on pull requests touching `infra/` (workflow `infrastructure drift`) |
 | Integration | `tests/integration/` | `integration` (`destructive` for B4 and T8.2) | Docker: compose Postgres and MLflow, or the built images | `make test-integration` | CI (job `integration`) |
 | Data | `tests/data/` | `data` | The real Lending Club file and its deliveries in `data/` (and Postgres for T3.13, T3.15, T4.15, T5.13, T5.14, T6.8, T10.6, T12.6, T14.6, T15.7, T17.9, T18.15, T28.1, T28.2, T33.1, T33.2, T33.4; MLflow for T14.6, T17.9, T28.2, T33.1, T33.2; the Prefect server for T17.9 and T28.2; T33 reads the database `make exam` leaves) | `make test-data` | Local only: the file is 1.6 GB and Kaggle needs a token |
 
@@ -114,7 +117,8 @@ Changing what an approved test checks needs Juan's approval again. B6 fails if a
 | T36 Retraining on alerts and the level of the PD | F6, step 6.3 | 8 | 2026-11-28 | [technical.md, F6](technical.md#step-63-retraining-on-alerts-and-the-level-of-the-pd) |
 | T37 Continuous integration | F7, before step 7.1 | 1 | 2026-11-29 | [technical.md, F7](technical.md#9-f7-closing) |
 | T38 End to end and reproducibility | F7, step 7.1 | 5 | 2026-11-29 | [technical.md, step 7.1](technical.md#step-71-end-to-end-and-reproducibility) |
-| **Total** | | **257** | | |
+| T39 Base of the AWS account | F7, step 7.2 | 4 | 2026-12-01 | [technical.md, step 7.2](technical.md#step-72-cloud-and-infrastructure-as-code-the-base-of-the-account) |
+| **Total** | | **261** | | |
 
 ## B Foundations
 
@@ -646,6 +650,17 @@ F7, step 7.1 (D-176, D-177). The simulated world becomes configuration, so that 
 | T38.4 | The README has exactly one block marked `e2e` and it holds exactly the five commands of T38.3, in order; a README with none or with two is refused | `tests/unit/test_readme.py::test_the_readme_block_holds_exactly_the_commands_of_the_end_to_end_test`<br>`tests/unit/test_readme.py::test_a_readme_without_one_marked_block_is_refused` | Unit | CI, image |
 | T38.5 | A fresh system runs, in order, the commands of the README's block marked `repro` (read from the README itself): `make install`, `make data` (the real file, with the Kaggle token), `make build`, `make up`, `make replay TO=2014-01`, each exiting 0; then the training sets in `ops.training_sets` (version, which is the hash of the rows, cutoff, sizes and hash of the features), the run behind each champion (PD, LGD and buy rule) and every metric of every MLflow run, rounded to 4 decimals, are those of `reports/reproducibility/t0.json` | `tests/e2e/test_reproducibility_e2e.py::test_the_training_set_of_t0_is_the_published_one`<br>`tests/e2e/test_reproducibility_e2e.py::test_the_champions_are_the_published_ones`<br>`tests/e2e/test_reproducibility_e2e.py::test_every_metric_of_every_run_is_the_published_one` | Reproducibility | Weekly and by hand (workflow `reproducibility`) |
 
+## T39 Base of the AWS account
+
+F7, step 7.2, first pull request (D-178 to D-185). The base of the account, `infra/bootstrap/`: the bucket of the states, the trust in GitHub with its two roles, and the budget.
+
+| ID | What it checks | Functions | Kind | Runs in |
+|---|---|---|---|---|
+| T39.1 | `make infra-check` checks the Terraform without AWS and blocks on any finding: `terraform fmt -check`, `terraform validate` (init without backend), tflint with the rules for AWS, Trivy on the configuration (HIGH and CRITICAL fail) and `terraform test`; the workflow `infra.yml` runs it on every pull request with no path filter, because the ruleset requires it, and on main | `tests/unit/test_workflows.py::test_the_infra_check_runs_on_every_pull_request_and_blocks_on_every_finding` (the configuration; the check itself is the job `infra`) | Infrastructure | CI (job `infra`), image |
+| T39.2 | With a simulated provider, the plan of the base (`infra/bootstrap/tests/bootstrap.tftest.hcl`, 6 runs): the state bucket is named after the account, cannot be emptied, keeps versions, is encrypted, never public and HTTPS only; the budget is 10 USD a month, counted before credits, warning at 25, 50 and 100 % of the actual cost and 100 % of the forecast, all to the address given; the identity provider is GitHub's with the audience of AWS; the plan role trusts only this repository and only reads; the apply role trusts only `main`, creates roles only with the boundary and works only in Ireland; the region is Ireland; an address that is not an e-mail is refused. And no access key, IAM user or key setting exists in any Terraform file | `tests/unit/test_infra.py::test_no_access_key_or_user_exists_in_the_infrastructure` (with the 6 runs of `terraform test`) | Infrastructure | CI (job `infra`), image |
+| T39.3 | Only the job `drift` of `infra-drift.yml` asks GitHub for a token for AWS, with `contents: read` and `id-token: write` and nothing else; no workflow asks for it at its top; no workflow names a key of AWS (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `secrets.AWS`) | `tests/unit/test_workflows.py::test_only_the_drift_check_asks_for_a_token_for_aws`<br>`tests/unit/test_workflows.py::test_no_workflow_holds_a_key_of_aws` | Unit | CI, image |
+| T39.4 | With the read-only role taken through OIDC, `terraform plan` of the base against the real account shows no change (`-detailed-exitcode`), without taking the lock; it runs every Monday, by hand and on pull requests that touch `infra/`, once the base exists | `tests/unit/test_workflows.py::test_the_drift_check_plans_read_only_and_fails_on_any_change` (the configuration; the check itself is the job `drift`) | Drift | Weekly, by hand and on pull requests touching `infra/` (workflow `infra-drift`) |
+
 ## Change history
 
 | Date | Test | Change | Why |
@@ -706,3 +721,4 @@ F7, step 7.1 (D-176, D-177). The simulated world becomes configuration, so that 
 | 2026-11-29 | T38.1 to T38.4 | Written (F7, step 7.1). The made-up source and the valid rows moved from `tests/synthetic_source.py` and `tests/valid_rows.py` to `credit_risk.simulator.synthetic` and `credit_risk.simulator.rows`; the tests that used them import them from there, and what they check is unchanged | [D-177](decisions.md#d-177). Approved by Juan |
 | 2026-11-29 | T22.2 | `publish` needs seven jobs: the new job `e2e` too. What the rest of T22.2 checks is unchanged | [D-176](decisions.md#d-176): no image is published that has not passed the README's path. Approved by Juan |
 | 2026-11-29 | T38.5 | Written (F7, step 7.1). Its own marker, `reproducibility`, so that `make test-data`, which runs on a system already loaded, never wipes it; the reference `reports/reproducibility/t0.json` was written from a run of the block and checked by hand against the published results of T0 | [D-176](decisions.md#d-176). Approved by Juan |
+| 2026-12-01 | T39.1 to T39.4 | Written (F7, step 7.2, base of the account). The catalogue names Python functions only (B6), so T39.1 and T39.4 name the test that keeps their configuration (the workflow and the recipe of the Makefile), and the check itself is the job that runs it; T39.2 names the Python check of the keys, and its 6 runs of `terraform test` are listed in the row | [D-181](decisions.md#d-181) to [D-184](decisions.md#d-184). Approved by Juan |
