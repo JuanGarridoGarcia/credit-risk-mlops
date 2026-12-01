@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from ci.tags import plan
+from ci.tags import IMAGES, plan
 
 from credit_risk import __version__
 
@@ -103,7 +103,7 @@ def test_every_action_is_pinned_by_its_commit() -> None:
 
 def test_the_weekly_scan_reads_the_published_main_images() -> None:
     image = _load("security.yml")["jobs"]["image"]
-    assert image["strategy"]["matrix"]["target"] == ["serve", "train"]
+    assert image["strategy"]["matrix"]["target"] == ["serve", "train", "grafana"]
     run = plan("refs/heads/main", "0" * 40, __version__, "JuanGarridoGarcia/credit-risk-mlops")
     expected = run.repositories["serve"].replace("serve", "${{ matrix.target }}") + ":main"
     assert image["env"]["IMAGE"] == expected
@@ -218,3 +218,26 @@ def test_the_drift_check_plans_read_only_and_fails_on_any_change() -> None:
     assert "role/credit-risk-bootstrap/credit-risk-github-plan" in recipe
     assert "credit-risk-github-apply" not in recipe
     assert "plan -input=false -lock=false -detailed-exitcode" in recipe
+
+
+# T41.2
+def test_the_grafana_image_is_built_tested_scanned_and_published_with_the_others() -> None:
+    assert IMAGES == ("serve", "train", "grafana")
+    ci = _load("ci.yml")["jobs"]
+    integration = _steps(ci["integration"])
+    build = integration[_index(integration, "Build the grafana image")]
+    assert build["with"]["context"] == "grafana"
+    assert build["with"]["tags"] == "credit-risk:grafana"
+    # Built before the integration tests run against it, then kept as tested.
+    assert _index(integration, "Build the grafana image") < _index(
+        integration, "make test-integration"
+    )
+    keep = integration[_index(integration, "Keep the tested images")]["run"]
+    assert '"grafana": "%s"' in keep
+    assert "credit-risk:grafana" in keep.split("docker save")[1]
+    publish = _steps(ci["publish"])
+    trivy = publish[_index(publish, "Trivy")]["run"]
+    assert "for image in serve train grafana; do" in trivy
+    assert "--exit-code 1" in trivy
+    pull = publish[_index(publish, "Pull the images the commit published")]["run"]
+    assert "for image in serve train grafana; do" in pull

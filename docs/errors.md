@@ -804,3 +804,12 @@ Date: 2026-12-01 · Step: 7.2 (after PR #33) · Severity: minor
 - **Cause**: `tflint --init` finds its plugins through the GitHub API, and without a token it calls anonymously. Anonymous calls are limited to 60 an hour per IP address, and the runners of GitHub share addresses with other jobs, so the limit can be spent before our job starts. It passed on the branch by luck. Any pull request could have hit it, and `infra` is a required check.
 - **Fix**: the job gives tflint its own `GITHUB_TOKEN` (read only, like the job), and the Makefile passes it into the tflint container when it is set. With a token the limit is that of the repository (1,000 calls an hour), not that of the address. Locally nothing changes: without the variable, tflint calls anonymously as before.
 - **Prevention**: the job on main, which runs after every merge, found it. Every tool that downloads from GitHub in CI should get the job's token.
+
+### E-076 T22.4 failed in the cloud machine before any image was published: it spoke to its registry before the registry listened
+
+Date: 2026-12-01 · Step: 7.2 PR 2a · Severity: minor
+
+- **Symptom**: the four tests of `tests/integration/test_release.py` stopped in their fixture with `cannot ask the registry about localhost:<port>/rehearsal/credit-risk-serve:sha-...: connection reset by peer`, twice in a row. In CI they had always passed.
+- **Cause**: the fixture starts the throwaway registry with `docker run --detach` and asks it for its first manifest a moment later. Docker opens the published port at once, but the registry inside starts listening a little after; a request in between is reset. In CI other steps took long enough to hide the race. A test that fails only sometimes is a test nobody trusts.
+- **Fix**: the fixture waits until `GET /v2/` answers (every 0.2 s, at most 30 s) before using the registry. What the tests check is unchanged. Checked: 4 passed.
+- **Prevention**: anything a test starts in a container is waited for by a request that proves it serves, never by the container having started (the same lesson as E-072 for compose).

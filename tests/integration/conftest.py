@@ -41,6 +41,10 @@ IMAGES = {
     "serve": os.environ.get("SERVE_IMAGE", "credit-risk:serve"),
     "train": os.environ.get("TRAIN_IMAGE", "credit-risk:train"),
 }
+#: Grafana with its provisioning (D-195): published with the two, but not an application image.
+GRAFANA_IMAGE = os.environ.get("GRAFANA_IMAGE", "credit-risk:grafana")
+#: Every image the publish job pushes (ci.tags.IMAGES).
+PUBLISHED = {**IMAGES, "grafana": GRAFANA_IMAGE}
 
 
 @pytest.fixture(scope="session", params=sorted(IMAGES))

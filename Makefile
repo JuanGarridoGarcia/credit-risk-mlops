@@ -7,6 +7,7 @@ UV := uv run --frozen
 
 SERVE_IMAGE ?= credit-risk:serve
 TRAIN_IMAGE ?= credit-risk:train
+GRAFANA_IMAGE ?= credit-risk:grafana
 # Extra flags for `docker build`, e.g. on a machine behind a TLS-inspecting proxy:
 #   DOCKER_BUILD_FLAGS="--network host --secret id=extra_ca,src=/path/to/ca.pem"
 DOCKER_BUILD_FLAGS ?=
@@ -116,9 +117,10 @@ notebooks: ## Run the audit notebook top to bottom; fails if its outputs differ 
 	$(UV) --group notebooks jupyter nbconvert --to notebook --execute --inplace notebooks/00_data_audit.ipynb
 	git diff --exit-code --stat -- reports/data_audit ':(exclude)*.png'
 
-build: ## Build the two application images, serve and train (D-078)
+build: ## Build the images: serve and train (D-078), and Grafana with its provisioning (D-195)
 	docker build $(DOCKER_BUILD_FLAGS) --target serve -t $(SERVE_IMAGE) .
 	docker build $(DOCKER_BUILD_FLAGS) --target train --build-arg CREDIT_RISK_COMMIT=$$(git rev-parse HEAD) -t $(TRAIN_IMAGE) .
+	docker build $(DOCKER_BUILD_FLAGS) -t $(GRAFANA_IMAGE) grafana
 
 test-image: ## Run the unit tests inside an image with the package installed as in production
 	docker build $(DOCKER_BUILD_FLAGS) --target test -t credit-risk:test .

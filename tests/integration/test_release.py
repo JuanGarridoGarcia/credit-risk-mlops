@@ -7,6 +7,8 @@ in a container. Nothing reaches GHCR.
 """
 
 import json
+import time
+import urllib.error
 import urllib.request
 import uuid
 from collections.abc import Iterator
@@ -21,7 +23,7 @@ from ci.tags import plan
 from credit_risk import __version__
 
 from .api_process import free_port
-from .conftest import IMAGES, docker
+from .conftest import IMAGES, PUBLISHED, docker
 from .test_smoke import commit_of
 
 pytestmark = pytest.mark.integration
@@ -62,12 +64,26 @@ def _tags(registry: str, image: str) -> set[str]:
         return set(json.loads(answer.read())["tags"])
 
 
+def _wait_for(registry: str, seconds: float = 30) -> None:
+    """Until the registry answers: the port is open before the registry listens (E-076)."""
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            with opener.open(f"http://{registry}/v2/", timeout=5):
+                return
+        except (urllib.error.URLError, ConnectionError):
+            if time.monotonic() > deadline:
+                raise
+            time.sleep(0.2)
+
+
 def _other_images() -> dict[str, str]:
     """Images that are not the tested ones: the same with one more label (no build)."""
     other = {}
     for image in TARGETS:
         name = f"rehearsal-{image}:{uuid.uuid4().hex[:8]}"
-        container = docker("create", IMAGES[image])
+        container = docker("create", PUBLISHED[image])
         try:
             docker("commit", "--change", f"LABEL rehearsal={name}", container, name)
         finally:
@@ -83,13 +99,14 @@ def story() -> Iterator[Story]:
     docker("run", "--detach", "--rm", "--name", name, "--publish", f"127.0.0.1:{port}:5000",
            REGISTRY_IMAGE)  # fmt: skip
     registry = f"localhost:{port}"
+    _wait_for(registry)
     commit = commit_of(IMAGES["train"])
-    tested = {i: docker("image", "inspect", "--format", "{{.Id}}", IMAGES[i]) for i in TARGETS}
+    tested = {i: docker("image", "inspect", "--format", "{{.Id}}", PUBLISHED[i]) for i in TARGETS}
     s = Story(registry, commit, tested)
     other: dict[str, str] = {}
     try:
         main = plan("refs/heads/main", commit, __version__, REPOSITORY, registry=registry)
-        s.first = publish(main, commit, tested, Cli(), local=IMAGES)
+        s.first = publish(main, commit, tested, Cli(), local=PUBLISHED)
         s.main_after_first = _digests(registry, "main")
 
         # Other images under another commit whose train does not carry it: the smoke

@@ -118,7 +118,9 @@ Changing what an approved test checks needs Juan's approval again. B6 fails if a
 | T37 Continuous integration | F7, before step 7.1 | 1 | 2026-11-29 | [technical.md, F7](technical.md#9-f7-closing) |
 | T38 End to end and reproducibility | F7, step 7.1 | 5 | 2026-11-29 | [technical.md, step 7.1](technical.md#step-71-end-to-end-and-reproducibility) |
 | T39 Base of the AWS account | F7, step 7.2 | 4 | 2026-12-01 | [technical.md, step 7.2](technical.md#step-72-cloud-and-infrastructure-as-code-the-base-of-the-account) |
-| **Total** | | **261** | | |
+| T40 Files in S3 | F7, step 7.2, PR 2a | 4 | 2026-12-01 | [decisions.md, D-194](decisions.md#d-194) |
+| T41 Grafana image | F7, step 7.2, PR 2a | 2 | 2026-12-01 | [decisions.md, D-195](decisions.md#d-195) |
+| **Total** | | **267** | | |
 
 ## B Foundations
 
@@ -661,6 +663,26 @@ F7, step 7.2, first pull request (D-178 to D-185). The base of the account, `inf
 | T39.3 | Only the job `drift` of `infra-drift.yml` asks GitHub for a token for AWS, with `contents: read` and `id-token: write` and nothing else; no workflow asks for it at its top; no workflow names a key of AWS (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `secrets.AWS`) | `tests/unit/test_workflows.py::test_only_the_drift_check_asks_for_a_token_for_aws`<br>`tests/unit/test_workflows.py::test_no_workflow_holds_a_key_of_aws` | Unit | CI, image |
 | T39.4 | With the read-only role taken through OIDC, `terraform plan` of the base against the real account shows no change (`-detailed-exitcode`), without taking the lock; it runs every Monday, by hand and on pull requests that touch `infra/`, once the base exists | `tests/unit/test_workflows.py::test_the_drift_check_plans_read_only_and_fails_on_any_change` (the configuration; the check itself is the job `drift`) | Drift | Weekly, by hand and on pull requests touching `infra/` (workflow `infra-drift`) |
 
+## T40 Files in S3
+
+F7, step 7.2, PR 2a (D-194). Every place where the system keeps files can be a local folder or a prefix in S3; S3 is moto's, served from the test process (`tests/s3_support.py`), and the code talks to it with the client it uses in AWS.
+
+| ID | What it checks | Functions | Kind | Runs in |
+|---|---|---|---|---|
+| T40.1 | Every location (deliveries, training sets, validation reports, cache of the simulator) takes a local folder or an `s3://` address by configuration (`DATA_LOCATION`); unset, they are the folders of today. A file sent to S3 comes back identical in the mirror of another task with an empty disk, and is never fetched twice | `tests/unit/test_files.py::test_every_location_is_a_local_folder_by_default`<br>`tests/unit/test_files.py::test_every_location_moves_to_s3_by_configuration`<br>`tests/unit/test_files.py::test_a_file_sent_to_s3_comes_back_identical_in_another_mirror` | Unit | CI, image |
+| T40.2 | A month published to S3 by the clock and ingested from S3 by the worker, each with an empty disk of its own, leaves in `raw` and `clean` exactly the rows a local run leaves; the deliveries and the validation reports are in S3 as they are on the disk | `tests/integration/test_s3.py::test_a_month_published_to_s3_and_ingested_from_s3_loads_the_same_rows` | Integration | CI |
+| T40.3 | A training set written to S3 and read back by another task has the same version (the hash of its rows) and the same files as locally, and is marked complete only after its files | `tests/integration/test_s3.py::test_a_training_set_kept_in_s3_has_the_version_it_has_locally` | Integration | CI |
+| T40.4 | The world reads its source file from `s3://` and checks its hash before publishing anything, and keeps its prepared snapshot in S3 for the next task; a file with another hash, or a missing one, is refused and nothing is prepared | `tests/unit/test_files.py::test_the_source_is_read_from_s3_after_its_hash_is_checked`<br>`tests/unit/test_files.py::test_a_source_in_s3_with_another_hash_is_refused` | Unit | CI, image |
+
+## T41 Grafana image
+
+F7, step 7.2, PR 2a (D-195). Grafana runs from an image of the project with its provisioning inside, the same image in compose and in AWS.
+
+| ID | What it checks | Functions | Kind | Runs in |
+|---|---|---|---|---|
+| T41.1 | The image carries the data source, the dashboards, the alert rules and the start script, byte for byte those of `grafana/`, and starts through the script; compose runs that image and mounts nothing of `grafana/`, so the tests of T32 now test the image | `tests/integration/test_image.py::test_the_grafana_image_carries_its_provisioning`<br>`tests/unit/test_compose.py::test_compose_runs_the_grafana_image_of_the_project_and_mounts_nothing_of_grafana` | Integration, unit | CI |
+| T41.2 | The Grafana image is built, tested, scanned by Trivy and published by the job `publish` with the other two, with the tag of the commit | `tests/unit/test_workflows.py::test_the_grafana_image_is_built_tested_scanned_and_published_with_the_others` | Unit | CI, image |
+
 ## Change history
 
 | Date | Test | Change | Why |
@@ -722,3 +744,4 @@ F7, step 7.2, first pull request (D-178 to D-185). The base of the account, `inf
 | 2026-11-29 | T22.2 | `publish` needs seven jobs: the new job `e2e` too. What the rest of T22.2 checks is unchanged | [D-176](decisions.md#d-176): no image is published that has not passed the README's path. Approved by Juan |
 | 2026-11-29 | T38.5 | Written (F7, step 7.1). Its own marker, `reproducibility`, so that `make test-data`, which runs on a system already loaded, never wipes it; the reference `reports/reproducibility/t0.json` was written from a run of the block and checked by hand against the published results of T0 | [D-176](decisions.md#d-176). Approved by Juan |
 | 2026-12-01 | T39.1 to T39.4 | Written (F7, step 7.2, base of the account). The catalogue names Python functions only (B6), so T39.1 and T39.4 name the test that keeps their configuration (the workflow and the recipe of the Makefile), and the check itself is the job that runs it; T39.2 names the Python check of the keys, and its 6 runs of `terraform test` are listed in the row | [D-181](decisions.md#d-181) to [D-184](decisions.md#d-184). Approved by Juan |
+| 2026-12-01 | T40.1 to T40.4, T41.1 and T41.2 | Written (F7, step 7.2, PR 2a). Changed with them: T22.1, T22.2, T22.4 and T22.5 expect three published images instead of two (covered by T41.2); the fixture of T22.4 waits for its registry to answer (E-076), what it checks is unchanged | [D-194](decisions.md#d-194), [D-195](decisions.md#d-195). Approved by Juan |
