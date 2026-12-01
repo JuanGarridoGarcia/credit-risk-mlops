@@ -184,7 +184,7 @@ class Databases(Protocol):
     def restore(self, name: str, path: Path) -> None: ...
 
 
-class Postgres:
+class Postgres:  # pragma: no cover - runs inside the train image; covered by T46.1, T46.2
     """The databases of the system on its server; the dumps by ``pg_dump`` and
     ``pg_restore``, whose major version is the server's (T46.5)."""
 
@@ -271,7 +271,7 @@ class Postgres:
         )
 
 
-def _tool(name: str) -> str:
+def _tool(name: str) -> str:  # pragma: no cover - inside the train image; covered by T46.5
     found = shutil.which(name)
     if found is None:
         raise GoldenError(f"{name} is not installed (it is in the train image)")
@@ -477,7 +477,7 @@ def prune(s3: Any, bucket: str, keep: int = KEEP, final: str = FINAL_MONTH) -> l
 # ---------------------------------------------------------------- command line
 
 
-def _databases(settings: Settings) -> list[str]:
+def _databases(settings: Settings) -> list[str]:  # pragma: no cover - inside the image (T46.1)
     named = [n.strip() for n in os.environ.get("GOLDEN_DATABASES", "").split(",") if n.strip()]
     return named or [settings.postgres_db, *OTHER_DATABASES]
 
