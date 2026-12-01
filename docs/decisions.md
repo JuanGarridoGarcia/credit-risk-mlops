@@ -125,7 +125,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-115](#d-115) | 2026-11-24 | 5.1 | Every request: a JSON log line and a row in `serving.requests`; rejected ones keep body and errors | Active |
 | [D-116](#d-116) | 2026-11-24 | 5.1 | The API takes listings as the provider delivers them and cleans them with the code of the monthly load | Active |
 | [D-117](#d-117) | 2026-11-24 | 5.1 | A batch answers each loan on its own; only a malformed batch is refused whole | Active |
-| [D-118](#d-118) | 2026-11-24 | 5.1 | API keys, one list per permission, several valid at once for rotation | Active |
+| [D-118](#d-118) | 2026-11-24 | 5.1 | API keys, one list per permission, several valid at once for rotation | Active (its rotation in AWS superseded by D-190) |
 | [D-119](#d-119) | 2026-11-24 | 5.1 | FastAPI and uvicorn in the main dependencies, at the version Prefect allows | Active |
 | [D-120](#d-120) | 2026-11-24 | 5.1 | The buy rule is registered in MLflow like a model, and chosen again when the champion pair changes | Active |
 | [D-121](#d-121) | 2026-11-24 | 5.1 | A prediction is written before it is answered, in the same transaction | Active |
@@ -182,7 +182,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-172](#d-172) | 2026-11-28 | 6.3 | An outcome alert starts a retraining only if the factor of the current champion is also out of the noise | Active |
 | [D-173](#d-173) | 2026-11-29 | 6.3 | After the exam, the level correction stays as it was designed and its result is recorded as it came | Active |
 | [D-174](#d-174) | 2026-11-29 | F7 (before 7.1) | The unit tests run once in each place: their coverage is joined with that of the integration tests in a job of its own, and the tests inside the image get a job of their own | Active |
-| [D-175](#d-175) | 2026-11-29 | F7 | Scope of F7: five pull requests, with step 7.2 in two (the base of the account, then the deployed system) | Active |
+| [D-175](#d-175) | 2026-11-29 | F7 | Scope of F7: five pull requests, with step 7.2 in two (the base of the account, then the deployed system) | Active (the deployed system in two pull requests, D-193) |
 | [D-176](#d-176) | 2026-11-29 | 7.1 | The end to end test runs on a made-up world in every pull request, and the real file is followed up to T0 every week to reproduce the published results | Active |
 | [D-177](#d-177) | 2026-11-29 | 7.1 | The simulated world is configuration: source file, its hash and first month by environment variables, the real ones by default; the made-up source moves into the package | Active |
 | [D-178](#d-178) | 2026-12-01 | 7.2 | The system lives in AWS on demand: one command creates it, another destroys it; only the base stays | Active |
@@ -193,6 +193,19 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-183](#d-183) | 2026-12-01 | 7.2 | The Terraform states live in an S3 bucket of the account, versioned and encrypted, with the lock in S3 itself | Active |
 | [D-184](#d-184) | 2026-12-01 | 7.2 | Spending is watched by a budget that warns and by an expiry that destroys the system by itself | Active |
 | [D-185](#d-185) | 2026-12-01 | 7.2 | AWS pulls the images straight from GitHub Container Registry; no copy in ECR | Active |
+| [D-186](#d-186) | 2026-12-01 | 7.2 | Every part of the system goes to AWS | Active |
+| [D-187](#d-187) | 2026-12-01 | 7.2 | The containers live in private subnets and reach the internet through one NAT gateway | Active |
+| [D-188](#d-188) | 2026-12-01 | 7.2 | The system is reached through CloudFront, with HTTPS and a password in front of MLflow, Prefect and Grafana | Active |
+| [D-189](#d-189) | 2026-12-01 | 7.2 | The real file is kept once in a data bucket that outlives the sessions, filled from GitHub | Active |
+| [D-190](#d-190) | 2026-12-01 | 7.2 | RDS keeps the database password; the other secrets are new in each session, in Parameter Store | Active |
+| [D-191](#d-191) | 2026-12-01 | 7.2 | A golden state of the system, lived once from 2014 to 2018, is restored at each start | Active |
+| [D-192](#d-192) | 2026-12-01 | 7.2 | The containers run on Fargate, x86, on demand | Active |
+| [D-193](#d-193) | 2026-12-01 | 7.2 | The deployed system comes in two pull requests: first on and off from T0, then the golden state | Active |
+| [D-194](#d-194) | 2026-12-01 | 7.2 | The files the clock and the worker share live in S3, through local mirrors | Active |
+| [D-195](#d-195) | 2026-12-01 | 7.2 | Grafana runs from an image of the project, with its provisioning inside | Active |
+| [D-196](#d-196) | 2026-12-01 | 7.2 | The services find each other by private DNS names of Cloud Map | Active |
+| [D-197](#d-197) | 2026-12-01 | 7.2 | A kill switch inside AWS stops what costs if GitHub did not turn the system off, or if the NAT moves too much | Active |
+| [D-198](#d-198) | 2026-12-01 | 7.2 | Grafana stays on 12.4; the major version 13 of Dependabot is closed for now | Active |
 
 ## Decisions
 
@@ -777,6 +790,7 @@ Date: 2026-11-23 · Step: 2.2 · Status: Active
 - **Why**: the contract only knows the past, as in a real system, and product changes are handled the way a real team handles them, with a reviewed change. Once accepted, a change is part of the history, so later replays run unattended and still see, each month, the contract that would have been in force then.
 - **Consequences**: a data test checks that the base contract alone stops the replay exactly at the months of the recorded changes, which shows that the stop works and that the list of changes is complete. Known simplification, documented: each change enters into force in the month the novelty first appears, as if the team reacted within the month.
 
+<a id="d-057"></a>
 ### D-057 Every test is listed in a catalogue kept in step with the code by a test
 
 Date: 2026-11-23 · Step: 2.2 (cross-cutting) · Status: Active
@@ -787,6 +801,7 @@ Date: 2026-11-23 · Step: 2.2 (cross-cutting) · Status: Active
 - **Why**: Juan approves every test, so the catalogue is the record of what he approved; a test that checks it keeps the record true without relying on memory.
 - **Consequences**: adding or changing a test means a row and a history line in the same pull request, or B6 fails in CI. The tables of technical.md stay as the summary of each step and link to the catalogue.
 
+<a id="d-058"></a>
 ### D-058 A training set version is an immutable snapshot plus a manifest of where it came from
 
 Date: 2026-11-23 · Step: 2.3 · Status: Active
@@ -797,6 +812,7 @@ Date: 2026-11-23 · Step: 2.3 · Status: Active
 - **Why**: the copy makes training reproducible whatever happens to `clean` later; the manifest explains it and lets a check find every set, and so every model, built on a load that has since been replaced. This is what tools such as DVC, lakeFS or Delta time travel give: a fixed copy plus a record of its origin.
 - **Consequences**: storage grows with every training; where copies and manifests live is the next decision. A correction never changes an old set: the old set stays as the record of what the model saw, and the set is flagged as built on a replaced load.
 
+<a id="d-059"></a>
 ### D-059 Snapshots in object storage by content hash; manifests in Postgres
 
 Date: 2026-11-23 · Step: 2.3 · Status: Active
@@ -807,6 +823,7 @@ Date: 2026-11-23 · Step: 2.3 · Status: Active
 - **Why**: each piece goes where it is handled best: large immutable files to object storage, metadata that must be queried to the database. It maps directly to S3 in AWS.
 - **Consequences**: the path is the content hash, so a path can never point to different content, the same content is stored once and a file is never overwritten. A storage layer with a local and an S3 implementation; the local folder stays out of git.
 
+<a id="d-060"></a>
 ### D-060 A snapshot is two files: what training may see, and what only evaluation may see
 
 Date: 2026-11-23 · Step: 2.3 · Status: Active
@@ -817,6 +834,7 @@ Date: 2026-11-23 · Step: 2.3 · Status: Active
 - **Why**: the structure prevents the leak instead of relying on discipline, and evaluation stays reproducible. `features.parquet` keeps every listing column, not only the model's: which columns the model uses and how they are prepared is step 2.4, so the snapshot does not depend on it.
 - **Consequences**: the version path of D-059 becomes a folder, `training_sets/<hash>/` with both files; the hash covers both. The label is allowed in the training file although it comes from the future because it is the target, never an input, and exists only for matured cohorts.
 
+<a id="d-061"></a>
 ### D-061 Two hashes: the content hash names a version, the file checksum guards the stored file
 
 Date: 2026-11-23 · Step: 2.3 · Status: Active
@@ -827,6 +845,7 @@ Date: 2026-11-23 · Step: 2.3 · Status: Active
 - **Why**: "are these the same data?" and "is this the file I stored?" are two different questions, each with its own hash.
 - **Consequences**: if a version is rebuilt and its path already exists, nothing is written: the content hash proves the data are the same, and the stored file is verified against its checksum; a failed checksum stops with an error instead of overwriting.
 
+<a id="d-062"></a>
 ### D-062 Two layers of preparation: fixed transformations in the package, learned ones inside the model
 
 Date: 2026-11-23 · Step: 2.4 · Status: Active
@@ -837,6 +856,7 @@ Date: 2026-11-23 · Step: 2.4 · Status: Active
 - **Why**: each kind lives where it makes sense. Fixed transformations are tested as plain functions and monitoring can watch them; learned ones cannot see validation because they exist only inside the fitted model.
 - **Consequences**: a learned value (such as the median of `dti`) never appears in `features.py`: it depends on the training set, so it must be fitted on train only and travel with the model; in `features.py` it would be either a constant from nowhere or a value computed on whatever arrives (one row in the API).
 
+<a id="d-063"></a>
 ### D-063 v1 features: the columns filled since 2007 plus two required transformations; engineered features are F3 experiments
 
 Date: 2026-11-23 · Step: 2.4 · Status: Active
@@ -847,6 +867,7 @@ Date: 2026-11-23 · Step: 2.4 · Status: Active
 - **Why**: each engineered feature must earn its place with evidence; the first model is a clean starting point.
 - **Consequences**: 30 inputs. 22 numeric: `loan_amnt`, `term`, `int_rate`, `emp_length`, `annual_inc`, `dti`, `delinq_2yrs`, `inq_last_6mths`, `mths_since_last_delinq`, `mths_since_last_record`, `open_acc`, `pub_rec`, `revol_bal`, `revol_util`, `total_acc`, `collections_12_mths_ex_med`, `acc_now_delinq`, `chargeoff_within_12_mths`, `delinq_amnt`, `tax_liens`, the FICO midpoint and the credit history. 8 categorical: `grade`, `sub_grade`, `home_ownership`, `verification_status`, `purpose`, `initial_list_status`, `application_type`, `disbursement_method`. `pub_rec_bankruptcies` stays out by D-016: it is missing in 583 of 603 loans of 2007 and 779 of 2008, and filled only from 2009. Missing values stay missing: filling them is learned (D-062). The FICO midpoint is kept instead of `fico_range_low` alone because it is the score the range stands for, also for the 441 loans with a 5-point range.
 
+<a id="d-064"></a>
 ### D-064 Coverage: 85% of branches over unit and integration tests, 90% of the lines each pull request changes
 
 Date: 2026-11-23 · Step: F2 (cross-cutting, closes D-031) · Status: Active
@@ -857,6 +878,7 @@ Date: 2026-11-23 · Step: F2 (cross-cutting, closes D-031) · Status: Active
 - **Why**: 85% protects what exists; 90% on new lines makes every change bring its tests, which is what D-031 meant by "no PR may lower coverage", without freezing an arbitrary number. 100% was not chosen: it pushes tests that execute lines without checking anything (Goodhart's law) and costs most on defensive branches that are hard to reach. Juan approving every test stays the main defence.
 - **Consequences**: new dev dependency `diff-cover`; the CI checkout of the integration job fetches the full history to compare with `main`.
 
+<a id="d-065"></a>
 ### D-065 The audit notebook runs in CI every week and on pull requests that touch it, and must reproduce its outputs
 
 Date: 2026-11-23 · Step: F2 (cross-cutting, closes the open point of D-021) · Status: Active
@@ -1175,6 +1197,7 @@ Date: 2026-11-24 · Step: 3.3 (amends D-081) · Status: Active
 - **Why**: it separates what is statistically clear from what matters, which is how tolerances are set in model validation at banks. A real worsening still blocks.
 - **Consequences**: with the margins the logistic regression is promoted at T0. Test T9.3 checks the rule with a model clearly worse in grade A (blocked), a tie (passes) and a model clearly worse but within the margin (passes).
 
+<a id="d-094"></a>
 ### D-094 The level of every LGD model is corrected on validation, like Platt scaling for the PD
 
 Date: 2026-11-24 · Step: 3.2 (amends D-087) · Status: Active
@@ -1185,6 +1208,7 @@ Date: 2026-11-24 · Step: 3.2 (amends D-087) · Status: Active
 - **Why**: it is the same logic Juan chose for the PD (D-076): the shape is learned on training and the level is set on the most recent period with known outcomes. One number keeps it simple and cannot change the order of predictions.
 - **Consequences**: at T0 the shifts are +0.050 (ridge), +0.054 (LightGBM) and +0.050 (baseline); validation RMSE goes from 0.221 to 0.216 for each; no candidate beats the baseline, which stays champion. On validation the mean predicted equals the observed mean by construction, so it can no longer be a check of the level: T12.6 changes, with Juan's approval. With a rising trend the model can still lag by the change between the validation window and the time it is used; the monitoring of F6 compares the predicted and observed LGD of each new group of resolved defaults.
 
+<a id="d-095"></a>
 ### D-095 A model card is generated for every registered version and stored with it
 
 Date: 2026-11-24 · Step: 3.5 · Status: Active
@@ -1195,6 +1219,7 @@ Date: 2026-11-24 · Step: 3.5 · Status: Active
 - **Why**: each version that can become champion carries its own card, and the card can never disagree with the model it describes.
 - **Consequences**: one more artefact per run; its content is checked by tests.
 
+<a id="d-096"></a>
 ### D-096 The realised return is measured on the 12 months after T0; validation only chooses the minimum of the buy rule
 
 Date: 2026-11-24 · Step: 3.5 (completes D-007, D-084, D-085) · Status: Active
@@ -1205,6 +1230,7 @@ Date: 2026-11-24 · Step: 3.5 (completes D-007, D-084, D-085) · Status: Active
 - **Why**: it is the honest answer to "would it have made more money?", with both investors under the same rules and budget (D-085).
 - **Consequences**: the measurement needs every delivery up to the end of those loans, so it is a data test (local). It is a single year with a single pair of models; F4 and F7 repeat it as the models are retrained.
 
+<a id="d-097"></a>
 ### D-097 The business result at T0 is reported as measured; improving the buy rule is a later decision
 
 Date: 2026-11-24 · Step: 3.5 (follows D-096) · Status: Active
@@ -1215,6 +1241,7 @@ Date: 2026-11-24 · Step: 3.5 (follows D-096) · Status: Active
 - **Why**: the measurement was designed before the result was known and is closed; changing the rule after seeing the answer, on the same year, would fit the rule to that year. A negative result stated plainly is worth more than one fixed without evidence.
 - **Consequences**: the claim of the project at T0 is that the models rank and are calibrated better than the baseline, not that they earn more. The buy rule is open for review in a later step; any new rule is measured on loans it was not chosen on.
 
+<a id="d-098"></a>
 ### D-098 Scope of F4: the orchestrated training flow and a simulated clock; batch prediction (step 4.2) moves to F5
 
 Date: 2026-11-24 · Step: F4 · Status: Active
@@ -1225,6 +1252,7 @@ Date: 2026-11-24 · Step: F4 · Status: Active
 - **Why**: it keeps D-008 (a single prediction path) and closes F4 with a system that moves through time and retrains without anyone touching it.
 - **Consequences**: the tracking sheet marks 4.2 as replaced by the F5 replayer.
 
+<a id="d-099"></a>
 ### D-099 Orchestrator: Prefect 3
 
 Date: 2026-11-24 · Step: 4.1 · Status: Active
@@ -1235,6 +1263,7 @@ Date: 2026-11-24 · Step: 4.1 · Status: Active
 - **Why**: it covers everything step 4.1 asks for with little infrastructure, and a flow reads as Python, so the logic stays in `src/` and the flow only coordinates. Juan asked how much more infrastructure Airflow meant (the numbers above) before choosing.
 - **Consequences**: two more services in compose (server and worker); see D-103 for how Prefect is installed.
 
+<a id="d-100"></a>
 ### D-100 Tasks are cut where their result is stored; only identifiers travel between them; PD and LGD apart
 
 Date: 2026-11-24 · Step: 4.1 · Status: Active (amended by D-105: the publish task left the flow)
@@ -1245,6 +1274,7 @@ Date: 2026-11-24 · Step: 4.1 · Status: Active (amended by D-105: the publish t
 - **Why**: every cut matches something already persisted, so a retry is safe and cheap, and a failure of one model does not repeat the other.
 - **Consequences**: the flow of PR 1 has four tasks (`load`, `version`, `train-pd`, `train-lgd`, D-105). The retraining cadence (PR 2) decides when the last three run.
 
+<a id="d-101"></a>
 ### D-101 Training is idempotent by a key kept in MLflow: model, training set version and code commit
 
 Date: 2026-11-24 · Step: 4.1 · Status: Active
@@ -1255,6 +1285,7 @@ Date: 2026-11-24 · Step: 4.1 · Status: Active
 - **Why**: the guarantee lives with the models and in `src/`, works the same with or without the orchestrator, and is tested by unit tests.
 - **Consequences**: a change of code (a new commit) retrains on the same data, as it should: it is another procedure. Images carry their commit (`CREDIT_RISK_COMMIT`, passed by `make build` and CI), because the key needs it.
 
+<a id="d-102"></a>
 ### D-102 Only transient failures are retried: 3 attempts after 10, 30 and 90 seconds
 
 Date: 2026-11-24 · Step: 4.1 · Status: Active
@@ -1265,6 +1296,7 @@ Date: 2026-11-24 · Step: 4.1 · Status: Active
 - **Why**: the flow stops dead on bad data, as the playbook asks, and rides out short cuts without help.
 - **Consequences**: the alert on failure is designed in PR 2.
 
+<a id="d-103"></a>
 ### D-103 Prefect in the `train` group, accepting three version downgrades; server and worker from the `train` image
 
 Date: 2026-11-24 · Step: 4.1 · Status: Active
@@ -1275,6 +1307,7 @@ Date: 2026-11-24 · Step: 4.1 · Status: Active
 - **Why**: minor downgrades with no known vulnerability, one environment, and the flow calls `src/` directly.
 - **Consequences**: the API of F5 starts on FastAPI 0.150 until Prefect relaxes its limit; Dependabot will show when it does. The `train` image grows to 1,387 MB of its 1,500 MB budget (B5). B7 checks that `serve` cannot import Prefect.
 
+<a id="d-104"></a>
 ### D-104 The load task catches up every delivered month up to the one asked
 
 Date: 2026-11-24 · Step: 4.1 · Status: Active
@@ -1285,6 +1318,7 @@ Date: 2026-11-24 · Step: 4.1 · Status: Active
 - **Why**: a training set is never built over a gap or an old delivery, the silent error that costs most to find.
 - **Consequences**: each run writes about 280 `unchanged` lines in `ops.ingest_log` (about 17,000 over the five simulated years) and spends a fraction of a second per month on hashes (measured: 0.2 seconds for 56 unchanged months).
 
+<a id="d-105"></a>
 ### D-105 Publishing deliveries is not a task of the system's flow (D-043 kept)
 
 Date: 2026-11-24 · Step: 4.1 (amends D-100) · Status: Active
@@ -1295,6 +1329,7 @@ Date: 2026-11-24 · Step: 4.1 (amends D-100) · Status: Active
 - **Why**: it is what D-043 is for: if a real provider replaced the file, the simulator would be thrown away and the system's flow would not change.
 - **Consequences**: D-100 amended (four tasks in the system); T16.7 and T16.10 changed wording (the test publishes; the failing deployment run fails in `load`).
 
+<a id="d-106"></a>
 ### D-106 Retraining every quarter (January, April, July, October); every month is loaded
 
 Date: 2026-11-24 · Step: 4.1 · Status: Active
@@ -1305,6 +1340,7 @@ Date: 2026-11-24 · Step: 4.1 · Status: Active
 - **Why**: each challenger brings three new cohorts and a real chance of improving; compute and registry stay reasonable; new fields (D-016) enter with three months of delay at most. A fixed calendar plus a trigger on evidence is the usual pattern: the calendar keeps a model from ever getting too old, the trigger reacts sooner when something changes.
 - **Consequences**: `flows.retrains(period, cadence)`; the flow returns early, after `load`, in the other months (`"retrained": False` in its summary). Tests T17.1 and T17.6.
 
+<a id="d-107"></a>
 ### D-107 The simulated clock: an "advance one month" flow with its state in `sim.clock`
 
 Date: 2026-11-24 · Step: 4.1 · Status: Active
@@ -1315,6 +1351,7 @@ Date: 2026-11-24 · Step: 4.1 · Status: Active
 - **Why**: the stored state means the clock never skips or repeats a month, and the same flow serves the scheduled demo and the fast replay.
 - **Consequences**: `publish` takes `since`, so a month delivers only its own files. The worker no longer mounts `data/landing`: deliveries arrive in the shared volume through the clock. Tests T17.3 (no system module mentions `sim`), T17.4, T17.5, T17.8 and T17.9.
 
+<a id="d-108"></a>
 ### D-108 Alerts recorded in `ops.alerts`; the channel that delivers them is chosen in F6
 
 Date: 2026-11-24 · Step: 4.1 · Status: Active (the channel was chosen in D-148, 2026-11-26; D-149 adds four kinds)
@@ -1427,7 +1464,7 @@ Date: 2026-11-24 · Step: 5.1 · Status: Active
 <a id="d-118"></a>
 ### D-118 API keys, one list per permission, several valid at once for rotation
 
-Date: 2026-11-24 · Step: 5.1 · Status: Active
+Date: 2026-11-24 · Step: 5.1 · Status: Active (its rotation in AWS superseded by D-190: the keys are new in each session)
 
 - **Context**: everything runs in docker compose today, but the API will reach AWS (F7), and `/admin/reload` changes the model in use.
 - **Decision**: a key in the header `X-API-Key`. Two lists of `name:key` pairs from environment secrets: `API_KEYS_PREDICT` (the replayer) and `API_KEYS_ADMIN` (the flow). Keys of at least 32 characters, compared in constant time against every configured key; no key or a wrong one gives 401, a key of the other permission 403. `/health` and `/health/live` are open. Logs and `serving.requests` record the name, never the key. Rotation without downtime: add the new key, move the clients, remove the old one; in AWS, Secrets Manager rotates it on a schedule.
@@ -1865,6 +1902,7 @@ Date: 2026-11-26 · Step: 6.2 · Status: Active
 - **Why**: the study writes the thresholds the system runs with, so a change that breaks it should fail where every other change fails, in CI, not hours later in `make test-data`. Reusing the clock story costs no new training: the models and the history are already there, and the study on about 360 loans takes seconds.
 - **Consequences**: the dates of the made-up history are in `tests/integration/test_clock.py` (`STUDY`), next to the story that makes it. T33.5 checks the mechanics (no month after T0, every part has rows, two runs agree), not the values: on 15 loans a month they mean nothing. There chance alone gives a PSI of the PD of about 3, so the rules of `propose` refuse to choose a threshold, and T33.5 and T33.6 check that refusal (Juan, against raising the loans of the made-up history, which would slow every clock and flow test and still not promise a PSI below 0.25); that the rules choose values of their grids is T33.3, on the real study, and the values are checked on the real data by T33.2 and T33.4.
 
+<a id="d-158"></a>
 ### D-158 A fresh start with no champion yet is an `info`, recorded and never delivered; a champion lost after serving stays an error
 
 Date: 2026-11-28 · Step: 6.2 · Status: Active
@@ -1875,6 +1913,7 @@ Date: 2026-11-28 · Step: 6.2 · Status: Active
 - **Why**: chosen by Juan. It says what the state is, the normal wait before the first training; if that training fails, its own `flow_failed` is already an error, so nothing is hidden.
 - **Consequences**: the Alerts panel of Grafana shows it like any other row; T32.4 already checks that an `info` is never delivered. Tests T34.1 to T34.3.
 
+<a id="d-159"></a>
 ### D-159 Engineered features: a closed list of seven candidates, each with a meaning an analyst can explain, written before measuring
 
 Date: 2026-11-28 · Step: 6.2 (before 6.3) · Status: Active
@@ -1885,6 +1924,7 @@ Date: 2026-11-28 · Step: 6.2 (before 6.3) · Status: Active
 - **Why**: chosen by Juan, explicitly because these variables let us explain things. A short list fixed in advance keeps the risk of winning by chance small, and every feature that enters keeps a business meaning for the model card, the explanations (F3) and the public demo (F8).
 - **Consequences**: `credit_risk.features.CANDIDATES` and `CANDIDATE_SOURCES`; a ratio over an income missing, zero or negative is missing, never infinite. The instalment is rounded to cents, so one listing and a whole month give the same value ([E-068](errors.md#e-068)). The original `installment` stays out (funded amount leak, F3). Tests T35.1 and T35.2; the full explanation in [features.md](features.md).
 
+<a id="d-160"></a>
 ### D-160 The candidates are chosen on the inner split of the training data and confirmed once on validation by the rule of D-075
 
 Date: 2026-11-28 · Step: 6.2 (before 6.3) · Status: Active
@@ -1895,6 +1935,7 @@ Date: 2026-11-28 · Step: 6.2 (before 6.3) · Status: Active
 - **Why**: chosen by Juan. Selection and judgement use different rows, as hyperparameters already do (D-073), and the final test is the same one every model passed.
 - **Consequences**: `selection.inner_frame` and `selection.confirm`. T35.4 checks that no validation row reaches the selection and that only a target that chose something is confirmed; T35.5 checks the confirmation.
 
+<a id="d-161"></a>
 ### D-161 Forward selection, for the PD and the LGD apart, with the whole procedure each time
 
 Date: 2026-11-28 · Step: 6.2 (before 6.3) · Status: Active
@@ -1905,6 +1946,7 @@ Date: 2026-11-28 · Step: 6.2 (before 6.3) · Status: Active
 - **Why**: chosen by Juan. Once a candidate is in, its copy no longer improves anything, so it stays out; every step is kept, so the path of the choice can be read afterwards.
 - **Consequences**: `selection.forward`. T35.3 checks it on made-up data: it takes the signal, leaves its noisier copy and the noise. A full run tries up to 28 sets per target, so `make features` takes long.
 
+<a id="d-162"></a>
 ### D-162 A candidate passes a step if the 80% paired bootstrap interval of its improvement is above zero
 
 Date: 2026-11-28 · Step: 6.2 (before 6.3) · Status: Active
@@ -1915,6 +1957,7 @@ Date: 2026-11-28 · Step: 6.2 (before 6.3) · Status: Active
 - **Why**: chosen by Juan. A step only proposes; the 95% test on rows the selection never saw decides.
 - **Consequences**: `selection.STEP_LEVEL`; `compare.paired_bootstrap` takes the level of its interval. T35.3 checks that the step's interval is the 80% one.
 
+<a id="d-163"></a>
 ### D-163 The new features of the PD keep fixed directions, as those of D-080; the instalment and the LGD have none
 
 Date: 2026-11-28 · Step: 6.2 (before 6.3) · Status: Active
@@ -1925,6 +1968,7 @@ Date: 2026-11-28 · Step: 6.2 (before 6.3) · Status: Active
 - **Why**: chosen by Juan. The directions are the ones any analyst expects, and they keep the explanations of the model sensible.
 - **Consequences**: `model.CANDIDATE_DIRECTIONS`, and `model.DIRECTIONS` (the base directions and those of the candidates) used by the sign checks and the monotone constraints. T35.6.
 
+<a id="d-164"></a>
 ### D-164 The selection runs once, at T0; what it accepts is the second version of the features, fixed for every retraining
 
 Date: 2026-11-28 · Step: 6.2 (before 6.3) · Status: Active
@@ -1935,6 +1979,7 @@ Date: 2026-11-28 · Step: 6.2 (before 6.3) · Status: Active
 - **Why**: chosen by Juan. A fixed list keeps every version comparable and the system simple; the monitoring tells when the models drift.
 - **Consequences**: `make features` runs it on the exam's database at T0 and writes `reports/features/selection.json` and the tables of [features.md](features.md); T35.7 checks that it reads nothing after T0, that it is reproducible, and that the published result is its own. If something is accepted, the threshold study is run again with the rules of D-156 and then the exam, to compare before and after. Result of the run at T0 (2026-11-28): nothing accepted (payment to income entered the selection of the PD, but its confirmation interval on validation, [-0.0002, +0.0104], touches zero), so `ENGINEERED` stays empty and nothing needs to run again.
 
+<a id="d-165"></a>
 ### D-165 Retraining is mixed: the quarterly calendar stays, and an outcome alert in another month starts the flow out of turn
 
 Date: 2026-11-28 · Step: 6.3 (amends D-106) · Status: Active
@@ -1945,6 +1990,7 @@ Date: 2026-11-28 · Step: 6.3 (amends D-106) · Status: Active
 - **Why**: chosen by Juan. The calendar keeps a model from ever getting too old; the trigger reacts sooner when the evidence says something changed. It is the usual pattern, already announced in D-106.
 - **Consequences**: new task `trigger` in `flows.monthly`, run only out of the calendar; the summary of a month says why it retrained (`triggered`). Tests T36.5 to T36.7; T17.6 and T31.1 now expect `trigger` in the months out of the calendar.
 
+<a id="d-166"></a>
 ### D-166 A triggered retraining also corrects the level of the PD with a factor on the odds, fitted on the first year of recent cohorts
 
 Date: 2026-11-28 · Step: 6.3 · Status: Active
@@ -1955,6 +2001,7 @@ Date: 2026-11-28 · Step: 6.3 · Status: Active
 - **Why**: chosen by Juan. It uses the only fresh evidence the system has, the first year of recent cohorts, and it cannot spoil the ranking.
 - **Consequences**: `credit_risk.level` (`fit`, `corrected`, `measure`); the factor and its interval are solved by bisection on `log c`; its 95% interval is the Wilson interval of the observed first-year rate (D-143) turned into factors the same way. A corrected model keeps its factor in `params["level"]`, and factors multiply. Test T36.1.
 
+<a id="d-167"></a>
 ### D-167 Only the outcome alerts start a retraining: an early warning or a drop of real performance
 
 Date: 2026-11-28 · Step: 6.3 · Status: Active
@@ -1965,6 +2012,7 @@ Date: 2026-11-28 · Step: 6.3 · Status: Active
 - **Why**: chosen by Juan. The factor is fitted on outcomes, so only alerts about outcomes can have something to correct.
 - **Consequences**: `level.TRIGGERS`. Test T36.5.
 
+<a id="d-168"></a>
 ### D-168 The level of the PD is corrected in every retraining, scheduled or triggered
 
 Date: 2026-11-28 · Step: 6.3 · Status: Active
@@ -1975,6 +2023,7 @@ Date: 2026-11-28 · Step: 6.3 · Status: Active
 - **Why**: chosen by Juan. Each model gets the factor measured on itself, with the newest cohorts.
 - **Consequences**: new task `level` after `train-pd` in every retraining. Tests T36.4 and T36.6; T17.6 and T31.1 now expect `level` in the retraining months.
 
+<a id="d-169"></a>
 ### D-169 The factor is fitted on the six newest cohorts whose first year is known, scored again by the model it corrects
 
 Date: 2026-11-28 · Step: 6.3 · Status: Active
@@ -1985,6 +2034,7 @@ Date: 2026-11-28 · Step: 6.3 · Status: Active
 - **Why**: chosen by Juan. In the exam six cohorts are 7,000 to 45,000 loans each, enough for an error of the factor of about 1.5%.
 - **Consequences**: `level.window`, `store.window_loans` and `sql/level_loans.sql`; the shares of first-year defaults are those known at the training cutoff of the model (D-143). Test T36.2.
 
+<a id="d-170"></a>
 ### D-170 The factor applies only if its 95% interval excludes 1; otherwise it is 1
 
 Date: 2026-11-28 · Step: 6.3 · Status: Active
@@ -1995,6 +2045,7 @@ Date: 2026-11-28 · Step: 6.3 · Status: Active
 - **Why**: chosen by Juan. The same rule as every decision of the project: act only on what is clear of the noise (D-075).
 - **Consequences**: `Fit.applies` and `Fit.factor`. Test T36.1.
 
+<a id="d-171"></a>
 ### D-171 The retrained model is judged without the factor; the champion that comes out gets it as a new version, promoted by its own rule
 
 Date: 2026-11-28 · Step: 6.3 · Status: Active
@@ -2005,6 +2056,7 @@ Date: 2026-11-28 · Step: 6.3 · Status: Active
 - **Why**: chosen by Juan. The usual rules still choose the ranking; the level is a separate, documented and reversible step; rollback goes back to the version it corrects.
 - **Consequences**: `level.update` and `registry.promote_level`; the role of a level version is `level`; its card says what it corrects and that segments and battery are those of its base version. Run again in the same month, it registers nothing twice (D-101). Tests T36.3 and T36.4.
 
+<a id="d-172"></a>
 ### D-172 An outcome alert starts a retraining only if the factor of the current champion is also out of the noise
 
 Date: 2026-11-28 · Step: 6.3 (completes D-165) · Status: Active
@@ -2015,6 +2067,7 @@ Date: 2026-11-28 · Step: 6.3 (completes D-165) · Status: Active
 - **Why**: chosen by Juan. It asks the question that matters, whether the model in service still misses, with the same measure as the correction itself.
 - **Consequences**: `level.trigger` and `Trigger.fires`; the summary of the month keeps the alerts, the champion and its factor. Test T36.5.
 
+<a id="d-173"></a>
 ### D-173 After the exam, the level correction stays as it was designed and its result is recorded as it came
 
 Date: 2026-11-29 · Step: 6.3 (after T36.8) · Status: Active
@@ -2039,7 +2092,7 @@ Date: 2026-11-29 · Step: F7, before 7.1 (follows E-070) · Status: Active
 <a id="d-175"></a>
 ### D-175 Scope of F7: five pull requests, with step 7.2 in two (the base of the account, then the deployed system)
 
-Date: 2026-11-29 · Step: F7 · Status: Active
+Date: 2026-11-29 · Step: F7 · Status: Active (the deployed system comes in two pull requests, so six in all: D-193)
 
 - **Context**: the playbook has three steps in F7: 7.1 end to end and reproducibility, 7.2 cloud with infrastructure as code, 7.3 final documentation; 7.2 takes 7.1 as an input. Step 7.2 mixes two subjects: the base of the AWS account (Terraform state, budget and spending alerts, access of GitHub to AWS without stored keys, ECR) and the deployed system (database, API, MLflow, the monthly flow, Grafana, destroy and create again).
 - **Decision**: (B) five pull requests, in this order: (1) CI back under its limit (D-174); (2) step 7.1; (3) step 7.2, the base of the account; (4) step 7.2, the deployed system; (5) step 7.3.
@@ -2047,6 +2100,7 @@ Date: 2026-11-29 · Step: F7 · Status: Active
 - **Why**: chosen by Juan. Spending is watched before anything that costs money exists, and each pull request has one goal, as in F5 and F6.
 - **Consequences**: the tracking sheet lists 7.2 in two rows. AWS credentials are asked from Juan when the third pull request starts.
 
+<a id="d-176"></a>
 ### D-176 The end to end test runs on a made-up world in every pull request, and the real file is followed up to T0 every week to reproduce the published results
 
 Date: 2026-11-29 · Step: 7.1 · Status: Active
@@ -2057,6 +2111,7 @@ Date: 2026-11-29 · Step: 7.1 · Status: Active
 - **Why**: chosen by Juan. It covers the two criteria of the playbook: the system works together in every pull request, and a clean clone reproduces the metrics every week. Training is deterministic (Optuna seeded with a fixed number of trials, LightGBM with `deterministic=True` and fixed threads), so the comparison can be almost exact instead of within the noise.
 - **Consequences**: the README's two blocks are the test: a change to the path that is not in the README fails. The job `e2e` takes about 4 minutes in parallel with the others and is a required check. A difference in the weekly run fails it and GitHub e-mails the owner, like the audit notebook. Measured on 2026-11-29 in the cloud machine: the made-up path 3 min 33 s, the real path up to T0 2.5 min after the download.
 
+<a id="d-177"></a>
 ### D-177 The simulated world is configuration: source file, its hash and first month by environment variables, the real ones by default; the made-up source moves into the package
 
 Date: 2026-11-29 · Step: 7.1 · Status: Active
@@ -2067,6 +2122,7 @@ Date: 2026-11-29 · Step: 7.1 · Status: Active
 - **Why**: chosen by Juan. Configuration is what changes between environments (twelve-factor); it is the only option that tests exactly what another person would do, and F8 reuses it for a demo that starts from nothing in minutes.
 - **Consequences**: production code has a made-up mode, but the hash is checked before anything is published, so worlds cannot be mixed by mistake (T38.1). Going back to the real file means emptying the three variables and starting from an empty database.
 
+<a id="d-178"></a>
 ### D-178 The system lives in AWS on demand: one command creates it, another destroys it; only the base stays
 
 Date: 2026-12-01 · Step: 7.2 · Status: Active
@@ -2077,6 +2133,7 @@ Date: 2026-12-01 · Step: 7.2 · Status: Active
 - **Why**: chosen by Juan. Only the hours of use are paid, and "one command creates it, another destroys it" (the done-when of step 7.2) is tested for real instead of claimed. The always-on public part, if any, is decided in F8.
 - **Consequences**: the free plan of the new account (no charge possible for 6 months, 160 USD of credits) covers everything: the estimate for the 6 months, building included, is 5 to 15 USD. There is no fixed URL between uses; a demo starts about 15 minutes after `aws-up`.
 
+<a id="d-179"></a>
 ### D-179 The system runs on managed services: ECS Fargate for the containers, RDS for Postgres, a load balancer and S3 for the artifacts
 
 Date: 2026-12-01 · Step: 7.2 · Status: Active
@@ -2087,6 +2144,7 @@ Date: 2026-12-01 · Step: 7.2 · Status: Active
 - **Why**: chosen by Juan. With credits and on-demand use (D-178) the difference with A is cents a month, and B is the architecture companies run and interviews ask about.
 - **Consequences**: more Terraform (network, roles, service discovery) in the second pull request of 7.2; about 15 minutes to create, RDS being the slowest. Forgetting it on costs about 5 USD a day, which D-184 caps.
 
+<a id="d-180"></a>
 ### D-180 One region, Ireland (eu-west-1)
 
 Date: 2026-12-01 · Step: 7.2 · Status: Active
@@ -2097,6 +2155,7 @@ Date: 2026-12-01 · Step: 7.2 · Status: Active
 - **Why**: chosen by Juan. Cheap, complete, in the EU, and the default region of Europe in documentation and examples, so no surprises while writing the Terraform.
 - **Consequences**: the role that applies can act only in Ireland; the global services (IAM, STS, Budgets) are the exception (D-181).
 
+<a id="d-181"></a>
 ### D-181 GitHub enters AWS with OpenID Connect and no stored key; plans are read-only, only main applies, and Claude may launch the workflows while building
 
 Date: 2026-12-01 · Step: 7.2 · Status: Active
@@ -2107,6 +2166,7 @@ Date: 2026-12-01 · Step: 7.2 · Status: Active
 - **Why**: chosen by Juan. No key exists anywhere, which is the current standard and an interview question, and building does not wait for Juan to press each test.
 - **Consequences**: the base is applied once by Juan as the root user from CloudShell (`infra/bootstrap/bootstrap.sh`), the only step done by hand, documented. GitHub needs the variable `AWS_ACCOUNT_ID` and the secret `BUDGET_ALERT_EMAIL`. No workflow holds a key of AWS and only the drift job asks for a token (T39.3).
 
+<a id="d-182"></a>
 ### D-182 The infrastructure is written in Terraform
 
 Date: 2026-12-01 · Step: 7.2 · Status: Active
@@ -2117,6 +2177,7 @@ Date: 2026-12-01 · Step: 7.2 · Status: Active
 - **Why**: chosen by Juan. It is what offers ask for, it works with any cloud, and its BSL licence only limits building a product that competes with HashiCorp, which does not apply here. Moving to OpenTofu later is almost renaming the executable.
 - **Consequences**: `terraform test` with a simulated provider checks what is planned without AWS (T39.2); tflint and Trivy check the code (T39.1).
 
+<a id="d-183"></a>
 ### D-183 The Terraform states live in an S3 bucket of the account, versioned and encrypted, with the lock in S3 itself
 
 Date: 2026-12-01 · Step: 7.2 · Status: Active
@@ -2127,6 +2188,7 @@ Date: 2026-12-01 · Step: 7.2 · Status: Active
 - **Why**: chosen by Juan. The current standard, no deprecated pieces, no extra account, everything inside the AWS account.
 - **Consequences**: the read-only plans run with `-lock=false`, since they cannot write the lock. Encryption uses the key of S3 instead of one of KMS (1 USD a month, nothing more protected here), an exception written next to the code for Trivy.
 
+<a id="d-184"></a>
 ### D-184 Spending is watched by a budget that warns and by an expiry that destroys the system by itself
 
 Date: 2026-12-01 · Step: 7.2 · Status: Active
@@ -2137,6 +2199,7 @@ Date: 2026-12-01 · Step: 7.2 · Status: Active
 - **Why**: chosen by Juan. The budget warns and the expiry acts: forgetting costs a few hours, about 1 USD, without relying on memory. It is also a concrete answer to "how do you control the cost?", the interview question of step 7.2.
 - **Consequences**: the address of the alerts is never in the repository: it is given to `bootstrap.sh` and kept as the GitHub secret `BUDGET_ALERT_EMAIL` for the drift check.
 
+<a id="d-185"></a>
 ### D-185 AWS pulls the images straight from GitHub Container Registry; no copy in ECR
 
 Date: 2026-12-01 · Step: 7.2 · Status: Active
@@ -2146,3 +2209,146 @@ Date: 2026-12-01 · Step: 7.2 · Status: Active
 - **Alternatives considered**: (A) a copy in ECR, pushed by the job `publish` with OIDC: images inside AWS with their scan and access control, but every merge to main would depend on AWS, with a small permanent cost and a copy to keep in sync; (C) ECR as a pull-through cache of GHCR: for GHCR, AWS requires a GitHub token stored in Secrets Manager, a permanent secret and 0.40 USD a month, what OIDC avoids.
 - **Why**: chosen by Juan. For an on-demand system with public images, ECR adds a copy, a cost and a coupling, and gains nothing. With private images, ECR would be the choice.
 - **Consequences**: D-130 stays for GHCR; its ECR part is superseded. A deployment needs GitHub to answer.
+
+<a id="d-186"></a>
+### D-186 Every part of the system goes to AWS
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: the system is seven pieces in compose: Postgres, MLflow, the Prefect server, its worker, the clock, the API and Grafana. Some could stay outside AWS: training could run elsewhere and only serving go up, or the clock could advance the months from a laptop or a workflow.
+- **Decision**: (A) all of them: RDS for Postgres and one ECS service for each of the other six.
+- **Alternatives considered**: (B) only serving (API, MLflow, RDS): cheaper, but no retraining or monitoring in the cloud; (C) everything but the clock: the simulator outside AWS, driving the months from GitHub or a laptop.
+- **Why**: chosen by Juan. The difference is cents per demo, and what an interview values is the whole cycle (ingest, train, serve, monitor) running by itself in the cloud.
+- **Consequences**: six services and two one-off tasks (the migrations and the replay up to T0) in `infra/system/services.tf`.
+
+<a id="d-187"></a>
+### D-187 The containers live in private subnets and reach the internet through one NAT gateway
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: the containers need to go out to the internet (the images on GHCR, the APIs of AWS), but nobody on the internet should reach them. A container with a public address is reachable unless its security group says no; one in a private subnet has no address at all, and goes out through a NAT, which costs by the hour (about 0.05 USD) and by the GB.
+- **Decision**: (B) private subnets for the tasks and others, with no way out, for the database; one NAT gateway in a public subnet; a gateway endpoint for S3, free, so that data and artifacts do not pass through the NAT. The load balancer is internal (D-188).
+- **Alternatives considered**: (A) public subnets with public addresses and no NAT: the cheapest, protected only by the security groups; (C) private subnets with a small EC2 machine as NAT: almost free, but a server to patch and keep.
+- **Why**: chosen by Juan. Two layers of protection and the standard design in companies; since it exists only during a demo, it costs cents per session.
+- **Consequences**: one NAT for the two zones, not one per zone as production would have: if its zone fails, the system loses its way out, acceptable for a demo. The NAT is what a task restarting in a loop would make expensive, hence the alarm of D-197.
+
+<a id="d-188"></a>
+### D-188 The system is reached through CloudFront, with HTTPS and a password in front of MLflow, Prefect and Grafana
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: MLflow and Prefect have no login of their own, and HTTPS needs a certificate, which needs a domain, or a service that brings its own.
+- **Decision**: (B) four CloudFront distributions (API, MLflow, Prefect, Grafana), each with HTTPS on its free `*.cloudfront.net` address. They reach an internal load balancer through a VPC origin, so the load balancer has no public address, and each adds a header `X-Service` that the load balancer uses to choose the service. A CloudFront Function asks for a user and password on MLflow, Prefect and Grafana; it keeps only the SHA-256 of the expected header, not the password. The API keeps its keys (D-118). Nothing is cached.
+- **Alternatives considered**: (A) a public load balancer open only to Juan's address, over HTTP: free and simple, but unencrypted and only from one network; (C) a domain of its own, a certificate and Cognito: the most professional, about 15 USD a year on Juan's card and more work.
+- **Why**: chosen by Juan. Encrypted, nothing exposed directly, and free. A domain fits F8 better, and moving from B to C is a small change.
+- **Consequences**: the password is new in each session, in Parameter Store (`/credit-risk/web-password`), and the end of `aws-up` says where to find it. The addresses change with each session. A distribution takes some minutes to create and to delete.
+
+<a id="d-189"></a>
+### D-189 The real file is kept once in a data bucket that outlives the sessions, filled from GitHub
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: the system starts from the real Lending Club file (1.6 GB from Kaggle, with a token). Downloading it at every start would carry it through the NAT each time, put the token of Kaggle inside AWS, and make each demo depend on Kaggle answering.
+- **Decision**: (C) a bucket `credit-risk-data-<account>`, its own Terraform stack (`infra/data`), never destroyed by `aws-down`. The workflow `aws-data`, by hand and once, creates it, uploads the file after checking its hash, and keeps beside it the prepared copy the clock reads. The token stays in GitHub. What a session writes goes under `sessions/`, deleted by the bucket after 2 days.
+- **Alternatives considered**: (A) the made-up world: fast and with no secret, but its metrics mean nothing; (B) the real file from Kaggle at every start: the token in AWS, 1.6 GB through the NAT each time, and Kaggle needed on the day of the demo.
+- **Why**: chosen by Juan. It shows the real results, starts fast, does not depend on Kaggle on the day, and the token never enters AWS.
+- **Consequences**: about 4 cents a month while the project lives. The bucket cannot be destroyed by Terraform (`prevent_destroy`), so emptying it is a deliberate step of the last teardown.
+
+<a id="d-190"></a>
+### D-190 RDS keeps the database password; the other secrets are new in each session, in Parameter Store
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: the system needs the password of the database, the keys of the API (D-118), those of Grafana and the web password (D-188). D-118 planned that Secrets Manager would rotate the keys on a schedule; with sessions of a few hours, a schedule would never fire.
+- **Decision**: (C) mixed. RDS creates and keeps the master password in Secrets Manager itself (`manage_master_user_password`), so it never passes through Terraform or GitHub. The other five are made by Terraform at each `aws-up` and kept as SecureString in Parameter Store, which is free. The tasks get them as references, never as values in their definition (T42.3).
+- **Alternatives considered**: (A) everything in Parameter Store: free and simple, but the database password would pass through the Terraform state; (B) everything in Secrets Manager with scheduled rotation, as D-118 said: it needs a Lambda of its own that would never run.
+- **Why**: chosen by Juan. The most sensitive secret never leaves AWS, the rest rotate at every start, and it costs cents.
+- **Consequences**: supersedes the rotation part of D-118 in AWS: each session is a rotation. The other secrets are in the encrypted state while the session lives and disappear with it.
+
+<a id="d-191"></a>
+### D-191 A golden state of the system, lived once from 2014 to 2018, is restored at each start
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: a system started from T0 has little history to show: about 40 minutes of replay give three months. Living the five years from 2014 to 2018 takes about 6 hours.
+- **Decision**: (C) live 2014 to 2018 once in AWS (about 6 hours, 2 to 3 USD), keep the dump of the database and the artifacts in the data bucket, and restore them at each `aws-up`. It comes in the second pull request of the deployed system (D-193).
+- **Alternatives considered**: (A) nothing kept, every session from T0: no fixed cost and reproducible, but little to show; (B) everything kept with a snapshot at each `aws-down`: carries on where it was left, but the state drifts between demos and the snapshot grows and is paid.
+- **Why**: chosen by Juan. Each demo shows five years of the life of the system, always the same, for cents a month, and it can be made again identically.
+- **Consequences**: until that pull request, `aws-up` starts from T0.
+
+<a id="d-192"></a>
+### D-192 The containers run on Fargate, x86, on demand
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: Fargate can run the tasks on normal capacity, on Spot (about half the price, but AWS can take a task back with two minutes of warning) or on ARM processors (Graviton, about 20 % cheaper).
+- **Decision**: (A) normal Fargate, x86: about 0.31 USD an hour for the whole system, 1.25 USD for a demo of 4 hours.
+- **Alternatives considered**: (B) Spot for everything: about 0.15 USD an hour, but a container can vanish in front of an interviewer; (C) ARM: cheaper and stable, but every image must also be built and tested for ARM.
+- **Why**: chosen by Juan. The difference is cents per demo, and nothing should disappear during one.
+- **Consequences**: the images stay as they are published (x86). The size of each task is in `infra/system/services.tf`; T42.4 checks normal Fargate on x86, and T42.8 that there is no Spot.
+
+<a id="d-193"></a>
+### D-193 The deployed system comes in two pull requests: first on and off from T0, then the golden state
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: D-175 planned one pull request for the deployed system. With the decisions above it holds the network, the database, six services, the web entry, the data bucket, the workflows of on, off and expiry, the kill switch and the golden state.
+- **Decision**: (B) two pull requests: (2a) the system that starts from T0 and turns itself off; (2b) the golden state of D-191.
+- **Alternatives considered**: (A) one pull request, as planned: huge to review, and nothing merges until everything works; (C) three: network and data, services and start, golden state; the first could not be tested alone.
+- **Why**: chosen by Juan. Each pull request is reviewed properly, and the first already gives a useful system tested in AWS that does not depend on the restore.
+- **Consequences**: F7 has six pull requests instead of the five of D-175.
+
+<a id="d-194"></a>
+### D-194 The files the clock and the worker share live in S3, through local mirrors
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: in compose the clock and the worker share a volume: the landing zone, the training sets, the reports of validation and the cache of the simulator. In AWS each task has its own disk, lost when it stops.
+- **Decision**: (B) the code reads and writes through a store that is a local folder or an S3 prefix; in AWS it is the data bucket, under the session. The local paths do not change.
+- **Alternatives considered**: (A) EFS, a shared disk: no change to the code, but one more piece, and the golden state would need to copy the disk; (C) both in the same task: free, but the disk is lost on a restart and it ties the simulator to the system.
+- **Why**: chosen by Juan. It is how a company would build it, it keeps the golden state naturally, and it tells better the story of a data provider apart from the system.
+- **Consequences**: five modules tested on local paths now also run on S3, checked against an S3 simulated in the integration tests (T40).
+
+<a id="d-195"></a>
+### D-195 Grafana runs from an image of the project, with its provisioning inside
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: compose mounts the dashboards, the data source and the alerts of Grafana as files. ECS has no files to mount.
+- **Decision**: (A) an image of our own, `grafana/Dockerfile`, from the official one with the provisioning copied in, published to GHCR with the others and used by compose too.
+- **Alternatives considered**: (B) the official image and a helper container that downloads the files from S3 at start: what runs is not a tested image; (C) configured through its API after starting, by Terraform or a script: needs a way in from GitHub.
+- **Why**: chosen by Juan. What each pull request tests is exactly what is deployed, as with the API and training.
+- **Consequences**: Trivy scans it like the others; three findings of the official image without a fix have dated exceptions. T41.
+
+<a id="d-196"></a>
+### D-196 The services find each other by private DNS names of Cloud Map
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: in compose a service reaches another by its name (`mlflow`, `prefect`). In ECS each task gets a new address when it starts.
+- **Decision**: (B) a private namespace of Cloud Map, `credit-risk.local`, where each service registers its tasks; names live 10 seconds, so a restarted task is found quickly.
+- **Alternatives considered**: (A) ECS Service Connect: a proxy in each task with retries and metrics, about 0.06 USD an hour more and a piece in the middle; (C) through the internal load balancer: nothing new, but MLflow, Prefect and Grafana would have to live under sub-paths.
+- **Why**: chosen by Juan. The simplest and practically free; with one task per service, Service Connect costs 20 % more and adds nothing.
+- **Consequences**: the names are `<service>.credit-risk.local`; the variables of the services point there.
+
+<a id="d-197"></a>
+### D-197 A kill switch inside AWS stops what costs if GitHub did not turn the system off, or if the NAT moves too much
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: D-184 turns the system off from GitHub, every hour. If GitHub fails (an outage, schedules disabled after 60 days without activity, a broken workflow), the system stays on until Juan notices. A task restarting in a loop also spends, through the NAT, before its time is up.
+- **Decision**: (C) a Lambda in the system stack that sets the services to zero and deletes the database, the load balancer, the NAT and its address, only for resources tagged `Stack=system`. It is called by EventBridge Scheduler an hour after the session should have ended, and by a CloudWatch alarm when the NAT moves more than 10 GiB in an hour.
+- **Alternatives considered**: (A) only GitHub, hardened: one mechanism, and if it fails the system stays on; (B) GitHub plus the scheduled kill switch, without the alarm.
+- **Why**: chosen by Juan. To spend more, GitHub and AWS would have to fail at once, and it is the only option that limits a loop of restarts, for almost no cost.
+- **Consequences**: the base lets the apply role give roles to Lambda and Scheduler (E-075). What the switch leaves costs nothing at rest and goes with the next `aws-down` or the hourly turn-off. The 10 GiB are a first guess, to calibrate with the real runs. T45.
+
+<a id="d-198"></a>
+### D-198 Grafana stays on 12.4; the major version 13 of Dependabot is closed for now
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: Dependabot proposed Grafana 13.3.2 in compose (PR #29). Scanned with Trivy, 13.3.2 still has the three vulnerabilities of 12.4.16 that have exceptions, and adds about twelve more in plugins it bundles and the project does not use.
+- **Decision**: (A) close #29 and stay on 12.4.16; decide 13 when Dependabot proposes it on `grafana/Dockerfile`, the image of D-195.
+- **Alternatives considered**: (B) merge it, moving the image to 13.3.2 with about twelve more exceptions; (C) 13.3.2 without the bundled plugins it does not use: fewer findings, but a new test to approve and more to maintain.
+- **Why**: chosen by Juan. 13 fixes none of the findings and adds new ones; waiting costs nothing and avoids clashing with this pull request.
+- **Consequences**: the exceptions of 12.4.16 keep their dates; when they expire, or when 13 comes on the Dockerfile, option C is the first to look at.

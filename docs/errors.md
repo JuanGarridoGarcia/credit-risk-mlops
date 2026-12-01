@@ -82,6 +82,8 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-072](#e-072) | 2026-11-29 | 7.1 | `make replay` right after `make up` found no deployment: compose said the clock was ready before it had registered `replay/replay` | Major |
 | [E-073](#e-073) | 2026-11-29 | 7.1 | In CI, T38.4 failed inside the test image: the README was not copied into it | Minor |
 | [E-074](#e-074) | 2026-12-01 | 7.2 | On main, after the merge of PR #33, the job `infra` failed: tflint could not download its plugin because GitHub's anonymous rate limit was spent | Minor |
+| [E-075](#e-075) | 2026-12-01 | 7.2 | The base merged in PR #33 would have stopped the system from being created: its role could not reach CloudFront or Route 53, nor give roles to the kill switch | Major |
+| [E-076](#e-076) | 2026-12-01 | 7.2 | T22.4 failed in the cloud machine before any image was published: it spoke to its registry before the registry listened | Minor |
 
 ## Errors
 
@@ -295,6 +297,7 @@ Date: 2026-11-23 · Step: 2.2 · Severity: minor
 - **Fix**: catalogue corrected with the measured months.
 - **Prevention**: test T4.15 checks every number of the catalogue against the full real load, so a number written from a guess fails.
 
+<a id="e-022"></a>
 ### E-022 First training set counted with outcomes known only after T0
 
 Date: 2026-11-23 · Step: 2.3 · Severity: minor
@@ -304,6 +307,7 @@ Date: 2026-11-23 · Step: 2.3 · Severity: minor
 - **Fix**: T5.13 (approved by Juan) checks the counts known at T0 and reconciles them with the audit: the 21 and 4 loans are found in the later deliveries and added back give 12,078 and 2,230. The decisions keep their text; the numbers of the first model are those of technical.md, step 2.3. The difference does not change D-041 (still enough defaults for the first model).
 - **Prevention**: every count of a training set comes from a version built at its cutoff (T5.13, T5.14), never from the whole file.
 
+<a id="e-023"></a>
 ### E-023 Notebooks workflow failed deep in the notebook when the Kaggle secret was missing
 
 Date: 2026-11-23 · Step: 2.4 · Severity: minor
@@ -313,6 +317,7 @@ Date: 2026-11-23 · Step: 2.4 · Severity: minor
 - **Fix**: a first step in the workflow stops the job with a clear error when the secret is empty. The secret is added by the repository owner in the GitHub settings.
 - **Prevention**: the same check stops every later run at the first step with the message, so a missing or deleted secret is seen at once. Since E-026 the message names both places where the secret must exist.
 
+<a id="e-024"></a>
 ### E-024 The audit figure came out different on GitHub
 
 Date: 2026-11-23 · Step: 2.4 · Severity: minor
@@ -322,6 +327,7 @@ Date: 2026-11-23 · Step: 2.4 · Severity: minor
 - **Fix**: the notebook calls `matplotlib.rcdefaults()` right after choosing the backend, so it ignores any machine settings. The figure was made again: the new file is byte-identical to the one GitHub produced. Independently, Juan decided to leave the PNG figures out of the comparison (`git diff --exit-code -- reports/data_audit ':(exclude)*.png'`): a figure only draws a table that is still compared, so a changed number is still caught, and a figure check is more likely to fail for reasons that are not errors. A failed run uploads its outputs as a workflow artifact, kept 14 days.
 - **Prevention**: `rcdefaults()` makes every figure of the notebook independent of the machine. Every number shown in a figure is also written to a table in `reports/data_audit`, which is compared.
 
+<a id="e-025"></a>
 ### E-025 PR blocked: a required CI check was renamed
 
 Date: 2026-11-23 · Step: 2.4 · Severity: minor
@@ -361,6 +367,7 @@ Date: 2026-11-24 · Step: 3.2 · Severity: moderate
 - **Fix**: B5 now measures the unpacked size as the sum of the image's layers (`docker history`), the same on every machine (change approved by Juan on 2026-11-24). Measured that way: `serve` 752 MB, `train` 1,229 MB, the F2 image 356 MB.
 - **Prevention**: B5 states which size it measures and why.
 
+<a id="e-029"></a>
 ### E-029 The probability overflowed for an extreme input
 
 Date: 2026-11-24 · Step: 3.2 · Severity: minor
@@ -370,6 +377,7 @@ Date: 2026-11-24 · Step: 3.2 · Severity: minor
 - **Fix**: `scipy.special.expit`, which computes the same function without overflow.
 - **Prevention**: T7.2 keeps the extreme row; warnings stay errors in the test settings.
 
+<a id="e-030"></a>
 ### E-030 The bootstrap of the LGD gave intervals of zero width
 
 Date: 2026-11-24 · Step: 3.2 · Severity: moderate
@@ -379,6 +387,7 @@ Date: 2026-11-24 · Step: 3.2 · Severity: moderate
 - **Fix**: the resample is stratified only when the label is 0 or 1; the LGD is drawn plainly.
 - **Prevention**: T12.3 checks that the baseline wins on pure noise, which fails if the intervals collapse.
 
+<a id="e-031"></a>
 ### E-031 The logistic regression gave wrong signs on the real data
 
 Date: 2026-11-24 · Step: 3.2 · Severity: moderate
@@ -388,6 +397,7 @@ Date: 2026-11-24 · Step: 3.2 · Severity: moderate
 - **Fix**: D-092, chosen by Juan: the feature with the worst wrong sign is removed and the model refitted, until every sign holds. At T0 both features were removed.
 - **Prevention**: the removed features are logged in the run; T9.4 keeps checking the signs.
 
+<a id="e-032"></a>
 ### E-032 The segment rule blocked a promotion over a tiny calibration difference
 
 Date: 2026-11-24 · Step: 3.3 · Severity: moderate
@@ -397,6 +407,7 @@ Date: 2026-11-24 · Step: 3.3 · Severity: moderate
 - **Fix**: D-093, chosen by Juan: a segment blocks only if it is clearly worse by more than a margin (PD: 0.01 of AUC and of calibration error; LGD: 0.02 of calibration error).
 - **Prevention**: T9.3 has a case clearly worse but within the margin, which passes.
 
+<a id="e-033"></a>
 ### E-033 A registry test failed for the wrong reason
 
 Date: 2026-11-24 · Step: 3.4 · Severity: minor
@@ -406,6 +417,7 @@ Date: 2026-11-24 · Step: 3.4 · Severity: minor
 - **Fix**: the registry tests use 20,000 made-up loans (about 970 defaults in validation). Each challenger now fails exactly its rule. What the tests check is unchanged.
 - **Prevention**: the fixture says why it needs that size.
 
+<a id="e-034"></a>
 ### E-034 `make lint` failed: the lock file was out of step
 
 Date: 2026-11-24 · Step: 3.2 · Severity: minor
@@ -415,6 +427,7 @@ Date: 2026-11-24 · Step: 3.2 · Severity: minor
 - **Fix**: `uv lock`, which only added that line.
 - **Prevention**: `make lint` (and CI) runs `uv lock --check`, which caught it.
 
+<a id="e-035"></a>
 ### E-035 The unit tests failed inside the test image: LightGBM could not load
 
 Date: 2026-11-24 · Step: 3.2 · Severity: minor
@@ -424,6 +437,7 @@ Date: 2026-11-24 · Step: 3.2 · Severity: minor
 - **Fix**: the dependencies of the test image are installed in a `builder-test` stage and copied onto the `runtime` base, so the tests run with the same system libraries as the shipped images.
 - **Prevention**: `make test-image` (also in CI) runs every unit test, LightGBM included, inside that image.
 
+<a id="e-036"></a>
 ### E-036 A logged LGD metric fell outside its own interval
 
 Date: 2026-11-24 · Step: 3.2 · Severity: minor
@@ -433,6 +447,7 @@ Date: 2026-11-24 · Step: 3.2 · Severity: minor
 - **Fix**: the calibration error of each LGD run is now cross-fitted, as D-076 does for the PD's Platt scaling: the correction is fitted on four fifths of validation and judged on the other fifth, five times. And `interval` widens the interval to hold the value when a metric bounded at zero sits below every resample.
 - **Prevention**: T8.3 keeps checking that every logged value lies inside its interval.
 
+<a id="e-037"></a>
 ### E-037 Unit tests with a local MLflow store failed on a SQLAlchemy warning
 
 Date: 2026-11-24 · Step: 4.1 · Severity: minor
@@ -442,6 +457,7 @@ Date: 2026-11-24 · Step: 4.1 · Severity: minor
 - **Fix**: that one warning is ignored in `tests/unit/test_flows.py` only, with the reason next to it. It is MLflow's code, not ours; every other warning still fails.
 - **Prevention**: the ignore names the exact message and category, so a different warning, or this one from our own code, still fails.
 
+<a id="e-038"></a>
 ### E-038 A run sent through the Prefect server failed before starting: its parameter could not be read
 
 Date: 2026-11-24 · Step: 4.1 · Severity: minor
@@ -451,6 +467,7 @@ Date: 2026-11-24 · Step: 4.1 · Severity: minor
 - **Fix**: `Paths` is a frozen pydantic model, which Prefect rebuilds from JSON natively.
 - **Prevention**: T16.10 sends a real run through the server, with a parameter given as JSON.
 
+<a id="e-039"></a>
 ### E-039 The first flow imported the simulator, against D-043
 
 Date: 2026-11-24 · Step: 4.1 · Severity: moderate
@@ -460,6 +477,7 @@ Date: 2026-11-24 · Step: 4.1 · Severity: moderate
 - **Fix**: Juan decided D-105: publishing is not a task of the system's flow; the simulator runs before it. The flow starts from the deliveries that have arrived.
 - **Prevention**: T1.11 did its job. New system modules are covered by it automatically, because it scans the whole installed package.
 
+<a id="e-040"></a>
 ### E-040 T16.8 expected raw unchanged after a failed validation
 
 Date: 2026-11-24 · Step: 4.1 · Severity: minor
@@ -469,6 +487,7 @@ Date: 2026-11-24 · Step: 4.1 · Severity: minor
 - **Fix**: T16.8 compares everything except raw: clean, the training sets, the runs, the registered versions and the champions must be unchanged, and clean must have no row of the bad month.
 - **Prevention**: recorded in the change history of the test catalogue.
 
+<a id="e-041"></a>
 ### E-041 The unit tests failed inside the test image: Prefect could not create its home folder
 
 Date: 2026-11-24 · Step: 4.1 · Severity: minor
@@ -778,6 +797,7 @@ Date: 2026-11-29 · Step: F7, before 7.1 (PR #27) · Severity: minor
 - **Fix**: `.dockerignore` lets the `Makefile` in and the test stage of the `Dockerfile` copies it, with a comment saying which test reads it. It never reaches the images that are shipped. Checked with `make test-image` (332 passed).
 - **Prevention**: the job `image` itself, which caught it before the merge, as designed (D-174).
 
+<a id="e-072"></a>
 ### E-072 `make replay` right after `make up` found no deployment: compose said the clock was ready before it had registered `replay/replay`
 
 Date: 2026-11-29 · Step: 7.1 · Severity: major
@@ -787,6 +807,7 @@ Date: 2026-11-29 · Step: 7.1 · Severity: major
 - **Fix**: the clock and the worker have a healthcheck that asks the Prefect server for their deployments by name; `make up` now returns only when they can be run. Checked with T38.3 and T38.5 from an empty system.
 - **Prevention**: T38.3 in every pull request and T38.5 every week follow the README from an empty system, which is how this was found.
 
+<a id="e-073"></a>
 ### E-073 In CI, T38.4 failed inside the test image: the README was not copied into it
 
 Date: 2026-11-29 · Step: 7.1 (PR #28) · Severity: minor
@@ -796,6 +817,7 @@ Date: 2026-11-29 · Step: 7.1 (PR #28) · Severity: minor
 - **Fix**: the test stage copies `README.md`, with a comment naming the test that reads it. It never reaches the images that are shipped. Checked with `make test-image` (344 passed).
 - **Prevention**: the job `image` caught it before the merge, as designed (D-174). A new unit test that reads a file of the repository must add it to the test stage.
 
+<a id="e-074"></a>
 ### E-074 On main, after the merge of PR #33, the job `infra` failed: tflint could not download its plugin because GitHub's anonymous rate limit was spent
 
 Date: 2026-12-01 · Step: 7.2 (after PR #33) · Severity: minor
@@ -805,6 +827,17 @@ Date: 2026-12-01 · Step: 7.2 (after PR #33) · Severity: minor
 - **Fix**: the job gives tflint its own `GITHUB_TOKEN` (read only, like the job), and the Makefile passes it into the tflint container when it is set. With a token the limit is that of the repository (1,000 calls an hour), not that of the address. Locally nothing changes: without the variable, tflint calls anonymously as before.
 - **Prevention**: the job on main, which runs after every merge, found it. Every tool that downloads from GitHub in CI should get the job's token.
 
+<a id="e-075"></a>
+### E-075 The base merged in PR #33 would have stopped the system from being created: its role could not reach CloudFront or Route 53, nor give roles to the kill switch
+
+Date: 2026-12-01 · Step: 7.2 PR 2a (fixes PR #33) · Severity: major (caught before any use)
+
+- **Symptom**: none in AWS: the base had not been applied yet. Writing the Terraform of the system against the policy of the role `credit-risk-github-apply` showed that three things it needs would be denied: the CloudFront distributions and their VPC origin (D-188), the private names of Cloud Map (D-196) and the kill switch (D-197).
+- **Cause**: the statement `OnlyIreland` denied every action asked outside `eu-west-1`, except the global services known when the base was designed (IAM, STS, Budgets, billing, support, account). CloudFront is global and its API is called in `us-east-1`; Cloud Map creates a private hosted zone of Route 53, another global service. And `iam:PassRole` only let the roles of the system go to ECS tasks, so neither Lambda nor EventBridge Scheduler could receive theirs. The base was designed before the system it serves, and its tests (T39.2) checked that the role stays in Ireland, not that it can do what the system needs.
+- **Fix**: `OnlyIreland` also exempts `cloudfront:*` and `route53:*`; `iam:PassRole` also allows `lambda.amazonaws.com` and `scheduler.amazonaws.com`; the boundary of the roles of the system lets the kill switch find and delete only what carries the tag `Stack=system`. New test T39.5 checks the exact list of exceptions, the services that may receive roles, and the tag condition of the kill switch.
+- **Prevention**: T39.5 fixes the list, so any widening is a visible change to a test that Juan approves. T45.1 checks that every action the policies of the system use is allowed by the boundary, so the next missing permission fails in the pull request, not in the first real `aws-up`. The first real run (T44) is the last check.
+
+<a id="e-076"></a>
 ### E-076 T22.4 failed in the cloud machine before any image was published: it spoke to its registry before the registry listened
 
 Date: 2026-12-01 · Step: 7.2 PR 2a · Severity: minor
