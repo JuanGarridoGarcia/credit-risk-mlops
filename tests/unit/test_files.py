@@ -12,7 +12,7 @@ import pytest
 
 from credit_risk.files import Mirror
 from credit_risk.flows import Paths
-from credit_risk.simulator.clock import World
+from credit_risk.simulator.clock import World, WorldSettings
 from credit_risk.simulator.core import SourceError
 from credit_risk.simulator.publish import load_prepared
 from credit_risk.simulator.synthetic import write_source
@@ -59,6 +59,13 @@ def test_every_location_moves_to_s3_by_configuration(
         "s3://bucket/system/training_sets",
     )  # fmt: skip
     assert World().cache == "s3://bucket/system/simulator"
+    # The prepared source may live apart, in a prefix that outlives the session (SIM_CACHE).
+    for name in ("SIM_SOURCE", "SIM_SOURCE_SHA256"):  # the real world
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("SIM_CACHE", "s3://bucket/simulator/")
+    assert WorldSettings().world().cache == "s3://bucket/simulator"
+    monkeypatch.delenv("SIM_CACHE")
+    assert WorldSettings().world().cache == "s3://bucket/system/simulator"
     mirror = Mirror(paths.landing)
     assert mirror.remote
     assert mirror.local == tmp_path / "mirrors" / "bucket" / "system" / "landing"

@@ -4,6 +4,8 @@
 !uv.lock
 !README.md
 !src/
+# The migrations, run in AWS by a one-off task of the train image (step 7.2).
+!db/migrations/
 !tests/
 # Read by a unit test (T1.3) in the test stage only.
 !reports/data_audit/data_dictionary.csv
