@@ -22,3 +22,109 @@ def test_no_access_key_or_user_exists_in_the_infrastructure() -> None:
     assert files, "the Terraform of infra/ is missing"
     for path in files:
         assert not KEYS.search(path.read_text()), path.relative_to(INFRA)
+
+
+# ---------------------------------------------------------------- step 7.2, PR 2a (D-186 to D-197)
+
+SYSTEM: Final = INFRA / "system"
+#: Every type of resource the system may create (T42.8). A new type, or a second copy of
+#: one that costs by the hour, changes what a session costs: it breaks this test and
+#: has to be reviewed.
+ALLOWED: Final = frozenset({
+    # Network (D-187): free but the NAT gateway and its address.
+    "aws_vpc", "aws_internet_gateway", "aws_subnet", "aws_eip", "aws_nat_gateway",
+    "aws_route_table", "aws_route_table_association", "aws_vpc_endpoint",
+    "aws_default_security_group", "aws_security_group",
+    "aws_vpc_security_group_ingress_rule", "aws_vpc_security_group_egress_rule",
+    # Database (D-186, D-190).
+    "aws_db_subnet_group", "aws_db_instance",
+    # Secrets (D-190): Parameter Store standard is free.
+    "random_password", "aws_ssm_parameter",
+    # Services (D-192, D-196).
+    "aws_ecs_cluster", "aws_ecs_task_definition", "aws_ecs_service", "aws_cloudwatch_log_group",
+    "aws_service_discovery_private_dns_namespace", "aws_service_discovery_service",
+    # Access (D-188).
+    "aws_lb", "aws_lb_target_group", "aws_lb_listener", "aws_lb_listener_rule",
+    "aws_cloudfront_vpc_origin", "aws_cloudfront_function", "aws_cloudfront_distribution",
+    # Roles (D-181) and the kill switch (D-197).
+    "aws_iam_role", "aws_iam_role_policy", "aws_lambda_function", "aws_lambda_permission",
+    "aws_scheduler_schedule", "aws_cloudwatch_metric_alarm",
+})  # fmt: skip
+#: What costs by the hour or by the month whatever it does: exactly one of each.
+ONE_ONLY: Final = frozenset({
+    "aws_nat_gateway", "aws_eip", "aws_lb", "aws_db_instance", "aws_vpc_endpoint",
+    "aws_cloudwatch_metric_alarm", "aws_lambda_function", "aws_scheduler_schedule",
+})  # fmt: skip
+RESOURCE: Final = re.compile(r'^resource "(\w+)" "(\w+)" \{\n(.*?)^\}', re.M | re.S)
+
+
+def _resources(stack: Path) -> list[tuple[str, str, str]]:
+    """(type, name, body) of every resource of a stack, from its .tf files."""
+    return [
+        (match[1], match[2], match[3])
+        for path in sorted(stack.glob("*.tf"))
+        for match in RESOURCE.finditer(path.read_text())
+    ]
+
+
+# T42.7
+def test_the_system_never_manages_a_bucket_and_the_data_bucket_cannot_be_destroyed() -> None:
+    system = _resources(SYSTEM)
+    assert system, "the Terraform of infra/system is missing"
+    assert not [name for kind, name, _ in system if kind.startswith("aws_s3_bucket")]
+    assert 'data "aws_s3_bucket" "data"' in (SYSTEM / "main.tf").read_text()
+    (bucket,) = [body for kind, name, body in _resources(INFRA / "data") if kind == "aws_s3_bucket"]
+    assert re.search(r"lifecycle \{\s*prevent_destroy = true\s*\}", bucket)
+    assert re.search(r"force_destroy\s*=\s*false", bucket)
+
+
+# T42.8
+def test_the_system_creates_only_the_allowed_kinds_of_resource_and_one_of_each_costly_one() -> None:
+    resources = _resources(SYSTEM)
+    kinds = {kind for kind, _, _ in resources}
+    assert kinds <= ALLOWED, f"not in the list of what may cost: {sorted(kinds - ALLOWED)}"
+    for kind in ONE_ONLY:
+        found = [(name, body) for k, name, body in resources if k == kind]
+        assert len(found) == 1, kind
+        # count or for_each of the resource itself (a dynamic block inside is indented more).
+        assert not re.search(r"^  (count|for_each)\s*=", found[0][1], re.M), kind
+    # No autoscaling, no interface endpoint (0.011 USD an hour each), no Spot.
+    text = "\n".join(path.read_text() for path in SYSTEM.glob("*.tf"))
+    assert "appautoscaling" not in text
+    assert '"Interface"' not in text
+    assert "FARGATE_SPOT" not in text
+
+
+# T42.9
+def test_every_resource_of_the_system_carries_the_tags_of_its_session() -> None:
+    main = (SYSTEM / "main.tf").read_text()
+    tags = re.search(r"default_tags \{\s*tags = \{(.*?)\}", main, re.S)
+    assert tags, "the provider of the system sets no default tags"
+    found = dict(re.findall(r"(\w+)\s*=\s*(\S+)", tags.group(1)))
+    assert found == {
+        "Project": '"credit-risk-mlops"', "Stack": '"system"', "ManagedBy": '"terraform"',
+        "Session": "var.session",
+    }  # fmt: skip
+    # A provider of its own (a second region, say) would not carry them.
+    assert len(re.findall(r'^provider "aws"', main, re.M)) == 1
+
+
+ACTIONS: Final = re.compile(r'Action\s*=\s*(\[[^\]]*\]|"[^"]*")')
+
+
+def _actions(text: str) -> set[str]:
+    """The actions named by the policies written in ``text`` (jsonencode in HCL)."""
+    return {
+        action for match in ACTIONS.finditer(text) for action in re.findall(r'"([^"]+)"', match[1])
+    } - {"sts:AssumeRole"}  # trust policies: who may take the role, not what it may do
+
+
+# T45.1 (with T42.5): a permission the boundary lacks fails only in AWS, silently.
+def test_the_boundary_of_the_base_allows_every_action_the_roles_of_the_system_use() -> None:
+    github = (INFRA / "bootstrap" / "github.tf").read_text()
+    boundary = github.split('resource "aws_iam_policy" "workload_boundary"')[1].split("\n}\n")[0]
+    allowed = _actions(boundary)
+    for name in ("iam.tf", "killswitch.tf"):
+        used = _actions((SYSTEM / name).read_text())
+        assert used, name
+        assert used <= allowed, f"{name}: not in the boundary: {sorted(used - allowed)}"

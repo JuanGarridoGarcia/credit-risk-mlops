@@ -1,0 +1,72 @@
+# Fill the data bucket (step 7.2, D-189): by hand, from main only, once. Creates or updates
+# the bucket (infra/data), uploads the Lending Club file from Kaggle if it is not there
+# yet, after checking its hash, and keeps its prepared copy beside it, made on this runner
+# so the clock in AWS only reads it (T43.7). Running it again changes nothing.
+
+name: AWS data
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One workflow of the system at a time, and none cancelled halfway (T43.6).
+concurrency:
+  group: aws-system
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.13.9"
+  AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+
+jobs:
+  data:
+    name: data (the bucket that outlives the sessions)
+    if: github.ref == 'refs/heads/main' && vars.AWS_ACCOUNT_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    env:
+      BUCKET: s3://credit-risk-data-${{ vars.AWS_ACCOUNT_ID }}
+      SOURCE: accepted_2007_to_2018Q4.csv.gz
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Clear a lock left by a job that was cut
+        run: . ci/aws-token.sh && aws s3 rm "s3://credit-risk-tfstate-$AWS_ACCOUNT_ID/data/terraform.tfstate.tflock"
+      - name: The bucket
+        run: . ci/aws-token.sh && make aws-data
+      - name: The source file, once, after checking its hash
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: |
+          . ci/aws-token.sh
+          if aws s3 ls "$BUCKET/raw/$SOURCE"; then
+            echo "already in the bucket: not uploaded again"
+          else
+            make data
+            expected="$(uv run --frozen python -c 'from credit_risk.simulator.io import SOURCE_SHA256; print(SOURCE_SHA256)')"
+            echo "$expected  data/raw/$SOURCE" | sha256sum --check
+            . ci/aws-token.sh && aws s3 cp "data/raw/$SOURCE" "$BUCKET/raw/$SOURCE"
+          fi
+      # The clock reads the file from the bucket, checks its hash again and keeps its
+      # prepared copy under simulator/; if the copy is there, nothing is done.
+      - name: The prepared copy
+        run: |
+          . ci/aws-token.sh
+          SIM_SOURCE="$BUCKET/raw/$SOURCE" SIM_CACHE="$BUCKET/simulator" MIRROR_DIR="$RUNNER_TEMP/mirror" \
+            uv run --frozen python -m credit_risk.simulator.clock prepare
+      # Also when cancelled or cut by its limit: it may have stopped halfway (E-078).
+      - name: Tell the owner
+        if: failure() || cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ci/aws-alert.sh

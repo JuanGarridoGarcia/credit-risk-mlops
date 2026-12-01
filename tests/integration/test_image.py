@@ -1,9 +1,10 @@
-"""B5, B7 and B8: the two application images (D-078).
+"""B5, B7 and B8: the two application images (D-078); T41.1: the image of Grafana (D-195).
 
 B5: they run unprivileged, carry no secrets and stay small. B7: ``serve`` carries nothing
 of training. B8: a model trained in ``train`` predicts the same once loaded in ``serve``.
 """
 
+import hashlib
 import json
 import os
 import uuid
@@ -12,7 +13,7 @@ import pytest
 from mlflow import MlflowClient
 
 import credit_risk
-from tests.integration.conftest import IMAGES, REPO_ROOT, docker
+from tests.integration.conftest import GRAFANA_IMAGE, IMAGES, REPO_ROOT, docker
 
 pytestmark = pytest.mark.integration
 
@@ -157,3 +158,33 @@ def test_a_model_trained_in_train_predicts_the_same_in_serve() -> None:
             client.delete_registered_model(name)
         for experiment in client.search_experiments(filter_string=f"name = '{name}'"):
             client.delete_experiment(experiment.experiment_id)
+
+
+# T41.1: the image of Grafana carries its provisioning, byte for byte (D-195). The tests of
+# T32 run against it through compose, so what they check is what runs in AWS.
+GRAFANA_FILES = {
+    "provisioning/datasources": "/etc/grafana/provisioning/datasources",
+    "provisioning/dashboards": "/etc/grafana/provisioning/dashboards",
+    "provisioning/alerting": "/etc/grafana/alerting",
+    "dashboards": "/etc/grafana/dashboards",
+}
+
+
+def test_the_grafana_image_carries_its_provisioning() -> None:
+    expected = {"start.sh": "/etc/grafana/start.sh"}
+    for folder, inside in GRAFANA_FILES.items():
+        for path in sorted((REPO_ROOT / "grafana" / folder).rglob("*")):
+            if path.is_file():
+                relative = path.relative_to(REPO_ROOT / "grafana" / folder).as_posix()
+                expected[f"{folder}/{relative}"] = f"{inside}/{relative}"
+    listing = docker(
+        "run", "--rm", "--entrypoint", "sha256sum", GRAFANA_IMAGE, *expected.values()
+    )  # fmt: skip
+    inside_sums = {line.split()[1]: line.split()[0] for line in listing.splitlines()}
+    for source, target in expected.items():
+        local = hashlib.sha256((REPO_ROOT / "grafana" / source).read_bytes()).hexdigest()
+        assert inside_sums.get(target) == local, f"{target} is not grafana/{source}"
+    entrypoint = docker(
+        "image", "inspect", "--format", "{{json .Config.Entrypoint}}", GRAFANA_IMAGE
+    )
+    assert json.loads(entrypoint) == ["/bin/sh", "/etc/grafana/start.sh"]

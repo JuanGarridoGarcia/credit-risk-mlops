@@ -140,6 +140,48 @@ run "the_apply_role_trusts_only_main_and_stays_in_its_limits" {
   }
 }
 
+# T39.5
+run "outside_ireland_the_apply_role_reaches_only_the_global_services_it_needs" {
+  assert {
+    condition = anytrue([
+      for s in jsondecode(aws_iam_role_policy.apply_limits.policy).Statement :
+      try(
+        s.Effect == "Deny" && s.Condition.StringNotEquals["aws:RequestedRegion"] == "eu-west-1"
+        && toset(s.NotAction) == toset([
+          "iam:*", "sts:*", "budgets:*", "ce:*", "support:*", "account:*",
+          "cloudfront:*", "route53:*",
+        ]),
+        false,
+      )
+    ])
+    error_message = "Outside Ireland only IAM, STS, budgets, billing, support, account, CloudFront and Route 53 (E-075)."
+  }
+  assert {
+    condition = anytrue([
+      for s in jsondecode(aws_iam_role_policy.apply_limits.policy).Statement :
+      try(
+        s.Action == "iam:PassRole" && toset(s.Condition.StringEquals["iam:PassedToService"]) == toset([
+          "ecs-tasks.amazonaws.com", "lambda.amazonaws.com", "scheduler.amazonaws.com",
+        ]),
+        false,
+      )
+    ])
+    error_message = "The roles of the system go only to ECS tasks and the kill switch."
+  }
+  assert {
+    condition = anytrue([
+      for s in jsondecode(aws_iam_policy.workload_boundary.policy).Statement :
+      try(
+        contains(s.Action, "rds:DeleteDBInstance")
+        && s.Condition.StringEquals["aws:ResourceTag/Stack"] == "system",
+        false,
+      )
+    ])
+    error_message = "The kill switch may delete only what carries the tag of the system."
+  }
+}
+
+# T39.2 (continued)
 run "everything_is_in_ireland" {
   assert {
     condition     = output.region == "eu-west-1"

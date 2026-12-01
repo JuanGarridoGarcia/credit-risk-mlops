@@ -18,7 +18,7 @@ from credit_risk import __version__
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
 REPOSITORY = "Owner/credit-risk-mlops"
-TESTED = {"serve": "id-serve", "train": "id-train"}
+TESTED = {"serve": "id-serve", "train": "id-train", "grafana": "id-grafana"}
 
 
 class Registry:

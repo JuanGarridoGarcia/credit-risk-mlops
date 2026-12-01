@@ -45,7 +45,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [serve, train]
+        target: [serve, train, grafana]
     env:
       IMAGE: ghcr.io/juangarridogarcia/credit-risk-${{ matrix.target }}:main
     steps:

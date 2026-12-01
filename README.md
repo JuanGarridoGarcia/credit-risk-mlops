@@ -35,7 +35,8 @@ Target architecture; the parts already built are marked.
 
    Underneath, from day one [built]: one Python package, pinned environment,
    Docker image, docker compose, CI on every pull request, weekly security scans;
-   since F5, every merge publishes the tested images to GHCR (continuous delivery).
+   since F5, every merge publishes the tested images to GHCR (continuous delivery);
+   since F7, the same system runs in AWS on demand, created and destroyed by Terraform.
 ```
 
 ## Results
@@ -73,7 +74,7 @@ One line per theme; each links to its full card with the alternatives considered
 | Serving | One API, the only way to a prediction ([D-008](docs/decisions.md#d-008)): it takes listings as the provider delivers them and cleans them with the code of the monthly load ([D-116](docs/decisions.md#d-116)); it answers PD, LGD, expected loss, expected return and whether the loan passes the buy threshold, with four reasons and the versions used ([D-112](docs/decisions.md#d-112)); every answer is stored before it leaves, once per loan and pair of models ([D-113](docs/decisions.md#d-113), [D-114](docs/decisions.md#d-114), [D-121](docs/decisions.md#d-121)); champions come from the MLflow registry and are swapped as a whole after a notice from the flow ([D-110](docs/decisions.md#d-110), [D-111](docs/decisions.md#d-111)); API keys per permission ([D-118](docs/decisions.md#d-118)); a simulated investor sends each month to the API before the system's flow and reports what it bought, so monitoring measures real orders ([D-123](docs/decisions.md#d-123), [D-124](docs/decisions.md#d-124)), each tied to the answer it was decided on and made harmless to repeat by its order number ([D-126](docs/decisions.md#d-126), [D-129](docs/decisions.md#d-129)) |
 | Delivery | Every merge to main publishes the serve and train images that CI tested, without building them again, to GitHub Container Registry ([D-130](docs/decisions.md#d-130), [D-131](docs/decisions.md#d-131), [D-133](docs/decisions.md#d-133)); each is named by its commit for ever, and `main` moves to it only after Trivy finds nothing serious and a smoke test gets a real prediction from the published images ([D-132](docs/decisions.md#d-132), [D-134](docs/decisions.md#d-134), [D-135](docs/decisions.md#d-135)); a release tag `vX.Y.Z` adds the version to what main published ([D-132](docs/decisions.md#d-132)) |
 | Monitoring | Every month the flow measures what the models received and answered against the 12 months before their cutoff, with the PSI ([D-138](docs/decisions.md#d-138), [D-139](docs/decisions.md#d-139), [D-141](docs/decisions.md#d-141)); labels come 3 to 5 years late, so a 12-month default rate checks the PD after 17 months ([D-143](docs/decisions.md#d-143)) and matured cohorts are measured like a challenger ([D-144](docs/decisions.md#d-144)); the flow itself decides what is an alert, by layers: input drift is only shown, prediction drift and early warning are warnings, a real drop is an error ([D-147](docs/decisions.md#d-147), [D-149](docs/decisions.md#d-149)), with thresholds calibrated only on what was known at T0 and frozen for the simulation, its exam ([D-150](docs/decisions.md#d-150), [D-156](docs/decisions.md#d-156), [thresholds](docs/thresholds.md)). On 2014 to 2018 they raised no false alarm and caught a PD that underestimates default more and more, the early warning two years before the loans matured ([result](docs/thresholds.md#61-what-the-exam-found)); Grafana shows three dashboards (system, data, model) read-only and sends each alert once to Telegram ([D-148](docs/decisions.md#d-148), [D-152](docs/decisions.md#d-152), [D-155](docs/decisions.md#d-155)) |
-| Cloud | AWS on demand: one command creates the system and another destroys it, so only the hours of use are paid, and a budget warns while an expiry destroys a forgotten system ([D-178](docs/decisions.md#d-178), [D-184](docs/decisions.md#d-184)); Terraform in Ireland, with the states in S3 ([D-180](docs/decisions.md#d-180), [D-182](docs/decisions.md#d-182), [D-183](docs/decisions.md#d-183)); GitHub enters AWS with OpenID Connect, so no access key exists anywhere: pull requests only plan with a read-only role, and only main applies ([D-181](docs/decisions.md#d-181)); the system runs on ECS Fargate, RDS and a load balancer, pulling the published images from GHCR ([D-179](docs/decisions.md#d-179), [D-185](docs/decisions.md#d-185)) |
+| Cloud | AWS on demand: one command creates the system and another destroys it, so only the hours of use are paid, and a budget warns while an expiry destroys a forgotten system ([D-178](docs/decisions.md#d-178), [D-184](docs/decisions.md#d-184)); Terraform in Ireland, with the states in S3 ([D-180](docs/decisions.md#d-180), [D-182](docs/decisions.md#d-182), [D-183](docs/decisions.md#d-183)); GitHub enters AWS with OpenID Connect, so no access key exists anywhere: pull requests only plan with a read-only role, and only main applies ([D-181](docs/decisions.md#d-181)); the system runs on ECS Fargate, RDS and a load balancer, pulling the published images from GHCR ([D-179](docs/decisions.md#d-179), [D-185](docs/decisions.md#d-185)), in private subnets, reached only through CloudFront with HTTPS and a password in front of the tools ([D-187](docs/decisions.md#d-187), [D-188](docs/decisions.md#d-188)); the real file waits in a bucket that outlives the sessions, and the secrets are new in each one ([D-189](docs/decisions.md#d-189), [D-190](docs/decisions.md#d-190)); if GitHub does not turn the system off, a kill switch inside AWS does ([D-197](docs/decisions.md#d-197)) |
 | Modelling | Baselines use only the grade ([D-004](docs/decisions.md#d-004)); models are judged on ranking and calibration ([D-006](docs/decisions.md#d-006)) and on realised return at equal budget ([D-007](docs/decisions.md#d-007)). Training decisions come in F3 |
 
 ## How to run it
@@ -118,7 +119,7 @@ cd credit-risk-mlops
 make install            # environment from uv.lock, git hooks, .env from .env.example
 make lint               # style, formatting, types, lock in sync
 make test               # unit tests with coverage
-make build              # the two application images, serve and train
+make build              # the images: serve and train, and Grafana with its provisioning
 make up                 # Postgres, MLflow (UI at http://localhost:5000), Prefect (UI at http://localhost:4200), its worker, the simulated clock, the API (http://localhost:8000/docs) and Grafana (http://localhost:3000, user admin)
 make test-integration   # tests against Postgres, MLflow and the images
 make coverage           # coverage of unit and integration tests together (at least 85% of branches)
@@ -140,9 +141,24 @@ Instead of `make build`, the stack can start from a published version (any commi
 ```bash
 docker pull ghcr.io/juangarridogarcia/credit-risk-serve:main
 docker pull ghcr.io/juangarridogarcia/credit-risk-train:main
+docker pull ghcr.io/juangarridogarcia/credit-risk-grafana:main
 SERVE_IMAGE=ghcr.io/juangarridogarcia/credit-risk-serve:main \
-TRAIN_IMAGE=ghcr.io/juangarridogarcia/credit-risk-train:main make up
+TRAIN_IMAGE=ghcr.io/juangarridogarcia/credit-risk-train:main \
+GRAFANA_IMAGE=ghcr.io/juangarridogarcia/credit-risk-grafana:main make up
 ```
+
+### In AWS, for a few hours
+
+The system runs in AWS only while it is wanted, and turns itself off ([how it works](docs/technical.md#step-72-cloud-and-infrastructure-as-code-the-system)). Once per account, the owner creates the base from AWS CloudShell (`infra/bootstrap/bootstrap.sh`, [steps](docs/technical.md#step-72-cloud-and-infrastructure-as-code-the-base-of-the-account)), sets the GitHub variable `AWS_ACCOUNT_ID` and the secret `BUDGET_ALERT_EMAIL`, checks that the account may run 8 vCPU of Fargate at once (Service Quotas; every start checks it too), and runs the workflow **AWS data** once, then **AWS golden** once (about 20 hours, a few dollars) to build the photo of the system after 2014 to 2018. Then, from the Actions tab, on main:
+
+| Workflow | What it does |
+|---|---|
+| **AWS up** | creates the system for the hours asked (1 to 12, 4 by default), restores the photo of the system at 2018-10 (or, with `start` = `t0`, lives up to T0), and writes its HTTPS addresses and the photo it started from in the summary of the run; the password of MLflow, Prefect and Grafana is in Parameter Store, `/credit-risk/web-password` |
+| **AWS golden** | by hand, with the word `build`: builds a new photo in five chunks of a year, and moves the demos to it only if all five ended well |
+| **AWS down** | destroys it, keeping the data |
+| **AWS ttl** | every hour, destroys it once its hours are over |
+
+Every failure or cancelled run opens an issue for the owner, and a budget of 10 USD a month warns by e-mail.
 
 `make help` lists every command; `make check` runs everything the CI runs. The data audit notebook needs a Kaggle token: see [`notebooks/00_data_audit.ipynb`](notebooks/00_data_audit.ipynb).
 
@@ -157,7 +173,7 @@ TRAIN_IMAGE=ghcr.io/juangarridogarcia/credit-risk-train:main make up
 | F4 Automation | Orchestrated monthly cycle and simulated clock | Done |
 | F5 Deployment | API, replayer, published image, continuous delivery | Done (API in #12; simulated investor and purchases in #13; published images in #14, first publication after the fixes of #15 to #17) |
 | F6 Monitoring | Drift, dashboard, alerts, triggered retraining | Done (drift, early warning and real performance every month in #19; dashboards, alerts and their calibrated thresholds in #20 and #21, with the exam of the thresholds; retraining triggered by outcome alerts and a level correction of the PD in #26, with the exam again) |
-| F7 Closing | End to end, AWS with infrastructure as code, final documentation | In progress (CI under its limit and end to end done; the base of the AWS account in review) |
+| F7 Closing | End to end, AWS with infrastructure as code, final documentation | In progress (CI under its limit, end to end, the base of the AWS account and the system in AWS from T0 done; the photo of the system, restored at each start, in review) |
 | F8 Interface and public demo | A user-facing interface and a public demo | Pending |
 
 Step by step detail in the [tracking sheet](docs/technical.md#1-tracking-sheet).
@@ -169,8 +185,9 @@ Step by step detail in the [tracking sheet](docs/technical.md#1-tracking-sheet).
 | `src/credit_risk/` | The system, as an installable Python package |
 | `tests/` | `unit/` (no services) and `integration/` (Docker) |
 | `docs/` | [Problem](docs/problem.md), [data audit](docs/data_audit.md), [decisions](docs/decisions.md), [errors](docs/errors.md), [validation rules](docs/validation_rules.md), [test catalogue](docs/tests.md), [alert thresholds](docs/thresholds.md), [engineered features](docs/features.md), [technical document](docs/technical.md) |
-| `grafana/` | Dashboards, data source and alert delivery, provisioned when Grafana starts |
-| `infra/` | Terraform of AWS: `bootstrap/` is the base of the account (state bucket, trust in GitHub, budget), applied once from CloudShell |
+| `grafana/` | Dashboards, data source and alert delivery, built into an image of the project |
+| `infra/` | Terraform of AWS: `bootstrap/` is the base of the account (state bucket, trust in GitHub, budget), applied once from CloudShell; `data/` the bucket of the real file; `system/` the system, created and destroyed by the workflows |
+| `ci/` | What the workflows decide, testable without GitHub or AWS: publication of the images, sessions in AWS |
 | `notebooks/` | Exploration and report notebooks (never production code) |
 | `reports/` | Tables and figures generated by the notebooks and by the study of the thresholds |
 

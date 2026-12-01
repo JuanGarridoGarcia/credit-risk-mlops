@@ -1,0 +1,51 @@
+# Turn the system on in AWS (step 7.2, D-184, D-186, D-204): by hand, from main only, for
+# 1 to 12 hours. By default from the current photo of the system after 2014-01 to 2018-10
+# (D-199), or from T0. The session itself is aws-session.yml: it writes when the session
+# ends before creating anything, restores the photo or replays up to T0, and destroys
+# everything and opens an issue if anything fails or is cancelled (T43.3, E-078). The
+# hourly aws-ttl turns it off at the end, and the kill switch in AWS an hour later if
+# GitHub could not (D-197).
+
+name: AWS up
+
+on:
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: "Hours until it turns itself off (a whole number from 1 to 12)"
+        required: true
+        default: "4"
+      start:
+        description: "golden: the current photo, up to 2018-10; t0: the world at T0 (2014-01)"
+        type: choice
+        options: [golden, t0]
+        default: golden
+      image_tag:
+        description: "Images to run: sha- and the commit of main that published them (empty: this commit)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+# One workflow of the system at a time, and none cancelled halfway (T43.6).
+concurrency:
+  group: aws-system
+  cancel-in-progress: false
+
+jobs:
+  up:
+    name: up (the system for a few hours)
+    if: github.ref == 'refs/heads/main' && vars.AWS_ACCOUNT_ID != ''
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+      issues: write
+    uses: ./.github/workflows/aws-session.yml
+    with:
+      session: gh-${{ github.run_id }}-${{ github.run_attempt }}
+      hours: ${{ inputs.hours }}
+      image_tag: ${{ inputs.image_tag }}
+      photo: ${{ inputs.start == 'golden' && 'current' || '' }}
+      replay_to: ${{ inputs.start == 't0' && '2014-01' || '' }}

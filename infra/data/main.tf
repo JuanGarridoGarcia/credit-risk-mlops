@@ -1,0 +1,22 @@
+locals {
+  # Ireland, as the base (D-180).
+  region  = "eu-west-1"
+  project = "credit-risk"
+  # How long the files of a session are kept after it is turned off: long enough to look
+  # at them the next day, short enough to cost nothing (D-189).
+  session_days = 2
+}
+
+provider "aws" {
+  region = local.region
+
+  default_tags {
+    tags = {
+      Project   = "credit-risk-mlops"
+      Stack     = "data"
+      ManagedBy = "terraform"
+    }
+  }
+}
+
+data "aws_caller_identity" "current" {}
