@@ -173,7 +173,9 @@ def test_every_chunk_fits_in_its_job_with_its_destroy_and_outlives_it_in_aws() -
 
 
 # T46.9
-def test_a_build_is_asked_for_with_a_word_and_never_twice_for_the_same_commit() -> None:
+def test_a_build_is_asked_for_with_a_word_and_never_twice_for_the_same_commit(
+    tmp_path: Path,
+) -> None:
     current = '{"version": "v7", "commit": "abc1234", "month": "2018-10"}'
     aws.may_build("build", False, None, "abc1234")  # the first photo
     aws.may_build("build", False, current, "def5678")  # a new commit
@@ -203,6 +205,16 @@ def test_a_build_is_asked_for_with_a_word_and_never_twice_for_the_same_commit() 
     assert all("aws-token.sh" not in s.get("run", "") for s in steps[: word + 1])
     assert "golden pointer" in steps[same]["run"]
     assert "|| true" not in steps[same]["run"]
+
+    # The command line the workflow runs: no pointer file, or an empty one, is no photo.
+    pointer = tmp_path / "current.json"
+    ask = ["may-build", "--confirm", "build", "--force", "false", "--pointer", str(pointer)]
+    assert aws.main([*ask, "--commit", "abc1234"]) == 0
+    pointer.write_text("\n")
+    assert aws.main([*ask, "--commit", "abc1234"]) == 0
+    pointer.write_text(current)
+    assert aws.main([*ask, "--commit", "abc1234"]) == 1
+    assert aws.main([*ask, "--commit", "def5678"]) == 0
 
 
 # T46.11

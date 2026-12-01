@@ -135,6 +135,14 @@ def test_a_photo_that_lacks_a_file_of_its_manifest_is_not_whole(s3: Any, tmp_pat
     _put(s3, "golden/v2/db/prefect.dump", "a dump of another size")
     with pytest.raises(GoldenError, match="lacks 1 files"):
         golden.complete(s3, BUCKET, "v2")
+    # A manifest that cannot be read, or that is of another version, is not whole either.
+    _put(s3, "golden/v3/manifest.json", "{not json")
+    with pytest.raises(GoldenError, match="manifest of v3 cannot be read"):
+        golden.complete(s3, BUCKET, "v3")
+    s3.copy_object(Bucket=BUCKET, Key="golden/v4/manifest.json",
+                   CopySource={"Bucket": BUCKET, "Key": "golden/v1/manifest.json"})  # fmt: skip
+    with pytest.raises(GoldenError, match="the manifest under v4 is of v1"):
+        golden.complete(s3, BUCKET, "v4")
 
 
 def test_restore_refuses_a_dump_that_is_not_the_one_saved_before_touching_anything(
@@ -151,6 +159,12 @@ def test_restore_refuses_a_dump_that_is_not_the_one_saved_before_touching_anythi
         _restore(s3, target, "v1", tmp_path, f"s3://{BUCKET}/sessions/gh-2")
     assert target.done == []
     assert _keys(s3, "sessions/gh-2/") == {}
+    # A photo of other databases than the system's is refused too, before anything.
+    with pytest.raises(GoldenError, match="the photo has"):
+        golden.restore("v1", s3=s3, root=f"s3://{BUCKET}/sessions/gh-2",
+                       databases=["credit_risk", "mlflow"], db=target,
+                       workdir=tmp_path / "restore")  # fmt: skip
+    assert target.done == []
 
 
 def test_restore_never_writes_over_a_database_or_a_session_that_holds_something(
@@ -223,6 +237,10 @@ def test_a_photo_is_restored_only_into_the_folder_of_a_session(
 def test_the_pointer_moves_only_to_a_whole_photo_of_the_last_month(s3: Any, tmp_path: Path) -> None:
     _session(s3)
     assert golden.current(s3, BUCKET) is None
+    _put(s3, "golden/current.json", "{not json")
+    with pytest.raises(GoldenError, match="pointer to the current photo cannot be read"):
+        golden.current(s3, BUCKET)
+    s3.delete_object(Bucket=BUCKET, Key="golden/current.json")
     _save(s3, FakePostgres("2017-12"), "v1", tmp_path)
     with pytest.raises(GoldenError, match="reaches 2017-12, not 2018-10"):
         golden.promote(s3, BUCKET, "v1")

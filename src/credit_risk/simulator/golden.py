@@ -184,7 +184,7 @@ class Databases(Protocol):
     def restore(self, name: str, path: Path) -> None: ...
 
 
-class Postgres:  # pragma: no cover - runs inside the train image; covered by T46.1, T46.2
+class Postgres:
     """The databases of the system on its server; the dumps by ``pg_dump`` and
     ``pg_restore``, whose major version is the server's (T46.5)."""
 
@@ -254,14 +254,14 @@ class Postgres:  # pragma: no cover - runs inside the train image; covered by T4
         with self._connect() as conn:
             conn.execute(READER_ROLE)
 
-    def dump(self, name: str, path: Path) -> None:
+    def dump(self, name: str, path: Path) -> None:  # pragma: no cover - in the image (T46.1)
         subprocess.run(  # noqa: S603 - fixed arguments
             [_tool("pg_dump"), "--format=custom", "--no-owner", f"--file={path}"],
             env=self._env(name),
             check=True,
         )
 
-    def restore(self, name: str, path: Path) -> None:
+    def restore(self, name: str, path: Path) -> None:  # pragma: no cover - in the image (T46.1)
         # Without owners: every object belongs to the user that restores, as it did to
         # the user that made it. The grants stay, so Grafana's reader reads again.
         subprocess.run(  # noqa: S603 - fixed arguments

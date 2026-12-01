@@ -397,6 +397,17 @@ def test_a_one_off_task_past_its_limit_is_stopped_and_fails_the_step() -> None:
     assert ecs.stopped == ["arn:replay"]
     assert ecs.running == set()
 
+    # A task that ends well within its limit passes, and nothing is stopped.
+    class Quick(_Ecs):
+        def run_task(self, **kwargs: Any) -> dict[str, Any]:
+            started = super().run_task(**kwargs)
+            self.running.discard("arn:replay")  # it ended by itself, with code 0
+            return started
+
+    quick = Quick({})
+    aws.run_task(quick, outputs, "replay", 60)
+    assert quick.stopped == []
+
 
 # T43.5
 def test_aws_down_is_by_hand_from_main_destroys_only_the_system_and_checks() -> None:

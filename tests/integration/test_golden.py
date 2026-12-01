@@ -40,7 +40,7 @@ from pydantic import SecretStr
 from credit_risk import flows
 from credit_risk.monitoring import grafana
 from credit_risk.settings import Settings
-from credit_risk.simulator import clock, replayer
+from credit_risk.simulator import clock, golden, replayer
 from credit_risk.simulator.clock import World
 from credit_risk.simulator.synthetic import write_source
 from tests.api_support import ADMIN_KEY, PREDICT_KEY
@@ -382,6 +382,49 @@ def test_restoring_the_photo_gives_back_every_row_every_model_and_every_file(
     # The manifest says the month the clock had, and so does the restored clock.
     assert re.search(r'"month": "2012-02"', photo.saved)
     assert re.search(r'"month": "2012-02"', photo.restored_out)
+
+
+# T46.3 (its part on Postgres)
+def test_what_the_photo_asks_of_postgres_answers_on_a_real_server(
+    photo: Photo, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The SQL of ``Postgres``, run here so its coverage is seen; inside the train image,
+    as a user that is not a superuser, T46.1 and T46.2 run it again with the dumps."""
+    db = golden.Postgres(settings)
+    name = f"golden_sql_{uuid.uuid4().hex[:8]}"
+    try:
+        assert db.is_empty(name)  # missing counts as empty
+        db.create(name)
+        db.create(name)  # already there: nothing happens
+        assert db.is_empty(name)
+        assert db.size([name]) > 0
+        assert db.size([]) == 0
+        with psycopg.connect(photo.original.conninfo(name), autocommit=True) as conn:
+            conn.execute("CREATE TABLE something (x int)")
+        assert not db.is_empty(name)
+        # The reader of Grafana, twice: as the migration leaves it, and no error.
+        db.prepare_roles()
+        db.prepare_roles()
+        with psycopg.connect(settings.postgres_conninfo()) as conn:
+            row = conn.execute(
+                "SELECT rolconfig FROM pg_roles WHERE rolname = %s", (grafana.READER,)
+            ).fetchone()
+        assert row is not None
+        assert {"statement_timeout=30s", "default_transaction_read_only=on"} <= set(row[0])
+        # The month of the clock of the system it photographs.
+        for key, value in photo.original.env().items():
+            monkeypatch.setenv(key, value)
+        assert db.month() == "2012-03"
+        # The password goes to the tools by the environment, never in their arguments.
+        monkeypatch.delenv("POSTGRES_SSLMODE", raising=False)
+        env = db._env(name)
+        assert env["PGDATABASE"] == name
+        assert env["PGPASSWORD"] == settings.postgres_password.get_secret_value()
+        assert env["PGSSLMODE"] == "prefer"
+        monkeypatch.setenv("POSTGRES_SSLMODE", "require")
+        assert db._env(name)["PGSSLMODE"] == "require"
+    finally:
+        _drop(settings, [name])
 
 
 # T46.2
