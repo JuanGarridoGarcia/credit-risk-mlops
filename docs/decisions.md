@@ -205,7 +205,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-195](#d-195) | 2026-12-01 | 7.2 | Grafana runs from an image of the project, with its provisioning inside | Active |
 | [D-196](#d-196) | 2026-12-01 | 7.2 | The services find each other by private DNS names of Cloud Map | Active |
 | [D-197](#d-197) | 2026-12-01 | 7.2 | A kill switch inside AWS stops what costs if GitHub did not turn the system off, or if the NAT moves too much | Active |
-| [D-198](#d-198) | 2026-12-01 | 7.2 | Grafana stays on 12.4; the major version 13 of Dependabot is closed for now | Active |
+| [D-198](#d-198) | 2026-12-01 | 7.2 | Grafana stays on 12.4; the major version 13 of Dependabot is closed for now | Superseded by D-208 |
 | [D-199](#d-199) | 2026-12-01 | 7.2 | The photo of the system lives up to 2018-10; the demo lives November and December live | Active |
 | [D-200](#d-200) | 2026-12-01 | 7.2 | The databases of the photo are a pg_dump in the data bucket, restored by a one-off task at each start | Active |
 | [D-201](#d-201) | 2026-12-01 | 7.2 | The files of the photo are read-only under golden/; each session gets a copy made by S3 in its own folder | Active |
@@ -215,6 +215,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-205](#d-205) | 2026-12-01 | 7.2 | While a photo is built, the clock has 4 vCPU and 8 GB | Active |
 | [D-206](#d-206) | 2026-12-01 | 7.2 | Each chunk of a build saves its own version of the photo | Active |
 | [D-207](#d-207) | 2026-12-01 | 7.2 | Every session checks the quota of Fargate of the account before creating anything | Active |
+| [D-208](#d-208) | 2026-12-01 | 7.2 | Grafana moves to 13.3.2 with only its Postgres data source plugin | Active |
 
 ## Decisions
 
@@ -2354,7 +2355,7 @@ Date: 2026-12-01 · Step: 7.2 · Status: Active
 <a id="d-198"></a>
 ### D-198 Grafana stays on 12.4; the major version 13 of Dependabot is closed for now
 
-Date: 2026-12-01 · Step: 7.2 · Status: Active
+Date: 2026-12-01 · Step: 7.2 · Status: Superseded by D-208 (13.3.2 with only its Postgres plugin)
 
 - **Context**: Dependabot proposed Grafana 13.3.2 in compose (PR #29). Scanned with Trivy, 13.3.2 still has the three vulnerabilities of 12.4.16 that have exceptions, and adds about twelve more in plugins it bundles and the project does not use.
 - **Decision**: (A) close #29 and stay on 12.4.16; decide 13 when Dependabot proposes it on `grafana/Dockerfile`, the image of D-195.
@@ -2460,3 +2461,14 @@ Date: 2026-12-01 · Step: 7.2 · Status: Active
 - **Alternatives considered**: (B) only a note in the README to check it before the first build.
 - **Why**: chosen by Juan. A second per start turns a paid failure into a free refusal.
 - **Consequences**: T46.11 checks the step and, in Terraform, that each kind of session fits in its number. Raising the quota is free and asked once in Service Quotas.
+
+<a id="d-208"></a>
+### D-208 Grafana moves to 13.3.2 with only its Postgres data source plugin
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: Dependabot proposed Grafana 13.3.2 on `grafana/Dockerfile` (#36), the moment D-198 left to decide it. Scanned by Trivy (HIGH and CRITICAL): 12.4.16 needs three exceptions of its own (OpenFGA and two of Tempo, in its binary); 13.3.2 as it comes needs about nine, most in 14 data source plugins it bundles and the system never uses (only Postgres). In 13 Tempo lives in its plugin. Its CI passed whole, our dashboards, alerts and provisioning included.
+- **Decision**: (B) 13.3.2 keeping, of its bundled plugins, only `grafana-postgresql-datasource`; built in two stages (the trimmed files copied into an empty image, its configuration written again), so the image does not grow (1,282 MB, against 1,190 for 12.4.16 and 2,030 for 13.3.2 whole); `GF_PLUGINS_PREINSTALL_DISABLED=true` in the image itself. Two exceptions remain: OpenFGA, and a new one in `golang.org/x/net/html` inside the Postgres plugin (denial of service with crafted HTML; the plugin parses no HTML).
+- **Alternatives considered**: (A) close #36 and stay on 12.4.16 until its exceptions expire on 2026-12-22; (C) wait for a 13.x whose Postgres plugin fixes x/net, then do B. Before choosing, (D-198's option C) the trimmed image was built and scanned.
+- **Why**: chosen by Juan. Fewer components and one exception less, on the current version; a vulnerability in a plugin the system never uses can no longer reach it.
+- **Consequences**: Grafana 13 downloads, at every start, the plugins it lacks and a few apps from grafana.com, which in AWS goes through the NAT, paid and unscanned; it was already off in compose and in AWS, and is now in the image too, so no deployment can forget it. Measured at rest: 173 MB of memory against 113, within the 512 of its task. T41.3 checks the plugins, the size (at most 1,400 MB), the configuration against the official image and that it installs nothing at start. When a 13.x arrives, the `find` of the Dockerfile keeps trimming whatever it bundles.
