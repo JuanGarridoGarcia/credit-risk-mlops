@@ -11,6 +11,7 @@ import boto3
 import pytest
 from moto import mock_aws
 
+from credit_risk.settings import Settings
 from credit_risk.simulator import golden
 from credit_risk.simulator.golden import GoldenError, TooFullError
 
@@ -299,3 +300,46 @@ def test_a_build_stops_once_the_databases_fill_more_than_70_percent_of_their_sto
         _save(s3, FakePostgres("2015-12", size=14 * GB + 1), "v1", tmp_path)
     manifest = golden.complete(s3, BUCKET, "v1")
     assert (manifest.month, manifest.database_bytes) == ("2015-12", 14 * GB + 1)
+
+
+# T46.5 (the options of the tools)
+def test_pg_dump_and_pg_restore_run_with_their_exact_options_and_the_password_in_the_env(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    password = "s3cret-of-the-test"
+    settings = Settings(
+        postgres_host="db.internal",
+        postgres_port=5433,
+        postgres_db="credit_risk",
+        postgres_user="credit_risk",
+        postgres_password=password,
+    )
+    monkeypatch.setenv("POSTGRES_SSLMODE", "require")
+    calls: list[tuple[list[str], dict[str, str], bool]] = []
+
+    def run(args: list[str], *, env: dict[str, str], check: bool) -> None:
+        calls.append((args, env, check))
+
+    monkeypatch.setattr("shutil.which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr("subprocess.run", run)
+    db = golden.Postgres(settings)
+    dump = tmp_path / "mlflow.dump"
+    db.dump("mlflow", dump)
+    db.restore("mlflow", dump)
+    assert [args for args, _, _ in calls] == [
+        ["/usr/bin/pg_dump", "--format=custom", "--no-owner", f"--file={dump}"],
+        ["/usr/bin/pg_restore", "--no-owner", "--exit-on-error", "--dbname=mlflow", str(dump)],
+    ]
+    for args, env, check in calls:
+        # A failure of the tool fails the save or the restore.
+        assert check is True
+        # The password never shows in the arguments, which `ps` shows to everyone.
+        assert not any(password in arg for arg in args)
+        assert env["PGPASSWORD"] == password
+        assert (env["PGHOST"], env["PGPORT"]) == ("db.internal", "5433")
+        assert env["PGUSER"] == "credit_risk"
+        assert (env["PGDATABASE"], env["PGSSLMODE"]) == ("mlflow", "require")
+    # Without the tools, it says where they are.
+    monkeypatch.setattr("shutil.which", lambda name: None)
+    with pytest.raises(GoldenError, match="pg_dump is not installed"):
+        db.dump("mlflow", dump)

@@ -254,14 +254,14 @@ class Postgres:
         with self._connect() as conn:
             conn.execute(READER_ROLE)
 
-    def dump(self, name: str, path: Path) -> None:  # pragma: no cover - in the image (T46.1)
+    def dump(self, name: str, path: Path) -> None:
         subprocess.run(  # noqa: S603 - fixed arguments
             [_tool("pg_dump"), "--format=custom", "--no-owner", f"--file={path}"],
             env=self._env(name),
             check=True,
         )
 
-    def restore(self, name: str, path: Path) -> None:  # pragma: no cover - in the image (T46.1)
+    def restore(self, name: str, path: Path) -> None:
         # Without owners: every object belongs to the user that restores, as it did to
         # the user that made it. The grants stay, so Grafana's reader reads again.
         subprocess.run(  # noqa: S603 - fixed arguments
@@ -271,7 +271,7 @@ class Postgres:
         )
 
 
-def _tool(name: str) -> str:  # pragma: no cover - inside the train image; covered by T46.5
+def _tool(name: str) -> str:
     found = shutil.which(name)
     if found is None:
         raise GoldenError(f"{name} is not installed (it is in the train image)")
