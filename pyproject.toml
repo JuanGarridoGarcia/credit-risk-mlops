@@ -120,7 +120,7 @@ disallow_incomplete_defs = false
 # Libraries without type information (F3).
 module = [
     "sklearn.*", "lightgbm.*", "scipy.*", "optuna.*", "mlflow.*", "joblib.*", "shap.*", "yaml.*",
-    "s3fs.*", "boto3.*", "moto.*",
+    "s3fs.*", "boto3.*", "botocore.*", "moto.*",
 ]
 ignore_missing_imports = true
 

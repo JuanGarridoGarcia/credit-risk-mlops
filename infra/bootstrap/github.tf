@@ -97,7 +97,7 @@ resource "aws_iam_policy" "workload_boundary" {
         Sid    = "KillSwitchFinds"
         Effect = "Allow"
         Action = [
-          "tag:GetResources", "ecs:ListServices", "ecs:DescribeServices",
+          "tag:GetResources", "ecs:ListClusters", "ecs:ListServices", "ecs:DescribeServices",
           "rds:DescribeDBInstances", "ec2:DescribeNatGateways", "ec2:DescribeAddresses",
           "elasticloadbalancing:DescribeLoadBalancers", "elasticloadbalancing:DescribeTags",
         ]

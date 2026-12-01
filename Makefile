@@ -19,7 +19,11 @@ TRIVY_IMAGE := aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a
 # registry is out of reach:
 #   TF_DOCKER_FLAGS="-v /path/mirror:/mirror:ro -v /path/mirror.tfrc:/mirror.tfrc:ro -e TF_CLI_CONFIG_FILE=/mirror.tfrc"
 TF_DOCKER_FLAGS ?=
-TF_RUN := docker run --rm $(TF_DOCKER_FLAGS) -v $(CURDIR)/infra:/infra -w /infra/bootstrap
+# The stacks of the infrastructure: the base of the account (D-178), the data that outlives
+# the sessions (D-189) and the system turned on and off (D-186). A recipe runs in the stack
+# named by the shell variable STACK, in the base when it is unset.
+INFRA_STACKS := bootstrap data system
+TF_RUN := docker run --rm $(TF_DOCKER_FLAGS) -v $(CURDIR)/infra:/infra -w /infra/$${STACK:-bootstrap}
 TERRAFORM := $(TF_RUN) $(TERRAFORM_IMAGE)
 # tflint --init asks the GitHub API for the plugin: with GITHUB_TOKEN set (CI), it is not
 # limited to the 60 anonymous calls an hour shared by every job of the runner's address (E-074).
@@ -141,14 +145,17 @@ test-e2e: ## End to end (T38.3): WIPES the compose volumes, then runs the README
 	docker compose down -v
 	$(UV) pytest -m e2e -s
 
-infra-check: ## Infrastructure without AWS (T39.1, T39.2): format, validate, tflint, Trivy (HIGH and CRITICAL block) and terraform test with a simulated provider
+infra-check: ## Infrastructure without AWS (T39.1, T39.2, T42, T45.1): format, then in every stack validate, tflint and terraform test with a simulated provider, and Trivy on all (HIGH and CRITICAL block)
 	$(TERRAFORM) fmt -check -recursive -diff /infra
-	$(TERRAFORM) init -backend=false -input=false
-	$(TERRAFORM) validate
-	$(TFLINT) --init
-	$(TFLINT) --format compact
-	docker run --rm $(TF_DOCKER_FLAGS) -v $(CURDIR)/infra:/infra:ro $(TRIVY_IMAGE) config --severity HIGH,CRITICAL --exit-code 1 --skip-dirs /infra/bootstrap/.terraform --skip-dirs /infra/.tflint.d /infra
-	$(TERRAFORM) test
+	set -e; for STACK in $(INFRA_STACKS); do \
+		echo "== infra/$$STACK"; \
+		$(TERRAFORM) init -backend=false -input=false; \
+		$(TERRAFORM) validate; \
+		$(TFLINT) --init; \
+		$(TFLINT) --format compact; \
+		$(TERRAFORM) test; \
+	done
+	docker run --rm $(TF_DOCKER_FLAGS) -v $(CURDIR)/infra:/infra:ro $(TRIVY_IMAGE) config --severity HIGH,CRITICAL --exit-code 1 $(foreach stack,$(INFRA_STACKS),--skip-dirs /infra/$(stack)/.terraform) --skip-dirs /infra/system/.build --skip-dirs /infra/.tflint.d /infra
 
 infra-drift: ## Drift of the base (T39.4): read-only plan with the role of GitHub, must show no change (needs AWS_ACCOUNT_ID, AWS_WEB_IDENTITY_TOKEN_FILE and TF_VAR_alert_email)
 	@test -n "$$AWS_ACCOUNT_ID" || { echo "set AWS_ACCOUNT_ID"; exit 1; }

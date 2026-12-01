@@ -1,0 +1,478 @@
+# T42 and T45.1: what the system plans, checked without AWS (D-186 to D-197), approved by
+# Juan on 2026-12-01. The provider is simulated: nothing is created and no credential is
+# needed. The values below stand in for what AWS would answer.
+
+mock_provider "aws" {
+  mock_data "aws_caller_identity" {
+    defaults = { account_id = "123456789012" }
+  }
+  mock_data "aws_s3_bucket" {
+    defaults = {
+      bucket = "credit-risk-data-123456789012"
+      arn    = "arn:aws:s3:::credit-risk-data-123456789012"
+    }
+  }
+  mock_data "aws_iam_policy" {
+    defaults = { arn = "arn:aws:iam::123456789012:policy/credit-risk-bootstrap/credit-risk-workload-boundary" }
+  }
+  mock_data "aws_ec2_managed_prefix_list" {
+    defaults = { id = "pl-4fa04526" }
+  }
+  mock_resource "aws_db_instance" {
+    defaults = {
+      address = "credit-risk.abc.eu-west-1.rds.amazonaws.com"
+      master_user_secret = [{
+        secret_arn    = "arn:aws:secretsmanager:eu-west-1:123456789012:secret:rds!db-1234-AbCdEf"
+        kms_key_id    = "arn:aws:kms:eu-west-1:123456789012:key/1234"
+        secret_status = "active"
+      }]
+    }
+  }
+  mock_resource "aws_iam_role" {
+    defaults = { arn = "arn:aws:iam::123456789012:role/credit-risk/mocked" }
+  }
+  mock_resource "aws_lambda_function" {
+    defaults = { arn = "arn:aws:lambda:eu-west-1:123456789012:function:credit-risk-killswitch" }
+  }
+  mock_resource "aws_ssm_parameter" {
+    defaults = { arn = "arn:aws:ssm:eu-west-1:123456789012:parameter/credit-risk/mocked" }
+  }
+  mock_resource "aws_lb" {
+    defaults = {
+      arn      = "arn:aws:elasticloadbalancing:eu-west-1:123456789012:loadbalancer/app/credit-risk/50dc6c495c0c9188"
+      dns_name = "internal-credit-risk-1234.eu-west-1.elb.amazonaws.com"
+    }
+  }
+  mock_resource "aws_lb_listener" {
+    defaults = { arn = "arn:aws:elasticloadbalancing:eu-west-1:123456789012:listener/app/credit-risk/50dc6c495c0c9188/f2f7dc8efc522ab2" }
+  }
+  mock_resource "aws_lb_target_group" {
+    defaults = { arn = "arn:aws:elasticloadbalancing:eu-west-1:123456789012:targetgroup/credit-risk/73e2d6bc24d8a067" }
+  }
+  mock_resource "aws_cloudwatch_metric_alarm" {
+    defaults = { arn = "arn:aws:cloudwatch:eu-west-1:123456789012:alarm:credit-risk-nat-traffic" }
+  }
+  mock_resource "aws_cloudwatch_log_group" {
+    defaults = { arn = "arn:aws:logs:eu-west-1:123456789012:log-group:/credit-risk/mocked" }
+  }
+  mock_resource "aws_cloudfront_function" {
+    defaults = { arn = "arn:aws:cloudfront::123456789012:function/credit-risk-password" }
+  }
+  mock_resource "aws_ecs_task_definition" {
+    defaults = { arn = "arn:aws:ecs:eu-west-1:123456789012:task-definition/credit-risk-mocked:1" }
+  }
+  mock_resource "aws_ecs_cluster" {
+    defaults = { arn = "arn:aws:ecs:eu-west-1:123456789012:cluster/credit-risk", id = "arn:aws:ecs:eu-west-1:123456789012:cluster/credit-risk" }
+  }
+  mock_resource "aws_service_discovery_service" {
+    defaults = { arn = "arn:aws:servicediscovery:eu-west-1:123456789012:service/srv-mocked" }
+  }
+  mock_resource "aws_cloudfront_distribution" {
+    defaults = { domain_name = "d111111abcdef8.cloudfront.net" }
+  }
+}
+
+variables {
+  session    = "gh-123456"
+  expires_at = "2026-12-03T18:00:00Z"
+  image_tag  = "sha-0123456789abcdef0123456789abcdef01234567"
+}
+
+# T42.1
+run "the_tasks_are_private_behind_one_nat_and_the_database_has_no_way_out" {
+  assert {
+    condition     = alltrue([for subnet in aws_subnet.app : subnet.map_public_ip_on_launch == false])
+    error_message = "The subnets of the tasks give no public address."
+  }
+  assert {
+    condition = (
+      length(aws_route_table.app.route) == 1
+      && one(aws_route_table.app.route).cidr_block == "0.0.0.0/0"
+      && one(aws_route_table.app.route).nat_gateway_id == aws_nat_gateway.main.id
+    )
+    error_message = "The tasks reach the internet only through the one NAT gateway."
+  }
+  assert {
+    condition     = length(aws_route_table.db.route) == 0
+    error_message = "The subnets of the database have no route out."
+  }
+  assert {
+    condition = (
+      aws_db_subnet_group.main.subnet_ids == toset(aws_subnet.db[*].id)
+      && alltrue([for association in aws_route_table_association.db : association.route_table_id == aws_route_table.db.id])
+    )
+    error_message = "The database lives in the subnets with no way out."
+  }
+  assert {
+    condition = (
+      aws_vpc_endpoint.s3.vpc_endpoint_type == "Gateway"
+      && aws_vpc_endpoint.s3.service_name == "com.amazonaws.eu-west-1.s3"
+      && aws_vpc_endpoint.s3.route_table_ids == toset([aws_route_table.app.id])
+    )
+    error_message = "The tasks reach S3 through its free gateway endpoint, not the NAT."
+  }
+  assert {
+    condition     = aws_nat_gateway.main.subnet_id == aws_subnet.public[0].id && aws_nat_gateway.main.allocation_id == aws_eip.nat.id
+    error_message = "The NAT gateway sits in a public subnet with its one address."
+  }
+}
+
+# T42.2
+run "only_cloudfront_reaches_the_internal_load_balancer_over_https_and_three_services_ask_a_password" {
+  assert {
+    condition     = aws_lb.main.internal && aws_lb.main.drop_invalid_header_fields
+    error_message = "The load balancer is internal."
+  }
+  assert {
+    condition = (
+      aws_vpc_security_group_ingress_rule.alb_from_cloudfront.prefix_list_id == "pl-4fa04526"
+      && aws_vpc_security_group_ingress_rule.alb_from_cloudfront.from_port == 80
+      && aws_vpc_security_group_ingress_rule.alb_from_cloudfront.to_port == 80
+      && aws_vpc_security_group_ingress_rule.alb_from_cloudfront.cidr_ipv4 == null
+    )
+    error_message = "The load balancer accepts only CloudFront's addresses."
+  }
+  assert {
+    condition = alltrue([
+      for distribution in aws_cloudfront_distribution.web :
+      one(distribution.default_cache_behavior).viewer_protocol_policy == "redirect-to-https"
+      && one(distribution.origin).vpc_origin_config[0].vpc_origin_id == aws_cloudfront_vpc_origin.alb.id
+    ])
+    error_message = "Every distribution sends HTTP to HTTPS and reaches the load balancer through the VPC origin."
+  }
+  assert {
+    condition = {
+      for name, distribution in aws_cloudfront_distribution.web :
+      name => length(one(distribution.default_cache_behavior).function_association)
+      } == {
+      api = 0, mlflow = 1, prefect = 1, grafana = 1
+    }
+    error_message = "MLflow, Prefect and Grafana ask for the password; the API has its own keys."
+  }
+  assert {
+    condition = alltrue([
+      for distribution in aws_cloudfront_distribution.web :
+      alltrue([for f in one(distribution.default_cache_behavior).function_association : f.event_type == "viewer-request" && f.function_arn == aws_cloudfront_function.password.arn])
+    ])
+    error_message = "The password is checked before any request goes on."
+  }
+  assert {
+    condition = (
+      strcontains(aws_cloudfront_function.password.code, sha256("Basic ${base64encode("credit-risk:${random_password.session["web-password"].result}")}"))
+      && !strcontains(aws_cloudfront_function.password.code, random_password.session["web-password"].result)
+    )
+    error_message = "The function keeps only the hash of the expected header, never the password."
+  }
+}
+
+# T42.3
+run "the_database_password_is_rds_own_and_no_task_holds_a_secret_in_clear" {
+  assert {
+    condition     = aws_db_instance.main.manage_master_user_password
+    error_message = "RDS makes and keeps the master password."
+  }
+  assert {
+    condition = alltrue(flatten([
+      for definition in aws_ecs_task_definition.task : [
+        for variable in jsondecode(definition.container_definitions)[0].environment : alltrue([
+          for secret in random_password.session : !strcontains(variable.value, secret.result)
+        ])
+      ]
+    ]))
+    error_message = "No secret of the session is in the environment of a task."
+  }
+  assert {
+    condition = alltrue(flatten([
+      for definition in aws_ecs_task_definition.task : [
+        for secret in jsondecode(definition.container_definitions)[0].secrets :
+        startswith(secret.valueFrom, "arn:aws:ssm:") || startswith(secret.valueFrom, "arn:aws:secretsmanager:")
+      ]
+    ]))
+    error_message = "Every secret of a task is a reference to Parameter Store or Secrets Manager."
+  }
+  assert {
+    condition = alltrue([
+      for name in ["POSTGRES_PASSWORD", "API_KEYS_PREDICT", "API_KEYS_ADMIN", "API_ADMIN_KEY", "API_PREDICT_KEY", "GRAFANA_DB_PASSWORD", "GF_SECURITY_ADMIN_PASSWORD"] :
+      alltrue([
+        for definition in aws_ecs_task_definition.task :
+        !contains([for variable in jsondecode(definition.container_definitions)[0].environment : variable.name], name)
+      ])
+    ])
+    error_message = "No password or key is passed as a plain variable."
+  }
+  assert {
+    condition     = alltrue([for parameter in aws_ssm_parameter.secret : parameter.type == "SecureString"])
+    error_message = "The secrets of the session are encrypted in Parameter Store."
+  }
+}
+
+# T42.4
+run "six_services_on_fargate_x86_from_ghcr_with_the_tag_of_a_commit_and_a_private_name" {
+  assert {
+    condition     = toset(keys(aws_ecs_service.service)) == toset(["api", "mlflow", "prefect", "worker", "clock", "grafana"])
+    error_message = "The six services of compose run in ECS."
+  }
+  assert {
+    condition = alltrue([
+      for definition in aws_ecs_task_definition.task :
+      can(regex("^ghcr\\.io/juangarridogarcia/credit-risk-(serve|train|grafana):sha-0123456789abcdef0123456789abcdef01234567$", jsondecode(definition.container_definitions)[0].image))
+    ])
+    error_message = "Every task runs an image of GHCR tagged with the commit, never latest."
+  }
+  assert {
+    condition = alltrue([
+      for definition in aws_ecs_task_definition.task :
+      definition.requires_compatibilities == toset(["FARGATE"])
+      && one(definition.runtime_platform).cpu_architecture == "X86_64"
+    ])
+    error_message = "Every task is for normal Fargate on x86 (D-192)."
+  }
+  assert {
+    condition     = alltrue([for service in aws_ecs_service.service : service.launch_type == "FARGATE" && try(length(service.capacity_provider_strategy), 0) == 0])
+    error_message = "Every service runs on normal Fargate, not Spot."
+  }
+  assert {
+    condition = alltrue([
+      for name, service in aws_ecs_service.service :
+      one(service.service_registries).registry_arn == aws_service_discovery_service.service[name].arn
+    ])
+    error_message = "Every service has its private name in Cloud Map."
+  }
+  assert {
+    condition = (
+      aws_service_discovery_private_dns_namespace.main.name == "credit-risk.local"
+      && alltrue([for s in aws_service_discovery_service.service : one(one(s.dns_config).dns_records).ttl == 10])
+    )
+    error_message = "The private names are <service>.credit-risk.local, with a TTL of 10 seconds (D-196)."
+  }
+}
+
+run "an_image_tag_that_is_not_a_commit_is_refused" {
+  command = plan
+
+  variables {
+    image_tag = "latest"
+  }
+
+  expect_failures = [var.image_tag]
+}
+
+# T42.5
+run "every_role_carries_the_boundary_and_each_task_has_only_its_own_permissions" {
+  assert {
+    condition = alltrue([
+      for role in concat(
+        [aws_iam_role.execution, aws_iam_role.killswitch, aws_iam_role.scheduler],
+        values(aws_iam_role.task),
+      ) :
+      role.permissions_boundary == "arn:aws:iam::123456789012:policy/credit-risk-bootstrap/credit-risk-workload-boundary"
+      && role.path == "/credit-risk/"
+    ])
+    error_message = "Every role of the system lives under credit-risk/ and carries the boundary of the base."
+  }
+  assert {
+    condition = {
+      for name, definition in aws_ecs_task_definition.task : name => definition.task_role_arn != null
+      } == {
+      api     = false, mlflow = true, prefect = false, worker = true, clock = true, grafana = false,
+      migrate = false, replay = false,
+    }
+    error_message = "Only MLflow, the worker and the clock have a role of their own."
+  }
+  assert {
+    condition = alltrue(flatten([
+      for policy in aws_iam_role_policy.task : [
+        for statement in jsondecode(policy.policy).Statement : [
+          for resource in flatten([statement.Resource]) :
+          resource == "arn:aws:s3:::credit-risk-data-123456789012"
+          || startswith(resource, "arn:aws:s3:::credit-risk-data-123456789012/sessions/gh-123456/")
+          || contains(["arn:aws:s3:::credit-risk-data-123456789012/raw/*", "arn:aws:s3:::credit-risk-data-123456789012/simulator/*"], resource)
+        ]
+      ]
+    ]))
+    error_message = "The tasks reach only the data bucket: their session, the source and its prepared copy."
+  }
+  assert {
+    condition = alltrue([
+      for statement in jsondecode(aws_iam_role_policy.task["mlflow"].policy).Statement :
+      alltrue([for resource in flatten([statement.Resource]) : resource == "arn:aws:s3:::credit-risk-data-123456789012" || startswith(resource, "arn:aws:s3:::credit-risk-data-123456789012/sessions/gh-123456/mlflow/")])
+    ])
+    error_message = "MLflow reaches only the artefacts of its session."
+  }
+  assert {
+    condition = !anytrue([
+      for statement in jsondecode(aws_iam_role_policy.task["flow"].policy).Statement :
+      contains(flatten([statement.Action]), "s3:PutObject") && contains(flatten([statement.Resource]), "arn:aws:s3:::credit-risk-data-123456789012/raw/*")
+    ])
+    error_message = "No task can change the source of the world."
+  }
+}
+
+# T42.6
+run "nothing_of_the_system_is_public_but_cloudfront" {
+  assert {
+    condition     = alltrue([for service in aws_ecs_service.service : one(service.network_configuration).assign_public_ip == false])
+    error_message = "No task gets a public address."
+  }
+  assert {
+    condition     = alltrue([for service in aws_ecs_service.service : toset(one(service.network_configuration).subnets) == toset(aws_subnet.app[*].id)])
+    error_message = "Every task runs in the private subnets."
+  }
+  assert {
+    condition     = aws_db_instance.main.publicly_accessible == false && aws_db_instance.main.storage_encrypted
+    error_message = "The database is not public, and is encrypted."
+  }
+  assert {
+    condition     = alltrue([for subnet in aws_subnet.public : subnet.map_public_ip_on_launch == false])
+    error_message = "Not even the public subnets give an address by themselves."
+  }
+  assert {
+    condition     = aws_vpc_security_group_ingress_rule.db_from_app.referenced_security_group_id == aws_security_group.app.id
+    error_message = "The database answers only the tasks."
+  }
+}
+
+# T42.8 (with tests/unit/test_infra.py, which keeps the list of the types of resource)
+run "what_costs_money_has_a_fixed_size" {
+  assert {
+    condition = (
+      aws_db_instance.main.instance_class == "db.t4g.micro"
+      && aws_db_instance.main.multi_az == false
+      && aws_db_instance.main.allocated_storage == 20
+      && aws_db_instance.main.max_allocated_storage == 0
+      && aws_db_instance.main.storage_type == "gp3"
+      && aws_db_instance.main.performance_insights_enabled == false
+      && aws_db_instance.main.monitoring_interval == 0
+    )
+    error_message = "One micro database in one zone, 20 GB that never grow."
+  }
+  assert {
+    condition     = alltrue([for service in aws_ecs_service.service : service.desired_count == 1])
+    error_message = "One copy of each service."
+  }
+  assert {
+    condition     = sum([for name in keys(aws_ecs_service.service) : aws_ecs_task_definition.task[name].cpu]) <= 4096
+    error_message = "The services use at most 4 vCPU in all."
+  }
+  assert {
+    condition     = sum([for name in keys(aws_ecs_service.service) : aws_ecs_task_definition.task[name].memory]) <= 9216
+    error_message = "The services use at most 9 GB in all."
+  }
+  assert {
+    condition     = alltrue([for group in concat(values(aws_cloudwatch_log_group.task), [aws_cloudwatch_log_group.killswitch]) : group.retention_in_days == 7])
+    error_message = "The logs are kept 7 days."
+  }
+  assert {
+    condition     = aws_lambda_function.killswitch.memory_size == 128 && aws_lambda_function.killswitch.reserved_concurrent_executions == 1
+    error_message = "The kill switch is the smallest function, one at a time."
+  }
+  assert {
+    condition     = aws_cloudfront_distribution.web["api"].price_class == "PriceClass_100"
+    error_message = "CloudFront serves from its cheapest edges."
+  }
+  assert {
+    condition     = one(aws_ecs_cluster.main.setting).name == "containerInsights" && one(aws_ecs_cluster.main.setting).value == "disabled"
+    error_message = "No Container Insights."
+  }
+}
+
+run "while_the_database_is_migrated_no_service_runs" {
+  variables {
+    services_running = false
+  }
+
+  assert {
+    condition     = alltrue([for service in aws_ecs_service.service : service.desired_count == 0])
+    error_message = "The first apply starts no service."
+  }
+}
+
+# T42.9
+run "everything_is_destroyed_without_a_hand_and_leaves_nothing_behind" {
+  assert {
+    condition = (
+      aws_db_instance.main.deletion_protection == false
+      && aws_db_instance.main.skip_final_snapshot
+      && aws_db_instance.main.backup_retention_period == 0
+      && aws_db_instance.main.delete_automated_backups
+    )
+    error_message = "The database is deleted with no snapshot and no backup kept."
+  }
+  assert {
+    condition     = aws_lb.main.enable_deletion_protection == false
+    error_message = "The load balancer can be deleted."
+  }
+  assert {
+    condition     = toset(keys(aws_cloudwatch_log_group.task)) == toset(keys(aws_ecs_task_definition.task))
+    error_message = "Terraform makes the log group of every task, so a destroy deletes it (ECS would leave its own)."
+  }
+  assert {
+    condition = alltrue([
+      for name, definition in aws_ecs_task_definition.task :
+      jsondecode(definition.container_definitions)[0].logConfiguration.options["awslogs-group"] == aws_cloudwatch_log_group.task[name].name
+      && !contains(keys(jsondecode(definition.container_definitions)[0].logConfiguration.options), "awslogs-create-group")
+    ])
+    error_message = "Every task logs to the group Terraform made."
+  }
+  assert {
+    condition     = alltrue([for s in aws_service_discovery_service.service : s.force_destroy])
+    error_message = "The private names are deleted even with tasks registered."
+  }
+  assert {
+    condition     = alltrue([for name, definition in aws_ecs_task_definition.task : contains(flatten([for variable in jsondecode(definition.container_definitions)[0].environment : variable.value]), "s3://credit-risk-data-123456789012/sessions/gh-123456") if contains(["worker", "clock"], name)])
+    error_message = "The files of the session go under sessions/, which expire by themselves (infra/data)."
+  }
+}
+
+# T45.1
+run "the_kill_switch_runs_an_hour_after_the_end_or_on_heavy_traffic_and_stops_only_the_system" {
+  assert {
+    condition = (
+      aws_scheduler_schedule.killswitch.schedule_expression == "at(2026-12-03T19:00:00)"
+      && aws_scheduler_schedule.killswitch.schedule_expression_timezone == "UTC"
+      && one(aws_scheduler_schedule.killswitch.flexible_time_window).mode == "OFF"
+    )
+    error_message = "The schedule runs exactly one hour after the session should have ended."
+  }
+  assert {
+    condition = (
+      aws_cloudwatch_metric_alarm.nat_traffic.threshold == 10737418240
+      && aws_cloudwatch_metric_alarm.nat_traffic.comparison_operator == "GreaterThanThreshold"
+      && [for q in aws_cloudwatch_metric_alarm.nat_traffic.metric_query : one(q.metric).period if try(length(q.metric), 0) > 0] == [3600, 3600]
+    )
+    error_message = "The alarm fires above 10 GB through the NAT in an hour."
+  }
+  assert {
+    condition = (
+      one(aws_scheduler_schedule.killswitch.target).arn == aws_lambda_function.killswitch.arn
+      && aws_cloudwatch_metric_alarm.nat_traffic.alarm_actions == toset([aws_lambda_function.killswitch.arn])
+      && aws_lambda_permission.alarm.source_arn == aws_cloudwatch_metric_alarm.nat_traffic.arn
+    )
+    error_message = "The schedule and the alarm call the same function."
+  }
+  assert {
+    condition = alltrue([
+      for statement in jsondecode(aws_iam_role_policy.killswitch.policy).Statement :
+      statement.Sid != "StopOnlyTheSystem" || statement.Condition.StringEquals["aws:ResourceTag/Stack"] == "system"
+    ])
+    error_message = "The function may stop or delete only what carries the tag of the system."
+  }
+  assert {
+    condition = !anytrue(flatten([
+      for statement in jsondecode(aws_iam_role_policy.killswitch.policy).Statement : [
+        for action in flatten([statement.Action]) : startswith(action, "s3:") || startswith(action, "iam:") || startswith(action, "budgets:")
+      ]
+    ]))
+    error_message = "The function can never touch the data bucket or the base."
+  }
+}
+
+run "an_end_that_is_not_a_utc_time_is_refused" {
+  command = plan
+
+  variables {
+    expires_at = "in 4 hours"
+  }
+
+  expect_failures = [var.expires_at]
+}
