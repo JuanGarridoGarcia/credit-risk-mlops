@@ -89,6 +89,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-079](#e-079) | 2026-12-01 | 7.2 | The replay of `aws-up` did not wait for the replay: the start reported success while the world was still being lived | Major |
 | [E-080](#e-080) | 2026-12-01 | 7.2 | A photo restored into a new RDS would have lost Grafana's role, its grants and its limits: they belong to the server, not to the dump | Major |
 | [E-081](#e-081) | 2026-12-01 | 7.2 | A destroy would fail while a one-off task still ran: ECS does not delete a cluster that runs one, and Terraform does not know it | Major |
+| [E-082](#e-082) | 2026-12-01 | 7.2 | pip-audit stopped a pull request of Dependabot: a new vulnerability in `semver`, which Prefect brings, already on main | Minor |
 
 ## Errors
 
@@ -901,3 +902,13 @@ Date: 2026-12-01 · Step: 7.2 PR 2b · Severity: major (caught before any use)
 - **Cause**: a task started with `RunTask` belongs to no service, so Terraform does not know it, and ECS refuses to delete a cluster that still runs one. A job cut while such a task ran would leave its destroy failing, and the system on until the kill switch. The first fix found two more leaks in itself: stopping every task also stopped those of the services, which ECS starts again at once, pulling their image through the NAT (about 7 GB, 0.35 USD, per destroy); and a failure to stop them stopped `make` before the destroy.
 - **Fix**: before every destroy (`make aws-system-destroy`, the one path of every workflow) `ci.aws stop-tasks` stops the one-off tasks only, and waits for them; if it fails, the destroy runs anyway and any task left makes it fail, which the alert reports. A task past its limit is stopped by the command that waits for it.
 - **Prevention**: T43.8.
+
+<a id="e-082"></a>
+### E-082 pip-audit stopped a pull request of Dependabot: a new vulnerability in `semver`, which Prefect brings, already on main
+
+Date: 2026-12-01 · Step: 7.2 · Severity: minor
+
+- **Symptom**: on Dependabot's #37 (six Python packages up), every test passed and the job `dependencies (pip-audit)` failed: `semver 3.1.2 CVE-2026-140095, fix 3.1.3`.
+- **Cause**: a vulnerability published after the last scan, in `semver`, which the project does not use directly; Prefect requires it (`semver>=3.0.4`). #37 does not change it: main locks the same 3.1.2, so the weekly scan of Monday would have failed too.
+- **Fix**: `uv lock --upgrade-package semver==3.1.3`, the patch with the fix and nothing more (Juan chose it over 3.2.0, the newest, and over an exception with a date, since the fix exists). `make audit` finds nothing after it.
+- **Prevention**: none needed; pip-audit on every change of `uv.lock` and every Monday is the brake of D-029 doing its job.
