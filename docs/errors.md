@@ -85,6 +85,10 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-075](#e-075) | 2026-12-01 | 7.2 | The base merged in PR #33 would have stopped the system from being created: its role could not reach CloudFront or Route 53, nor give roles to the kill switch | Major |
 | [E-076](#e-076) | 2026-12-01 | 7.2 | T22.4 failed in the cloud machine before any image was published: it spoke to its registry before the registry listened | Minor |
 | [E-077](#e-077) | 2026-12-01 | 7.2 | In CI, B6 failed inside the test image: the Terraform test files were not in the build context | Minor |
+| [E-078](#e-078) | 2026-12-01 | 7.2 | `aws-up` destroyed the system only on a failure: a run cancelled or cut by its time limit would have left it on | Major |
+| [E-079](#e-079) | 2026-12-01 | 7.2 | The replay of `aws-up` did not wait for the replay: the start reported success while the world was still being lived | Major |
+| [E-080](#e-080) | 2026-12-01 | 7.2 | A photo restored into a new RDS would have lost Grafana's role, its grants and its limits: they belong to the server, not to the dump | Major |
+| [E-081](#e-081) | 2026-12-01 | 7.2 | A destroy would fail while a one-off task still ran: ECS does not delete a cluster that runs one, and Terraform does not know it | Major |
 
 ## Errors
 
@@ -857,3 +861,43 @@ Date: 2026-12-01 · Step: 7.2 PR 2a (PR #35) · Severity: minor
 - **Cause**: this pull request extended B6 to the runs of `infra/*/tests/*.tftest.hcl`. The test stage copies `infra`, but `.dockerignore` only lets in `infra/**/*.tf`, so the `.tftest.hcl` files never reached the image. The same family as E-071 and E-073, through `.dockerignore` this time.
 - **Fix**: `.dockerignore` lets in `infra/*/tests/*.tftest.hcl`, with a comment naming B6. They never reach the images that are shipped. Checked by building the test stage and running B6 inside it: 1 passed.
 - **Prevention**: the job `image` caught it before the merge, as designed (D-174). A unit test that reads a new kind of file must let it through `.dockerignore` and copy it in the test stage; running `make test-image` before opening the pull request would have found it.
+
+<a id="e-078"></a>
+### E-078 `aws-up` destroyed the system only on a failure: a run cancelled or cut by its time limit would have left it on
+
+Date: 2026-12-01 · Step: 7.2 PR 2b · Severity: major (caught before any use)
+
+- **Symptom**: none in AWS; found in the review of the tests of PR 2b, looking for where money could leak. The step that destroys everything in `aws-up` ran only `if: failure()`.
+- **Cause**: GitHub does not count a run cancelled by hand, or a job cut by its `timeout-minutes`, as a failure: `failure()` is false, so the destroy and the alert were skipped and the half-made system stayed on until the hourly turn-off or the kill switch. The same in `aws-down`, `aws-ttl` and `aws-data`, whose alert also ran only on a failure.
+- **Fix**: the session (now `aws-session`) destroys on `failure() || cancelled()`, and a chunk of a build always at its end; every workflow of the system alerts on `failure() || cancelled()`. Every step has its own time limit and all of them, the destroy included, fit in the job (T46.7), so a slow step fails and the destroy still has its time instead of being cut with the job.
+- **Prevention**: T43.3 to T43.5 check the conditions; T46.7 checks the limits.
+
+<a id="e-079"></a>
+### E-079 The replay of `aws-up` did not wait for the replay: the start reported success while the world was still being lived
+
+Date: 2026-12-01 · Step: 7.2 PR 2b · Severity: major (caught before any use)
+
+- **Symptom**: none in AWS; found in the same review. The one-off task `replay` ran `prefect deployment run replay/replay`, which only creates the run and ends.
+- **Cause**: without `--watch`, the Prefect command does not wait for the flow, so the task ended at once with code 0 whatever the replay did. `aws-up` would report a system at T0 that was not there, and a chunk of a build would save a photo before living its year.
+- **Fix**: the task runs `prefect deployment run ... --watch --watch-timeout <limit>`, which waits and ends with an error unless the run completed (checked in Prefect's code). The limit is a variable of Terraform, below that of the command that waits for the task, below that of its step. A task past its limit is stopped (E-081).
+- **Prevention**: T46.4 checks the command in Terraform; T46.7 checks that each limit gives up before the next one.
+
+<a id="e-080"></a>
+### E-080 A photo restored into a new RDS would have lost Grafana's role, its grants and its limits: they belong to the server, not to the dump
+
+Date: 2026-12-01 · Step: 7.2 PR 2b · Severity: major (caught before any use)
+
+- **Symptom**: none; found while designing the restore of D-200. Grafana reads the database with its own role, `grafana_reader`, created by a migration with a 30 s limit and read-only transactions (D-155).
+- **Cause**: a role, and the settings given to it with `ALTER ROLE`, belong to the whole Postgres server, not to a database, so `pg_dump` does not carry them. The dump keeps the grants to the role, which fail to restore if the role does not exist; and in a new RDS it does not.
+- **Fix**: the restore creates the role, with the same limits as the migration, before restoring the dumps, which keep their grants; the migration then gives it its login of the session.
+- **Prevention**: T46.2 restores into another Postgres server and checks that Grafana reads with its new login, within its limit, and can neither write nor read outside its grants.
+
+<a id="e-081"></a>
+### E-081 A destroy would fail while a one-off task still ran: ECS does not delete a cluster that runs one, and Terraform does not know it
+
+Date: 2026-12-01 · Step: 7.2 PR 2b · Severity: major (caught before any use)
+
+- **Symptom**: none in AWS; found while writing the build of the photo, which runs long one-off tasks (restore, replay, save).
+- **Cause**: a task started with `RunTask` belongs to no service, so Terraform does not know it, and ECS refuses to delete a cluster that still runs one. A job cut while such a task ran would leave its destroy failing, and the system on until the kill switch. The first fix found two more leaks in itself: stopping every task also stopped those of the services, which ECS starts again at once, pulling their image through the NAT (about 7 GB, 0.35 USD, per destroy); and a failure to stop them stopped `make` before the destroy.
+- **Fix**: before every destroy (`make aws-system-destroy`, the one path of every workflow) `ci.aws stop-tasks` stops the one-off tasks only, and waits for them; if it fails, the destroy runs anyway and any task left makes it fail, which the alert reports. A task past its limit is stopped by the command that waits for it.
+- **Prevention**: T43.8.

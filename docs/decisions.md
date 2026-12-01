@@ -206,6 +206,15 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-196](#d-196) | 2026-12-01 | 7.2 | The services find each other by private DNS names of Cloud Map | Active |
 | [D-197](#d-197) | 2026-12-01 | 7.2 | A kill switch inside AWS stops what costs if GitHub did not turn the system off, or if the NAT moves too much | Active |
 | [D-198](#d-198) | 2026-12-01 | 7.2 | Grafana stays on 12.4; the major version 13 of Dependabot is closed for now | Active |
+| [D-199](#d-199) | 2026-12-01 | 7.2 | The photo of the system lives up to 2018-10; the demo lives November and December live | Active |
+| [D-200](#d-200) | 2026-12-01 | 7.2 | The databases of the photo are a pg_dump in the data bucket, restored by a one-off task at each start | Active |
+| [D-201](#d-201) | 2026-12-01 | 7.2 | The files of the photo are read-only under golden/; each session gets a copy made by S3 in its own folder | Active |
+| [D-202](#d-202) | 2026-12-01 | 7.2 | The photo is built in five chunks of a year, each a session of its own | Active |
+| [D-203](#d-203) | 2026-12-01 | 7.2 | Photos are versions with a manifest; a pointer moves to a new one only after the whole build, and the last two are kept | Active |
+| [D-204](#d-204) | 2026-12-01 | 7.2 | aws-up starts from the current photo by default, or from T0 | Active |
+| [D-205](#d-205) | 2026-12-01 | 7.2 | While a photo is built, the clock has 4 vCPU and 8 GB | Active |
+| [D-206](#d-206) | 2026-12-01 | 7.2 | Each chunk of a build saves its own version of the photo | Active |
+| [D-207](#d-207) | 2026-12-01 | 7.2 | Every session checks the quota of Fargate of the account before creating anything | Active |
 
 ## Decisions
 
@@ -2352,3 +2361,102 @@ Date: 2026-12-01 · Step: 7.2 · Status: Active
 - **Alternatives considered**: (B) merge it, moving the image to 13.3.2 with about twelve more exceptions; (C) 13.3.2 without the bundled plugins it does not use: fewer findings, but a new test to approve and more to maintain.
 - **Why**: chosen by Juan. 13 fixes none of the findings and adds new ones; waiting costs nothing and avoids clashing with this pull request.
 - **Consequences**: the exceptions of 12.4.16 keep their dates; when they expire, or when 13 comes on the Dockerfile, option C is the first to look at.
+
+<a id="d-199"></a>
+### D-199 The photo of the system lives up to 2018-10; the demo lives November and December live
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: D-191 keeps a golden state lived once from 2014 to 2018. The months the interviewer sees advance live after it; the photo had to stop somewhere. Measured in the cloud machine: about 6 minutes a month, 5 h 50 the whole exam.
+- **Decision**: the photo reaches 2018-10, so the October retraining is inside it; the demo advances 2018-11 and 2018-12 live, about 5 to 10 minutes each (to be measured in AWS, T47.3).
+- **Alternatives considered**: the photo at 2018-12, with nothing left to show live; at an earlier month, with more waiting in front of the interviewer.
+- **Why**: chosen by Juan. Two live months show the system working without long waits.
+- **Consequences**: the pointer moves only to a photo of 2018-10 (T46.8).
+
+<a id="d-200"></a>
+### D-200 The databases of the photo are a pg_dump in the data bucket, restored by a one-off task at each start
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: the photo must hold the three databases of the system (its own, MLflow's and Prefect's) and come back in a new RDS at each start.
+- **Decision**: (B) `pg_dump` in the custom format, without owners, of each database into the data bucket, with its hash; a one-off task of the train image restores them with `pg_restore` at `aws-up`. The tools come from the official Postgres image of the same major version (T46.5).
+- **Alternatives considered**: (A) an RDS snapshot: restoring creates a new instance, outside Terraform's plan, and snapshots cost while kept; (C) replaying the five years at each start: hours.
+- **Why**: chosen by Juan. Portable, cheap to keep, and tested locally against Postgres (T46.1, T46.2).
+- **Consequences**: the role Grafana reads with belongs to the server, not to a database, so the restore creates it before the dumps (E-080). If the restore takes more than 30 minutes in AWS (T47.2), this is discussed again.
+
+<a id="d-201"></a>
+### D-201 The files of the photo are read-only under golden/; each session gets a copy made by S3 in its own folder
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: the files of a session (landing, training sets, MLflow artefacts) live in `sessions/<session>/`, which expires after 2 days (D-189). MLflow stores its artefact addresses as `mlflow-artifacts:/`, relative to the destination of the server, so they do not depend on the folder.
+- **Decision**: (A) the photo's files live under `golden/<version>/files/`; each start copies them, by S3 itself, into the folder of its session. Only the task that restores a photo can read it, and only the task that saves one can write it; no service reaches `golden/` (T46.4).
+- **Alternatives considered**: (B) the services read the photo in place: a running system could change it.
+- **Why**: chosen by Juan. The photo cannot be damaged by a session, and the copy costs nothing (it never leaves S3).
+- **Consequences**: each session's copy expires with its folder.
+
+<a id="d-202"></a>
+### D-202 The photo is built in five chunks of a year, each a session of its own
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: GitHub stops a job after 6 hours, and living 2014-01 to 2018-10 takes about that long in the cloud machine, more in AWS.
+- **Decision**: (B) one workflow, `aws-golden`, with five chained jobs, one per year: each turns a session on through the same path as `aws-up`, restores the photo of the one before (the first starts from T0), replays its year, saves its photo and is destroyed. The only new piece is the save.
+- **Alternatives considered**: (A) one long session outside GitHub (a task in AWS that drives itself): a second path to keep; (C) a self-hosted runner: something always on.
+- **Why**: chosen by Juan. Reuses the tested path, and a chunk that fails costs one year, not five.
+- **Consequences**: every step of a session has a time limit, and all of them, the destroy included, fit in the job (T46.7). A chunk asks for 6 hours, the most its job can last.
+
+<a id="d-203"></a>
+### D-203 Photos are versions with a manifest; a pointer moves to a new one only after the whole build, and the last two are kept
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: a build can fail halfway, and a demo must never start from half a photo.
+- **Decision**: (B) each build writes `golden/<version>/` with a manifest written last (commit, month, hash of each dump, size of each file); `golden/current.json` points to the photo the demos use and moves only after the whole build ended well; the current photo and the one before are kept; builds are started by hand. The summary of `aws-up` shows the photo, its commit and its age, and the migrations the photo lacks are applied on top.
+- **Alternatives considered**: (A) one fixed folder, overwritten: a failed build breaks the demos; (C) rebuilt by itself on every change of main: hours of AWS that nobody asked for.
+- **Why**: chosen by Juan. A failed build never touches what the demos use, and costs only when Juan decides.
+- **Consequences**: the version is the run's id, so "Re-run failed jobs" continues the same build. `aws-golden` asks for the word `build` and refuses to build again for the commit of the current photo unless forced (T46.9).
+
+<a id="d-204"></a>
+### D-204 aws-up starts from the current photo by default, or from T0
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: a demo starts from the photo; developing and checking the system still needs the start from T0 of PR 2a.
+- **Decision**: (B) `aws-up` has an input `start`: `golden` (default) restores the current photo; `t0` replays up to T0 as before. With `golden` and no whole photo, it fails before writing the end of the session, so nothing is created.
+- **Alternatives considered**: (A) only from the photo; (C) two workflows.
+- **Why**: chosen by Juan. One workflow, and the old path stays tested.
+- **Consequences**: T46.6.
+
+<a id="d-205"></a>
+### D-205 While a photo is built, the clock has 4 vCPU and 8 GB
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: in ECS the clock runs the monthly flow, training included (E-056), with 1 vCPU. The training uses 4 threads (`THREADS = 4`) and 50 trials, and the times measured (about 70 minutes a year) are from a machine with 4 cores. With 1 vCPU a year would take 2.5 to 4.5 hours, more than the 140 minutes a chunk gives the replay.
+- **Decision**: (A) while a photo is built (a session that saves one), the clock has 4 vCPU and 8 GB; the demos keep 1 vCPU and 3 GB.
+- **Alternatives considered**: (B) 4 vCPU always, demos included: faster live months, about 0.14 USD an hour more in every demo; (C) keep 1 vCPU and measure first: if it does not fit, chunks paid for nothing.
+- **Why**: chosen by Juan. The build costs about 0.14 USD an hour more but ends sooner, and every hour saved of the whole system (about 0.31 USD) pays for it; the demos cost the same.
+- **Consequences**: T42.8 allows that size only in a build, and T46.4 checks it. T47.3 measures a live month with 1 vCPU, which decides whether the demos need more.
+
+<a id="d-206"></a>
+### D-206 Each chunk of a build saves its own version of the photo
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: in D-203 the five chunks saved into the same version: each restored the photo of the one before and overwrote it. A save starts by deleting the manifest, so a save cut halfway would leave neither the photo before nor its own whole, and the build would start again from 2014 (about 7 USD lost).
+- **Decision**: (B) chunks 1 to 4 save `v<run>-1` to `v<run>-4`, the last one `v<run>`. Each chunk reads only the photo of the one before and writes only its own, and IAM enforces it. Pruning keeps the current photo and the newest other of 2018-10, and deletes the chunks and the remains of failed builds.
+- **Alternatives considered**: (A) one version for all: simpler, but a cut save costs the whole build.
+- **Why**: chosen by Juan. A cut save never breaks anything, and running the failed chunk again continues from the one before.
+- **Consequences**: the chunk photos take a few GB until the next successful build prunes them (cents a month). T46.7, T46.8.
+
+<a id="d-207"></a>
+### D-207 Every session checks the quota of Fargate of the account before creating anything
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: AWS limits the vCPU of Fargate an account may run at once, and new accounts sometimes get a low limit. A chunk of a build runs up to about 8 vCPU at once (the services with the clock of D-205, and a one-off task), a demo about 5. With a lower quota the clock never starts, the wait fails after 20 minutes, and the session is paid for nothing; a build could never end.
+- **Decision**: (A) before writing the end of the session, a step reads the quota (Service Quotas, read only; AWS's default when it was never changed) and refuses below 8 vCPU for a chunk and 5 for a demo, saying how to ask for more.
+- **Alternatives considered**: (B) only a note in the README to check it before the first build.
+- **Why**: chosen by Juan. A second per start turns a paid failure into a free refusal.
+- **Consequences**: T46.11 checks the step and, in Terraform, that each kind of session fits in its number. Raising the quota is free and asked once in Service Quotas.

@@ -194,6 +194,9 @@ aws-system-apply: aws-check ## Create or update the system in AWS (TF_VAR_sessio
 	STACK=system && $(TF_AWS) output -json > infra/system/outputs.json
 
 aws-system-destroy: aws-check ## Destroy the system in AWS, never the data (T43.4); nothing to do if its state is empty
+	@# Never in the way of the destroy (E-081): if the tasks cannot be stopped, the destroy
+	@# still runs, and fails on the cluster if one is left, which the alert reports.
+	uv run --frozen python -m ci.aws stop-tasks || echo "::warning::the one-off tasks could not be stopped"
 	STACK=system && $(TF_AWS) $(TF_INIT_AWS)
 	$(TF_DESTROY_VARS) && STACK=system && resources="$$($(TF_AWS) state list)" && if [ -z "$$resources" ]; then \
 		echo "the state of the system is empty: nothing to destroy"; \

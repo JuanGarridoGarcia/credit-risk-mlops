@@ -2,6 +2,11 @@
 # each, from the images main published in GHCR with the tag of a commit (T42.4).
 
 locals {
+  # A session that starts from a photo restores it before anything else; a session that
+  # saves one is a chunk of a build (D-202, D-204).
+  restoring = var.photo_version != ""
+  building  = var.save_version != ""
+
   images = {
     serve   = "${var.registry}/credit-risk-serve:${var.image_tag}"
     train   = "${var.registry}/credit-risk-train:${var.image_tag}"
@@ -46,7 +51,9 @@ locals {
   }
 
   # Size of each task: 3.5 vCPU and 8.5 GB in all (T42.8). The clock runs the monthly flow
-  # in its own process, training included (E-056), so it has the most memory.
+  # in its own process, training included (E-056), so it has the most memory. While a
+  # photo is built it has the 4 vCPU and 8 GB the training was measured with (4 threads,
+  # D-205): with 1 vCPU a year would not fit in a chunk.
   services = {
     api = {
       image   = local.images.serve
@@ -110,8 +117,8 @@ locals {
     clock = {
       image   = local.images.train
       command = ["python", "-m", "credit_risk.simulator.clock", "serve"]
-      cpu     = 1024
-      memory  = 3072
+      cpu     = local.building ? 4096 : 1024
+      memory  = local.building ? 8192 : 3072
       role    = "flow"
       env     = merge(local.postgres, local.flow_files)
       secrets = merge(local.postgres_password, {
@@ -151,32 +158,75 @@ locals {
     }
   }
 
-  # Tasks run once by the workflows, not services: the migrations before anything starts,
-  # and the replay of the world up to T0 once everything runs.
-  one_off = {
-    migrate = {
-      image   = local.images.train
-      command = ["python", "-m", "credit_risk.migrate"]
-      cpu     = 512
-      memory  = 1024
-      role    = null
-      env     = merge(local.postgres, { POSTGRES_SSLMODE = "require" })
-      secrets = merge(local.postgres_password, {
-        GRAFANA_DB_PASSWORD = aws_ssm_parameter.secret["grafana-db-password"].arn
-      })
-      health = null
-    }
-    replay = {
-      image   = local.images.train
-      command = ["prefect", "deployment", "run", "replay/replay", "--param", "until=${var.sim_t0}"]
-      cpu     = 256
-      memory  = 512
-      role    = null
-      env     = { PREFECT_API_URL = local.url.prefect }
-      secrets = {}
-      health  = null
-    }
-  }
+  # What the photo tasks need: the database, as the migrations reach it, and the folder of
+  # the session (D-200, D-201).
+  golden = merge(local.postgres, {
+    DATA_LOCATION    = local.session_root
+    POSTGRES_SSLMODE = "require"
+  })
+
+  # Tasks run once by the workflows, not services: the photo restored before anything
+  # else, the migrations before any service starts (on top of the photo, D-203), the
+  # replay of the world once everything runs, and the photo saved at the end of a chunk.
+  one_off = merge(
+    {
+      migrate = {
+        image   = local.images.train
+        command = ["python", "-m", "credit_risk.migrate"]
+        cpu     = 512
+        memory  = 1024
+        role    = null
+        env     = merge(local.postgres, { POSTGRES_SSLMODE = "require" })
+        secrets = merge(local.postgres_password, {
+          GRAFANA_DB_PASSWORD = aws_ssm_parameter.secret["grafana-db-password"].arn
+        })
+        health = null
+      }
+      # Waits for the run to end and fails unless it completed (E-079), within its limit.
+      replay = {
+        image = local.images.train
+        command = [
+          "prefect", "deployment", "run", "replay/replay", "--param", "until=${var.replay_to}",
+          "--watch", "--watch-timeout", tostring(var.replay_minutes * 60),
+        ]
+        cpu     = 256
+        memory  = 512
+        role    = null
+        env     = { PREFECT_API_URL = local.url.prefect }
+        secrets = {}
+        health  = null
+      }
+    },
+    local.restoring ? {
+      restore = {
+        image   = local.images.train
+        command = ["python", "-m", "credit_risk.simulator.golden", "restore", "--version", var.photo_version]
+        cpu     = 1024
+        memory  = 2048
+        role    = "restore"
+        env     = local.golden
+        secrets = local.postgres_password
+        health  = null
+      }
+    } : {},
+    local.building ? {
+      save = {
+        image   = local.images.train
+        command = ["python", "-m", "credit_risk.simulator.golden", "save", "--version", var.save_version]
+        cpu     = 1024
+        memory  = 2048
+        role    = "save"
+        env = merge(local.golden, {
+          # The share of its storage the databases may fill (T46.10), and the commit the
+          # photo was made with (D-203).
+          DB_STORAGE_GB      = tostring(aws_db_instance.main.allocated_storage)
+          CREDIT_RISK_COMMIT = trimprefix(var.image_tag, "sha-")
+        })
+        secrets = local.postgres_password
+        health  = null
+      }
+    } : {},
+  )
 
   tasks = merge(local.services, local.one_off)
 }

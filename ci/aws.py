@@ -8,6 +8,10 @@ the Makefile; this module holds the rest, so it can be tested without AWS:
   anything is created, and the decision of the hourly workflow (T43.2, T43.3).
 - ``run-task`` and ``wait``: the one-off tasks of a start (migrations, replay), and the
   wait for a healthy system, both with a time limit (T43.3).
+- ``quota``: whether the account may run the tasks of a session on Fargate (T46.11).
+- ``may-build``: whether a build of the photo may start (T46.9).
+- ``stop-tasks``: before every destroy, the one-off tasks still running are stopped,
+  since ECS cannot delete a cluster that runs one (E-081).
 - ``sweep``: after every destroy, what of the system is left in AWS, by its tags and by
   the kinds of resource that cost, in Ireland and in us-east-1 (T43.4).
 
@@ -20,6 +24,9 @@ Usage (from the root of the repository)::
     python -m ci.aws expired session.json         # exit 0: expired, 3: still on
     python -m ci.aws run-task --outputs out.json --task migrate --timeout 900
     python -m ci.aws wait --outputs out.json --timeout 1800
+    python -m ci.aws quota --kind build           # before anything is created
+    python -m ci.aws stop-tasks                   # before a destroy
+    python -m ci.aws may-build --confirm build --force false --pointer current.json --commit abc1234
     python -m ci.aws sweep                        # exit 0: nothing left, 1: something
 """
 
@@ -34,6 +41,8 @@ from collections.abc import Callable, Iterable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Final
+
+from botocore.exceptions import WaiterError
 
 #: The longest session (D-184): the hourly workflow destroys anything that claims more.
 MAX_HOURS: Final = 12
@@ -98,6 +107,60 @@ def expired(text: str | None, now: datetime) -> bool:
     return now.astimezone(UTC) >= ends
 
 
+# ---------------------------------------------------------------- the quota of Fargate
+
+#: The quota of the vCPU of Fargate on demand that a session may use at once (T46.11).
+FARGATE_QUOTA: Final = ("fargate", "L-3032A538")
+#: What a session runs at once at most, in vCPU: the services and its biggest one-off
+#: tasks (infra/system, checked there by T46.11). A build has the clock of 4 vCPU (D-205).
+NEEDED_VCPU: Final = {"build": 8.0, "demo": 5.0}
+
+
+def fargate_quota(quotas: Any) -> float:
+    """The vCPU of Fargate on demand the account may run at once in the region."""
+    service, code = FARGATE_QUOTA
+    try:
+        found = quotas.get_service_quota(ServiceCode=service, QuotaCode=code)
+    except quotas.exceptions.NoSuchResourceException:
+        # Never changed in this account: AWS's default applies.
+        found = quotas.get_aws_default_service_quota(ServiceCode=service, QuotaCode=code)
+    return float(found["Quota"]["Value"])
+
+
+def enough_fargate(quota: float, kind: str) -> None:
+    """Refuse, before anything is created, a session the account could not run: its tasks
+    would never start, and the session would be paid for nothing (T46.11)."""
+    needed = NEEDED_VCPU[kind]
+    if quota < needed:
+        raise SessionError(
+            f"the account may run {quota:g} vCPU of Fargate at once, and a {kind} needs "
+            f"{needed:g}: ask AWS for more (Service Quotas, {FARGATE_QUOTA[1]}), it is free"
+        )
+
+
+# ---------------------------------------------------------------- building the photo
+
+
+def may_build(confirm: str, force: bool, pointer: str | None, commit: str) -> None:
+    """Whether ``aws-golden`` may build a photo, some 20 hours of AWS (T46.9): only when
+    asked with the word ``build``, and not again for the commit of the current photo
+    unless forced. ``pointer`` is ``golden/current.json``, or None before the first."""
+    if confirm.strip() != "build":
+        raise SessionError(f"write build to confirm a build of the photo, not {confirm!r}")
+    if not re.fullmatch(r"[0-9a-f]{7,40}", commit):
+        raise SessionError(f"not a commit: {commit!r}")
+    if pointer is None or force:
+        return
+    try:
+        built = str(json.loads(pointer)["commit"])
+    except (ValueError, KeyError, TypeError) as error:
+        raise SessionError("the pointer to the current photo cannot be read") from error
+    if built and (built.startswith(commit) or commit.startswith(built)):
+        raise SessionError(
+            f"the current photo was already built with {built}: force to build it again"
+        )
+
+
 # ---------------------------------------------------------------- one-off tasks and the wait
 
 
@@ -120,15 +183,57 @@ def run_task(ecs: Any, outputs: dict[str, Any], task: str, timeout: float) -> No
     if started.get("failures") or not started.get("tasks"):
         raise SessionError(f"{task} did not start: {started.get('failures')}")
     arn = started["tasks"][0]["taskArn"]
-    ecs.get_waiter("tasks_stopped").wait(
-        cluster=outputs["cluster"]["value"],
-        tasks=[arn],
-        WaiterConfig={"Delay": 15, "MaxAttempts": max(1, int(timeout // 15))},
-    )
-    stopped = ecs.describe_tasks(cluster=outputs["cluster"]["value"], tasks=[arn])["tasks"][0]
+    cluster = outputs["cluster"]["value"]
+    try:
+        ecs.get_waiter("tasks_stopped").wait(
+            cluster=cluster,
+            tasks=[arn],
+            WaiterConfig={"Delay": 15, "MaxAttempts": max(1, int(timeout // 15))},
+        )
+    except WaiterError as error:
+        # A task past its limit is stopped, not left running (and costing) on its own.
+        ecs.stop_task(cluster=cluster, task=arn, reason=f"over its limit of {timeout:.0f} s")
+        raise SessionError(f"{task} did not end within {timeout:.0f} s: stopped") from error
+    stopped = ecs.describe_tasks(cluster=cluster, tasks=[arn])["tasks"][0]
     codes = [c.get("exitCode") for c in stopped.get("containers", [])]
     if codes != [0]:
         raise SessionError(f"{task} ended with {codes}: {stopped.get('stoppedReason')}")
+
+
+def stop_tasks(ecs: Any, cluster: str = PREFIX, timeout: float = 300) -> list[str]:
+    """Stop the one-off tasks still running in the cluster of the system, and wait for
+    them; return the ones stopped.
+
+    Run before every destroy (E-081): a one-off task belongs to no service, so Terraform
+    does not know it, and ECS refuses to delete a cluster that still runs one. A job cut
+    while a task restored, replayed or saved would leave its destroy failing.
+
+    The tasks of the services are left alone: their service would start them again at
+    once, pulling the image through the NAT, and deleting the service ends them anyway.
+    """
+    try:
+        arns: list[str] = []
+        for status in ("RUNNING", "PENDING"):
+            for page in ecs.get_paginator("list_tasks").paginate(
+                cluster=cluster, desiredStatus=status
+            ):
+                arns += page["taskArns"]
+    except ecs.exceptions.ClusterNotFoundException:
+        return []
+    arns = sorted(set(arns))
+    one_off: list[str] = []
+    for start in range(0, len(arns), 100):
+        found = ecs.describe_tasks(cluster=cluster, tasks=arns[start : start + 100])["tasks"]
+        one_off += [t["taskArn"] for t in found if not t.get("group", "").startswith("service:")]
+    for arn in one_off:
+        ecs.stop_task(cluster=cluster, task=arn, reason="the session is being destroyed")
+    for start in range(0, len(one_off), 100):
+        ecs.get_waiter("tasks_stopped").wait(
+            cluster=cluster,
+            tasks=one_off[start : start + 100],
+            WaiterConfig={"Delay": 10, "MaxAttempts": max(1, int(timeout // 10))},
+        )
+    return one_off
 
 
 def _status(url: str, timeout: float = 10) -> int:
@@ -284,6 +389,14 @@ def main(argv: list[str] | None = None) -> int:
     waiting.add_argument("--outputs", type=Path, required=True)
     waiting.add_argument("--timeout", type=float, default=1800)
     commands.add_parser("sweep")
+    commands.add_parser("stop-tasks")
+    commands.add_parser("quota").add_argument("--kind", choices=sorted(NEEDED_VCPU),
+                                              required=True)  # fmt: skip
+    build = commands.add_parser("may-build")
+    build.add_argument("--confirm", required=True)
+    build.add_argument("--force", choices=["true", "false"], required=True)
+    build.add_argument("--pointer", type=Path, required=True, help="empty: no photo yet")
+    build.add_argument("--commit", required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "hours":
@@ -295,12 +408,23 @@ def main(argv: list[str] | None = None) -> int:
             ended = expired(text, datetime.now(UTC))
             print("expired" if ended else "still on")
             return 0 if ended else STILL_ON
+        elif args.command == "may-build":
+            text = args.pointer.read_text().strip() if args.pointer.is_file() else ""
+            may_build(args.confirm, args.force == "true", text or None, args.commit)
+            print("a build may start")
+        elif args.command == "quota":  # pragma: no cover - AWS (T47)
+            quota = fargate_quota(_session().client("service-quotas"))
+            enough_fargate(quota, args.kind)
+            print(f"{quota:g} vCPU of Fargate: enough for a {args.kind}")
         elif args.command == "run-task":  # pragma: no cover - AWS (T44)
             outputs = json.loads(args.outputs.read_text())
             run_task(_session().client("ecs"), outputs, args.task, args.timeout)
         elif args.command == "wait":  # pragma: no cover - AWS (T44)
             outputs = json.loads(args.outputs.read_text())
             wait(_session().client("ecs"), outputs, args.timeout)
+        elif args.command == "stop-tasks":  # pragma: no cover - AWS (T44)
+            for arn in stop_tasks(_session().client("ecs")):
+                print(f"stopped: {arn}")
         else:  # pragma: no cover - AWS (T44)
             left = sweep(_session())
             for item in left:

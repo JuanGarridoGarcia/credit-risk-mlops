@@ -50,8 +50,8 @@ Status of every step of the playbook. Updated in every pull request.
 | F7 Closing | Before 7.1: CI under its time limit | Done | #27 | D-174, D-175 (scope: five pull requests); E-070; the unit tests run once in each place, coverage joined in its own job |
 | | 7.1 End to end and reproducibility | Done | #28 | D-176, D-177; E-072, E-073; the README's commands are the test: on a made-up world in every pull request, on the real file up to T0 every week |
 | | 7.2 Cloud and infrastructure as code: base of the account | Done | #33, #34 | D-178 to D-185; the state bucket, the trust in GitHub (OIDC) with a read-only and an apply role, the budget; applied once from CloudShell |
-| | 7.2 Cloud and infrastructure as code: deployed system, on and off from T0 | In review | PR after #34 | D-186 to D-198; the system in ECS Fargate, RDS and CloudFront, the data bucket, the workflows of on, off and expiry, the kill switch |
-| | 7.2 Cloud and infrastructure as code: deployed system, golden state | Pending | | D-191, D-193 |
+| | 7.2 Cloud and infrastructure as code: deployed system, on and off from T0 | Done | #35 | D-186 to D-198; the system in ECS Fargate, RDS and CloudFront, the data bucket, the workflows of on, off and expiry, the kill switch |
+| | 7.2 Cloud and infrastructure as code: deployed system, golden state | In review | PR after #35 | D-191, D-193, D-199 to D-207; E-078 to E-081; the photo of 2014 to 2018 built in five chunks, restored at each start |
 | | 7.3 Final documentation | Pending | | |
 
 ---
@@ -1250,7 +1250,7 @@ The system itself, on demand ([D-178](decisions.md#d-178)), comes in two pull re
 | Files | landing zone, training sets, validation reports and the cache of the simulator in the data bucket, under the session, through local mirrors; MLflow keeps its artifacts there too | [D-194](decisions.md#d-194) |
 | Grafana | the image of the project with its provisioning inside, the same one compose runs | [D-195](decisions.md#d-195) |
 | Names | Cloud Map, `credit-risk.local`, names live 10 s | [D-196](decisions.md#d-196) |
-| Roles | under `/credit-risk/` with the boundary of the base; only MLflow, the worker and the clock have a task role, and they reach only the data bucket | [D-181](decisions.md#d-181) |
+| Roles | under `/credit-risk/` with the boundary of the base; only MLflow, the worker and the clock have a task role, and they reach only the data bucket (since PR 2b, also the one-off tasks that restore and save a photo, below) | [D-181](decisions.md#d-181) |
 | Kill switch | a Lambda that sets the services to zero and deletes the database, the load balancer, the NAT and its address, called by a schedule an hour after the session ends and by an alarm above 10 GiB an hour through the NAT | [D-197](decisions.md#d-197) |
 
 Sizes of the tasks (CPU units / MiB): API 512/1024, MLflow 256/1024, Prefect 512/1024, worker 1024/2048, clock 1024/3072, Grafana 256/512. The database is a `db.t4g.micro` in one zone, encrypted, with no backups kept and no deletion protection, so it is destroyed without a hand. About 0.31 USD an hour in all.
@@ -1268,8 +1268,62 @@ Sizes of the tasks (CPU units / MiB): API 512/1024, MLflow 256/1024, Prefect 512
 
 After every destroy, `python -m ci.aws sweep` looks for anything of the system left in Ireland and in `us-east-1`, by its tags and by the kinds that cost, and fails if it finds any. Any failure opens or comments an issue, "AWS: the system may still be on", assigned to the owner. If GitHub cannot turn the system off, the kill switch does it an hour later ([D-197](decisions.md#d-197)); the budget still warns ([D-184](decisions.md#d-184)). Locally, the same steps are `make aws-data`, `make aws-system-apply` and `make aws-system-destroy`, with the credentials of the run.
 
-**Before the first run.** After `bootstrap.sh` (step above), GitHub needs the variable `AWS_ACCOUNT_ID`; the packages of the images on GHCR must be public, since ECS pulls them without credentials; then `aws-data` once, and `aws-up` when a demo is wanted.
+**Before the first run.** After `bootstrap.sh` (step above), GitHub needs the variable `AWS_ACCOUNT_ID`; the quota of vCPU of Fargate must allow 8 at once for a build (D-207, the start checks it); the packages of the images on GHCR must be public, since ECS pulls them without credentials; then `aws-data` once, and `aws-up` when a demo is wanted.
 
 **What the base had to change ([E-075](errors.md#e-075)).** Writing the system showed that the apply role of PR #33 could not reach CloudFront or Route 53, global services called outside Ireland, nor give roles to Lambda and EventBridge Scheduler. The base now allows them, and T39.5 fixes that list.
 
 **Checks.** Without AWS, in every pull request: `terraform test` with a simulated provider on the three stacks (T42.1 to T42.6, T45.1), Python tests on the files (T42.7 to T42.9: the data is apart, a closed list of what may cost, everything destroyable), the workflows and `ci/aws.py` (T43), and the kill switch against moto's AWS (T45.2). In AWS, once the account exists: T44.1 to T44.5 and T45.3, approved on 2026-12-01, listed in [tests.md](tests.md). Tests T39.5, T40 to T43 and T45.1 to T45.2 approved by Juan on 2026-12-01.
+
+### Step 7.2: the photo of the system
+
+A demo starts where the interviewer can see the system at work: after it lived 2014-01 to 2018-10 ([D-191](decisions.md#d-191), [D-199](decisions.md#d-199)), with November and December left to advance live. Living those years takes hours, so they are lived once and kept as a photo.
+
+**What a photo is** ([D-200](decisions.md#d-200), [D-201](decisions.md#d-201), [D-203](decisions.md#d-203)). A version under `golden/` in the data bucket, never expiring:
+
+```
+golden/
+  current.json                       {"version": "v123", "commit": ..., "month": "2018-10"}: what the demos restore
+  v123/
+    db/credit_risk.dump              pg_dump, custom format, no owners; one per database
+    db/mlflow.dump
+    db/prefect.dump
+    files/landing/... files/mlflow/... everything the session had in its folder
+    manifest.json                    written LAST: commit, month, created_at, size of the
+                                     databases, sha256 and size of each dump, size of each file
+  v123-1/ ... v123-4/                the photos of the chunks of a build, pruned after it
+```
+
+A version without its manifest, or with a file missing or of another size, is not whole and is never restored or promoted. `python -m credit_risk.simulator.golden` (in the simulator's package: the photo is of the simulated world, its clock included, which the system's code never touches, T1.11 and T17.3) does the work (`save`, `restore`, `check`, `promote`, `prune`, `pointer`), with `pg_dump` and `pg_restore` 18 copied into the `train` image from the official Postgres image of the same major version (T46.5).
+
+**Restoring, at each `aws-up`** ([D-204](decisions.md#d-204)). With `start` = `golden` (the default) the session first checks that the current photo is whole, before writing its end, so a missing photo creates nothing. Then, with no service running yet, a one-off task `restore` downloads the dumps, checks their hashes, checks that every database and the session's folder are empty, copies the files by S3 itself into `sessions/<session>/`, creates Grafana's role ([E-080](errors.md#e-080)) and restores each database. The migrations the photo lacks are applied on top, then the services start. With `start` = `t0` it replays up to T0 as in PR 2a.
+
+**Building, by hand** ([D-202](decisions.md#d-202), [D-206](decisions.md#d-206)). `aws-golden` asks for the word `build` and refuses to build again for the commit of the current photo unless forced. Five chained jobs, each a whole session of `aws-session` (the same path as `aws-up`):
+
+| Chunk | Starts from | Replays up to | Saves |
+|---|---|---|---|
+| 1 | T0 | 2014-12 | `v<run>-1` |
+| 2 | `v<run>-1` | 2015-12 | `v<run>-2` |
+| 3 | `v<run>-2` | 2016-12 | `v<run>-3` |
+| 4 | `v<run>-3` | 2017-12 | `v<run>-4` |
+| 5 | `v<run>-4` | 2018-10 | `v<run>` |
+
+Each chunk restores, replays its year with the clock at 4 vCPU and 8 GB ([D-205](decisions.md#d-205)), saves with a one-off task `save` and is destroyed. Its photo is written only by its own task and the photo it started from only read, which IAM enforces. If a chunk fails, "Re-run failed jobs" continues from the one before. The pointer moves to `v<run>` only once all five ended well, and pruning keeps it and the photo before. A save stops the build when the databases fill more than 70 % of their 20 GB (T46.10).
+
+**Time and money.** GitHub cuts a job at 6 hours. Every step of a session has its own limit, and all of them fit with the destroy inside the job, so a slow step fails and the destroy still runs (T46.7). For a chunk (minutes):
+
+| Steps | Limit |
+|---|---|
+| set up, checks, lock, end of the session | 22 |
+| create everything, restore, migrate, start, wait | 107 |
+| replay its year (Prefect gives up at 135, the command at 137) | 140 |
+| save | 30 |
+| destroy, alert | 48 |
+| in all, of 360 | 347 |
+
+A chunk asks for 6 hours, so the kill switch stops it at most an hour after GitHub would have. While a build runs, the shared group keeps `aws-ttl` waiting, and the kill switch is the guard.
+
+**The quota of Fargate** ([D-207](decisions.md#d-207)). Before writing the end of the session, a step reads how many vCPU of Fargate the account may run at once and refuses below 8 for a chunk (its services with the clock of 4 vCPU, and a one-off task) or 5 for a demo, so a session that could never start is not paid for. Raising the quota is free, in Service Quotas.
+
+**Errors found in review** (all before any use): the destroy ran only on a failure, not on a cancel or a cut ([E-078](errors.md#e-078)); the replay did not wait for itself ([E-079](errors.md#e-079)); Grafana's role is not in a dump ([E-080](errors.md#e-080)); a one-off task still running blocks the destroy, now stopped first, never the tasks of the services ([E-081](errors.md#e-081)).
+
+**Checks.** Without AWS, in every pull request: T46.1 to T46.11 and T43.8, listed in [tests.md](tests.md); the round trip runs against Postgres with the code inside the `train` image. In AWS: T47.1 to T47.3 (the build, a restore, a live month timed). Approved by Juan on 2026-12-01.

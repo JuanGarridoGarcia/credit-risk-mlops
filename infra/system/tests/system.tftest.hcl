@@ -476,3 +476,148 @@ run "an_end_that_is_not_a_utc_time_is_refused" {
 
   expect_failures = [var.expires_at]
 }
+
+# T46.4 (its part in Terraform): the photo is read only by the task that restores it and
+# written only by the task that saves it; no service ever reaches golden/ (D-201).
+run "a_session_from_a_photo_restores_it_with_a_role_that_only_reads_it" {
+  variables {
+    photo_version = "v123"
+  }
+
+  assert {
+    condition     = toset(keys(aws_ecs_task_definition.task)) == toset(["api", "mlflow", "prefect", "worker", "clock", "grafana", "migrate", "replay", "restore"])
+    error_message = "A session from a photo has the task that restores it, and none that saves one."
+  }
+  assert {
+    condition     = jsondecode(aws_ecs_task_definition.task["restore"].container_definitions)[0].command == ["python", "-m", "credit_risk.simulator.golden", "restore", "--version", "v123"]
+    error_message = "The restore task restores the photo it was given."
+  }
+  assert {
+    condition = {
+      for name, statement in { for s in jsondecode(aws_iam_role_policy.task["restore"].policy).Statement : s.Sid => s } :
+      name => flatten([statement.Resource])
+      } == {
+      List  = ["arn:aws:s3:::credit-risk-data-123456789012"]
+      Read  = ["arn:aws:s3:::credit-risk-data-123456789012/golden/v123/*", "arn:aws:s3:::credit-risk-data-123456789012/sessions/gh-123456/*"]
+      Write = ["arn:aws:s3:::credit-risk-data-123456789012/sessions/gh-123456/*"]
+    }
+    error_message = "The restore task reads the photo it was given and writes only the folder of its session."
+  }
+  assert {
+    condition = alltrue(flatten([
+      for name in ["flow", "mlflow"] : [
+        for statement in jsondecode(aws_iam_role_policy.task[name].policy).Statement : [
+          for resource in flatten([statement.Resource]) : !strcontains(resource, "/golden/")
+        ]
+      ]
+    ]))
+    error_message = "No service reaches a photo."
+  }
+  assert {
+    condition = {
+      for name, definition in aws_ecs_task_definition.task : name => definition.task_role_arn != null
+      } == {
+      api     = false, mlflow = true, prefect = false, worker = true, clock = true, grafana = false,
+      migrate = false, replay = false, restore = true,
+    }
+    error_message = "Of the one-off tasks, only the restore has a role of its own."
+  }
+  assert {
+    condition     = sum([for name in keys(aws_ecs_service.service) : aws_ecs_task_definition.task[name].cpu]) <= 4096
+    error_message = "A demo keeps the size of the services: the clock has 1 vCPU."
+  }
+}
+
+run "a_chunk_of_a_build_saves_its_photo_with_a_role_that_writes_only_it" {
+  variables {
+    photo_version  = "v455"
+    save_version   = "v456"
+    replay_to      = "2015-12"
+    replay_minutes = 140
+  }
+
+  assert {
+    condition = {
+      for name, statement in { for s in jsondecode(aws_iam_role_policy.task["save"].policy).Statement : s.Sid => s } :
+      name => flatten([statement.Resource])
+      } == {
+      List  = ["arn:aws:s3:::credit-risk-data-123456789012"]
+      Read  = ["arn:aws:s3:::credit-risk-data-123456789012/sessions/gh-123456/*", "arn:aws:s3:::credit-risk-data-123456789012/golden/v456/*"]
+      Write = ["arn:aws:s3:::credit-risk-data-123456789012/golden/v456/*"]
+    }
+    error_message = "The save task reads the folder of its session and writes only the photo it was given."
+  }
+  assert {
+    condition     = !anytrue([for resource in flatten([for s in jsondecode(aws_iam_role_policy.task["restore"].policy).Statement : s.Resource if s.Sid == "Write"]) : strcontains(resource, "/golden/")])
+    error_message = "The photo a chunk starts from is never written."
+  }
+  assert {
+    condition = (
+      contains(jsondecode(aws_ecs_task_definition.task["save"].container_definitions)[0].environment, { name = "DB_STORAGE_GB", value = "20" })
+      && contains(jsondecode(aws_ecs_task_definition.task["save"].container_definitions)[0].environment, { name = "CREDIT_RISK_COMMIT", value = "0123456789abcdef0123456789abcdef01234567" })
+      && contains(jsondecode(aws_ecs_task_definition.task["save"].container_definitions)[0].environment, { name = "DATA_LOCATION", value = "s3://credit-risk-data-123456789012/sessions/gh-123456" })
+    )
+    error_message = "The save task knows the storage of the database (T46.10), the commit of its images and the folder of its session."
+  }
+  assert {
+    condition     = jsondecode(aws_ecs_task_definition.task["replay"].container_definitions)[0].command == ["prefect", "deployment", "run", "replay/replay", "--param", "until=2015-12", "--watch", "--watch-timeout", "8400"]
+    error_message = "The replay reaches the end of the chunk's year and waits for it, within its limit (E-079)."
+  }
+  assert {
+    condition     = tonumber(aws_ecs_task_definition.task["clock"].cpu) == 4096 && tonumber(aws_ecs_task_definition.task["clock"].memory) == 8192
+    error_message = "While a photo is built the clock trains with 4 vCPU and 8 GB, as measured (D-205)."
+  }
+}
+
+run "a_version_that_is_not_v_and_a_run_id_is_refused" {
+  command = plan
+
+  variables {
+    photo_version = "../raw"
+    save_version  = "current"
+  }
+
+  expect_failures = [var.photo_version, var.save_version]
+}
+
+run "a_replay_without_a_limit_is_refused" {
+  command = plan
+
+  variables {
+    replay_to      = "2018-13"
+    replay_minutes = 600
+  }
+
+  expect_failures = [var.replay_to, var.replay_minutes]
+}
+
+# T46.11 (its part in Terraform): what a session runs at once fits in what the workflow
+# checks the account may run on Fargate before creating anything (ci.aws NEEDED_VCPU).
+run "a_demo_runs_at_most_5_vcpu_at_once" {
+  variables {
+    photo_version = "v123"
+  }
+
+  assert {
+    condition = (
+      sum([for name in keys(aws_ecs_service.service) : tonumber(aws_ecs_task_definition.task[name].cpu)])
+      + max([for name in keys(local.one_off) : tonumber(aws_ecs_task_definition.task[name].cpu)]...)
+    ) <= 5120
+    error_message = "A demo runs its services and its biggest one-off task within 5 vCPU."
+  }
+}
+
+run "a_chunk_of_a_build_runs_at_most_8_vcpu_at_once" {
+  variables {
+    photo_version = "v455"
+    save_version  = "v456"
+  }
+
+  assert {
+    condition = (
+      sum([for name in keys(aws_ecs_service.service) : tonumber(aws_ecs_task_definition.task[name].cpu)])
+      + max([for name in keys(local.one_off) : tonumber(aws_ecs_task_definition.task[name].cpu)]...)
+    ) <= 8192
+    error_message = "A chunk runs its services, with the clock of a build, and its biggest one-off task within 8 vCPU."
+  }
+}

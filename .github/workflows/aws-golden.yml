@@ -1,0 +1,194 @@
+# Build the photo of the system (step 7.2, D-191, D-199 to D-203, D-206): by hand, from
+# main only, about 20 hours of AWS. Five chained sessions, one per year: the first starts
+# from T0, each of the others restores the photo of the one before; each replays its year,
+# saves its own photo and is destroyed (aws-session.yml). The pointer moves to the last
+# photo, of 2018-10, only once the five ended well, and then the old photos are pruned.
+# A failed chunk can be run again ("Re-run failed jobs"): the version is the run's, and
+# the photo it starts from is never written (D-206).
+#
+# It asks for the word "build", and refuses to build again for the commit of the current
+# photo unless forced (T46.9). The system is off between chunks; the shared group keeps
+# every other workflow of the system waiting, aws-ttl included, so each chunk lasts at most
+# its 6 hours and the kill switch stops it an hour after (D-197).
+
+name: AWS golden
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Write build: it runs about 20 hours of AWS"
+        required: true
+        default: ""
+      force:
+        description: "Build again for the commit of the current photo"
+        type: boolean
+        default: false
+      image_tag:
+        description: "Images to run: sha- and the commit of main that published them (empty: this commit)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+# One workflow of the system at a time, and none cancelled halfway (T43.6).
+concurrency:
+  group: aws-system
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.13.9"
+  AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+
+jobs:
+  check:
+    name: check (a build may start)
+    if: github.ref == 'refs/heads/main' && vars.AWS_ACCOUNT_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      CONFIRM: ${{ inputs.confirm }}
+      FORCE: ${{ inputs.force }}
+      IMAGE_TAG: ${{ inputs.image_tag }}
+      BUCKET: credit-risk-data-${{ vars.AWS_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Asked for with the word build, before anything is asked of AWS
+        run: uv run --frozen python -m ci.aws may-build --confirm "$CONFIRM" --force true --pointer none --commit "${GITHUB_SHA::7}"
+      - name: Not again for the commit of the current photo, unless forced
+        run: |
+          . ci/aws-token.sh
+          # Empty when there is no photo yet; any other failure to read it stops the build.
+          uv run --frozen python -m credit_risk.simulator.golden pointer --bucket "$BUCKET" > current.json
+          tag="${IMAGE_TAG:-sha-${GITHUB_SHA::7}}"
+          uv run --frozen python -m ci.aws may-build --confirm "$CONFIRM" --force "$FORCE" --pointer current.json --commit "${tag#sha-}"
+
+  year-2014:
+    name: 2014 (from T0)
+    needs: check
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+      issues: write
+    uses: ./.github/workflows/aws-session.yml
+    with:
+      session: gh-${{ github.run_id }}-${{ github.run_attempt }}-1
+      hours: "6"
+      image_tag: ${{ inputs.image_tag }}
+      photo: ""
+      replay_to: 2014-12
+      save_version: v${{ github.run_id }}-1
+
+  year-2015:
+    name: 2015
+    needs: year-2014
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+      issues: write
+    uses: ./.github/workflows/aws-session.yml
+    with:
+      session: gh-${{ github.run_id }}-${{ github.run_attempt }}-2
+      hours: "6"
+      image_tag: ${{ inputs.image_tag }}
+      photo: v${{ github.run_id }}-1
+      replay_to: 2015-12
+      save_version: v${{ github.run_id }}-2
+
+  year-2016:
+    name: 2016
+    needs: year-2015
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+      issues: write
+    uses: ./.github/workflows/aws-session.yml
+    with:
+      session: gh-${{ github.run_id }}-${{ github.run_attempt }}-3
+      hours: "6"
+      image_tag: ${{ inputs.image_tag }}
+      photo: v${{ github.run_id }}-2
+      replay_to: 2016-12
+      save_version: v${{ github.run_id }}-3
+
+  year-2017:
+    name: 2017
+    needs: year-2016
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+      issues: write
+    uses: ./.github/workflows/aws-session.yml
+    with:
+      session: gh-${{ github.run_id }}-${{ github.run_attempt }}-4
+      hours: "6"
+      image_tag: ${{ inputs.image_tag }}
+      photo: v${{ github.run_id }}-3
+      replay_to: 2017-12
+      save_version: v${{ github.run_id }}-4
+
+  # Up to 2018-10: the October retraining is inside the photo (D-199).
+  year-2018:
+    name: 2018 (up to October)
+    needs: year-2017
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+      issues: write
+    uses: ./.github/workflows/aws-session.yml
+    with:
+      session: gh-${{ github.run_id }}-${{ github.run_attempt }}-5
+      hours: "6"
+      image_tag: ${{ inputs.image_tag }}
+      photo: v${{ github.run_id }}-4
+      replay_to: 2018-10
+      save_version: v${{ github.run_id }}
+
+  promote:
+    name: promote (the demos start from the new photo)
+    needs: year-2018
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    env:
+      BUCKET: credit-risk-data-${{ vars.AWS_ACCOUNT_ID }}
+      VERSION: v${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Point the demos at the new photo, whole and of 2018-10
+        run: . ci/aws-token.sh && uv run --frozen python -m credit_risk.simulator.golden promote --bucket "$BUCKET" --version "$VERSION"
+      - name: Keep it and the photo before, delete the rest
+        run: . ci/aws-token.sh && uv run --frozen python -m credit_risk.simulator.golden prune --bucket "$BUCKET"
+      - name: Tell the owner
+        if: failure() || cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ci/aws-alert.sh
