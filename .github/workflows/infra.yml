@@ -28,3 +28,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Every tool is an image pinned by digest in the Makefile: nothing to install.
       - run: make infra-check
+        env:
+          # For tflint's download of its plugin (E-074); read only, like the job.
+          GITHUB_TOKEN: ${{ github.token }}

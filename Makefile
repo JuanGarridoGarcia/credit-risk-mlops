@@ -20,7 +20,9 @@ TRIVY_IMAGE := aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a
 TF_DOCKER_FLAGS ?=
 TF_RUN := docker run --rm $(TF_DOCKER_FLAGS) -v $(CURDIR)/infra:/infra -w /infra/bootstrap
 TERRAFORM := $(TF_RUN) $(TERRAFORM_IMAGE)
-TFLINT := $(TF_RUN) -e TFLINT_PLUGIN_DIR=/infra/.tflint.d/plugins $(TFLINT_IMAGE) --config /infra/.tflint.hcl
+# tflint --init asks the GitHub API for the plugin: with GITHUB_TOKEN set (CI), it is not
+# limited to the 60 anonymous calls an hour shared by every job of the runner's address (E-074).
+TFLINT := $(TF_RUN) -e TFLINT_PLUGIN_DIR=/infra/.tflint.d/plugins -e GITHUB_TOKEN $(TFLINT_IMAGE) --config /infra/.tflint.hcl
 # Loads .env into the environment of a recipe line (the Python settings read it from there).
 LOAD_ENV := set -a && . ./.env && set +a
 
