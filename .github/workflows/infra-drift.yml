@@ -1,0 +1,44 @@
+# Drift of the base of the AWS account (step 7.2, T39.4): with the read-only role of GitHub
+# (OIDC, D-181), Terraform plans infra/bootstrap against the real account and must find
+# nothing to change. It also proves that GitHub enters AWS without any stored key.
+# Weekly, by hand, and on pull requests that touch the infrastructure. It waits for the base
+# to exist (variable AWS_ACCOUNT_ID, set after bootstrap.sh); Dependabot runs get no token.
+# A failed scheduled run e-mails the owner.
+
+name: Infrastructure drift
+
+on:
+  schedule:
+    - cron: "0 7 * * 1" # Mondays 07:00 UTC, after the reproducibility run (06:00)
+  pull_request:
+    paths:
+      - infra/**
+      - Makefile
+      - .github/workflows/infra-drift.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  drift:
+    name: drift (the base in AWS is the one in the repository)
+    if: vars.AWS_ACCOUNT_ID != '' && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # The only job of the repository that may ask GitHub for a token for AWS.
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Token of this run for AWS (valid minutes, no stored key)
+        run: |
+          curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" \
+            | python3 -c 'import json, sys; print(json.load(sys.stdin)["value"])' > "$RUNNER_TEMP/token"
+      - name: The plan must show no change
+        env:
+          AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+          TF_VAR_alert_email: ${{ secrets.BUDGET_ALERT_EMAIL }}
+        run: AWS_WEB_IDENTITY_TOKEN_FILE="$RUNNER_TEMP/token" make infra-drift

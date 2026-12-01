@@ -48,8 +48,8 @@ Status of every step of the playbook. Updated in every pull request.
 | | Engineered features (before 6.3) | Done | PR after #24 | D-159 to D-164; E-068, E-069; a closed list of seven explainable candidates chosen at T0 by forward selection on the inner split and confirmed once on validation; none accepted: payment to income entered the PD selection but its confirmation interval touched zero ([features.md](features.md)) |
 | | 6.3 Triggered retraining | Done | PR #26 | D-165 to D-173; an outcome alert out of the calendar retrains if the champion itself still misses the first year of recent cohorts; every retraining corrects the level of the PD with a factor on the odds, registered as a version of its own |
 | F7 Closing | Before 7.1: CI under its time limit | Done | #27 | D-174, D-175 (scope: five pull requests); E-070; the unit tests run once in each place, coverage joined in its own job |
-| | 7.1 End to end and reproducibility | In review | PR after #27 | D-176, D-177; E-072, E-073; the README's commands are the test: on a made-up world in every pull request, on the real file up to T0 every week |
-| | 7.2 Cloud and infrastructure as code: base of the account | Pending | | D-175 |
+| | 7.1 End to end and reproducibility | Done | #28 | D-176, D-177; E-072, E-073; the README's commands are the test: on a made-up world in every pull request, on the real file up to T0 every week |
+| | 7.2 Cloud and infrastructure as code: base of the account | In review | PR after #28 | D-178 to D-185; the state bucket, the trust in GitHub (OIDC) with a read-only and an apply role, the budget; applied once from CloudShell |
 | | 7.2 Cloud and infrastructure as code: deployed system | Pending | | D-175 |
 | | 7.3 Final documentation | Pending | | |
 
@@ -1191,3 +1191,28 @@ Two levels ([D-176](decisions.md#d-176)), both following the README's own comman
 **The reference.** `reports/reproducibility/t0.json` was written by `python -m tests.e2e.reproducibility --write` after a run of the `repro` block in the cloud machine, and checked by hand against the published results of T0 (section "How training works"): PD AUC 0.6773 (logistic, champion), 0.6804 (LightGBM), 0.6357 (grade baseline); LGD RMSE 0.2157 (ridge), 0.2176 (LightGBM), 0.2156 (grade baseline, champion); training set of 2014-01 with 7,733 training and 4,324 validation loans.
 
 **Measured on 2026-11-29 in the cloud machine.** The made-up path: 3 min 33 s (build 82 s, up 25 s, replay of four months 93 s). The real path up to T0: 2.5 min after the download. The first run of T38.5 found a race in `make up`: the clock and the worker counted as ready before registering their deployments, so `make replay` right after could find none ([E-072](errors.md#e-072)); both now have a healthcheck that asks Prefect for them. After the fix, from an empty system: T38.3 passed its 8 checks and T38.5 its 3 (replay up to T0 in 148 s). Tests T38.1 to T38.5, approved by Juan on 2026-11-29.
+
+### Step 7.2: cloud and infrastructure as code, the base of the account
+
+The system lives in AWS on demand ([D-178](decisions.md#d-178)): created to be shown or tested, destroyed afterwards. What stays is the base, `infra/bootstrap/`, a small Terraform ([D-182](decisions.md#d-182)) in Ireland ([D-180](decisions.md#d-180)):
+
+| Piece | What it is | Why |
+|---|---|---|
+| `credit-risk-tfstate-<account>` | S3 bucket of every Terraform state: versioned, encrypted, never public, HTTPS only, lock in S3 | [D-183](decisions.md#d-183) |
+| OIDC provider of GitHub | AWS trusts the tokens of GitHub Actions, audience `sts.amazonaws.com` | [D-181](decisions.md#d-181) |
+| Role `credit-risk-github-plan` | read only (`ReadOnlyAccess`), any run of this repository: plans and the drift check | [D-181](decisions.md#d-181) |
+| Role `credit-risk-github-apply` | creates and destroys the system, runs of `main` only; Ireland only; roles of the system only under `/credit-risk/` and with the boundary `credit-risk-workload-boundary`; cannot touch the state bucket or the budget | [D-181](decisions.md#d-181) |
+| Budget `credit-risk-monthly` | 10 USD a month before credits, e-mails at 25, 50, 100 % actual and 100 % forecast | [D-184](decisions.md#d-184) |
+
+The images come from GHCR, so there is no ECR ([D-185](decisions.md#d-185)). The containers will run on ECS Fargate with RDS, a load balancer and S3 ([D-179](decisions.md#d-179)), in the second pull request of 7.2, with the expiry that destroys a forgotten system ([D-184](decisions.md#d-184)).
+
+**How the base is created.** It is the one thing GitHub cannot create for itself, so the owner of the account runs it once from AWS CloudShell, signed in to the console, with no access key:
+
+```bash
+git clone https://github.com/JuanGarridoGarcia/credit-risk-mlops.git
+ALERT_EMAIL=you@example.com credit-risk-mlops/infra/bootstrap/bootstrap.sh
+```
+
+The script installs Terraform 1.17.2 checked against its published hash, applies with a local state, and moves the state into the bucket it just created. Then GitHub needs the variable `AWS_ACCOUNT_ID` and the secret `BUDGET_ALERT_EMAIL`. Run again after a change to `infra/bootstrap`, it shows the plan and asks. `bootstrap.sh destroy` is the last teardown: it brings the state back and deletes the base.
+
+**Checks.** `make infra-check` (job `infra`, every pull request): format, validation, tflint with the rules for AWS, Trivy on the configuration and `terraform test` with a simulated provider (T39.1, T39.2). `make infra-drift` (workflow `infrastructure drift`, Mondays, by hand and on pull requests touching `infra/`): the read-only role plans the base against the real account and must find nothing to change (T39.4), which also proves that GitHub enters without a key. Trivy found two things on the first run: a policy allowing `s3:*` (HIGH), narrowed to the five actions the system uses; and the bucket without access log (LOW), written as an exception next to the code with its reason, like the encryption key of D-183. Tests T39.1 to T39.4, approved by Juan on 2026-12-01.

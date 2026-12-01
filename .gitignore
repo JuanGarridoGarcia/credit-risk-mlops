@@ -23,3 +23,10 @@ dist/
 .coverage.*
 coverage.xml
 htmlcov/
+
+# Terraform: providers and plugins are downloaded, states live in S3 (D-183)
+.terraform/
+.tflint.d/
+*.tfstate
+*.tfstate.*
+*_override.tf
