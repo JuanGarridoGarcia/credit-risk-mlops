@@ -34,7 +34,8 @@ log = logging.getLogger(__name__)
 
 #: Name of the MLflow metadata database inside the project's Postgres (D-079).
 DATABASE: Final = "mlflow"
-#: Where the server keeps artefacts inside its container (a volume; S3 in AWS).
+#: Where the server keeps artefacts: a volume in compose; in AWS a prefix in S3, given by
+#: ``MLFLOW_ARTIFACTS_DESTINATION`` (D-194).
 ARTIFACTS: Final = "/mlflow/artifacts"
 PORT: Final = 5000
 
@@ -156,7 +157,8 @@ def server() -> None:  # pragma: no cover - replaces the process; covered by T8.
     env = {**os.environ, "MLFLOW_BACKEND_STORE_URI": backend_uri(settings)}
     args = [
         executable, "server", "--host", "0.0.0.0", "--port", str(PORT),  # noqa: S104
-        "--serve-artifacts", "--artifacts-destination", ARTIFACTS,
+        "--serve-artifacts", "--artifacts-destination",
+        os.environ.get("MLFLOW_ARTIFACTS_DESTINATION") or ARTIFACTS,
     ]  # fmt: skip
     os.execve(executable, args, env)  # noqa: S606
 

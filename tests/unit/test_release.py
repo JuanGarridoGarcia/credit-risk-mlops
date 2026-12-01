@@ -51,6 +51,7 @@ def test_main_publishes_the_commit_tag_and_then_moves_main() -> None:
     assert run.repositories == {
         "serve": "ghcr.io/juangarridogarcia/credit-risk-serve",
         "train": "ghcr.io/juangarridogarcia/credit-risk-train",
+        "grafana": "ghcr.io/juangarridogarcia/credit-risk-grafana",
     }
     assert (run.commit_tag, run.promoted, run.push) == ("sha-0123456", "main", True)
 

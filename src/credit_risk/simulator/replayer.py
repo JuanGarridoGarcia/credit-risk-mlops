@@ -42,6 +42,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from credit_risk import business
 from credit_risk.contracts import LISTINGS, delivery_path
+from credit_risk.files import Mirror
 from credit_risk.ingest import read_delivery
 from credit_risk.settings import Settings
 
@@ -156,10 +157,14 @@ def invest(period: str, landing: str, start: str) -> dict[str, Any]:
         log.info("investor: %s was already sent and bought", period)
         return {**summary, "earlier": True}
     settings = InvestorSettings()
-    listings = read_delivery(delivery_path(Path(landing), month, LISTINGS), LISTINGS)
-    before = read_delivery(
-        delivery_path(Path(landing), business.previous(month), LISTINGS), LISTINGS
-    )
+    mirror = Mirror(landing)
+    files = {
+        m: delivery_path(Path(), m, LISTINGS).as_posix() for m in (month, business.previous(month))
+    }
+    for relative in files.values():
+        mirror.pull(relative)  # from S3 in AWS (D-194); locally the file is already there
+    listings = read_delivery(mirror.local / files[month], LISTINGS)
+    before = read_delivery(mirror.local / files[business.previous(month)], LISTINGS)
     items = listings.to_dicts()
     predictions, refused = [], 0
     for first in range(0, len(items), BATCH):

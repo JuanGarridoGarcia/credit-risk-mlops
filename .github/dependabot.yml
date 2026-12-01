@@ -24,6 +24,18 @@ updates:
     groups:
       docker-minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # pg_dump and pg_restore of the train image follow the major version of the database
+      # (D-200, T46.5), changed on purpose with compose and RDS.
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
+
+  # The base of the Grafana image (D-195).
+  - package-ecosystem: docker
+    directory: /grafana
+    schedule:
+      interval: weekly
+      day: monday
 
   - package-ecosystem: docker-compose
     directory: /

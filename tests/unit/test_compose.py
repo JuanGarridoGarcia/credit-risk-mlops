@@ -68,3 +68,13 @@ def test_the_smoke_test_sets_every_variable_compose_requires() -> None:
     given = environment("serve", "train", {"postgres": "1", "mlflow": "2", "api": "3"})
     missing = sorted(name for name in required if not given.get(name))
     assert missing == [], f"give these to the smoke test in tests/smoke.py: {missing}"
+
+
+# T41.1
+def test_compose_runs_the_grafana_image_of_the_project_and_mounts_nothing_of_grafana() -> None:
+    grafana = _services()["grafana"]
+    assert grafana["image"] == "${GRAFANA_IMAGE:-credit-risk:grafana}"
+    # Only its own state: the provisioning travels inside the image, as in AWS (D-195).
+    assert grafana.get("volumes") == ["grafanadata:/var/lib/grafana"]
+    makefile = (COMPOSE.parent / "Makefile").read_text()
+    assert "docker build $(DOCKER_BUILD_FLAGS) -t $(GRAFANA_IMAGE) grafana" in makefile

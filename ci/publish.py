@@ -153,7 +153,7 @@ def publish(
     fresh_pull: bool = False,
 ) -> Published:
     """Carry out ``run`` (see the module); ``tested`` is the image id of each tested image
-    and ``local`` its local name (``credit-risk:serve``, ``credit-risk:train``)."""
+    and ``local`` its local name (``credit-risk:serve``, ``credit-risk:train``, ...)."""
     local = local or {i: f"credit-risk:{i}" for i in IMAGES}
     done = Published(run)
     for image in IMAGES:
@@ -203,7 +203,8 @@ def publish(
                     "never rewritten. Change the version in pyproject.toml"
                 )
 
-    serve, train = (f"{run.repositories[i]}@{done.digests[i]}" for i in IMAGES)
+    # The smoke test runs the application; Grafana is checked by the integration job (T41.1).
+    serve, train = (f"{run.repositories[i]}@{done.digests[i]}" for i in ("serve", "train"))
     smoke(serve, train, sha)
 
     for image in IMAGES:

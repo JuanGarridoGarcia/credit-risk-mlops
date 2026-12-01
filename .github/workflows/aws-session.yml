@@ -1,0 +1,194 @@
+# One session of the system in AWS (step 7.2, D-184, D-202, D-204), called by aws-up (a
+# demo) and by aws-golden (each yearly chunk of the photo). Never started by hand, and
+# with no concurrency group of its own: its callers hold the shared one (T46.7).
+#
+# It writes when the session ends before creating anything, creates the system with no
+# service, restores the photo it was given (D-200, D-201), migrates the database on top,
+# starts the services, waits for them, replays the world up to a month and saves the
+# photo of a chunk. Every step has its own time limit, and all of them, the destroy
+# included, fit in the limit of the job: a step past its limit fails, and the destroy
+# still has its time (T46.7). A demo stays on after the job; a chunk is destroyed at its
+# end. If anything fails or is cancelled once the end was written, everything is
+# destroyed and the owner is told (E-078).
+
+name: AWS session
+
+on:
+  workflow_call:
+    inputs:
+      session:
+        description: "Name of the session: gh-, the run, its attempt and the chunk"
+        type: string
+        required: true
+      hours:
+        description: "Hours until it turns itself off (1 to 12)"
+        type: string
+        required: true
+      image_tag:
+        description: "Images to run (empty: this commit)"
+        type: string
+        default: ""
+      photo:
+        description: "The photo to start from: a version, 'current', or empty for T0"
+        type: string
+        default: ""
+      replay_to:
+        description: "The month to replay up to (YYYY-MM), or empty for no replay"
+        type: string
+        default: ""
+      save_version:
+        description: "The version to save at the end (a chunk of a build), or empty"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.13.9"
+  AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+
+jobs:
+  session:
+    name: session (${{ inputs.session }})
+    if: github.ref == 'refs/heads/main' && vars.AWS_ACCOUNT_ID != ''
+    runs-on: ubuntu-24.04
+    # A chunk: up to 6 hours, all GitHub allows; a demo: a little over 3 (T46.7).
+    timeout-minutes: ${{ inputs.save_version != '' && 360 || 210 }}
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+      issues: write
+    env:
+      HOURS: ${{ inputs.hours }}
+      IMAGE_TAG: ${{ inputs.image_tag }}
+      PHOTO: ${{ inputs.photo }}
+      REPLAY_TO: ${{ inputs.replay_to }}
+      SAVE_VERSION: ${{ inputs.save_version }}
+      SESSION: ${{ inputs.session }}
+      # How long the replay may take: about two hours for a year, minutes for T0 (D-202).
+      REPLAY_MINUTES: ${{ inputs.save_version != '' && 135 || 15 }}
+      STATE: s3://credit-risk-tfstate-${{ vars.AWS_ACCOUNT_ID }}/system
+      BUCKET: credit-risk-data-${{ vars.AWS_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 3
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        timeout-minutes: 3
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --frozen
+        timeout-minutes: 5
+      - name: The hours asked for are a whole number from 1 to 12
+        timeout-minutes: 1
+        run: uv run --frozen python -m ci.aws hours "$HOURS"
+      # GitHub disables the schedules of a repository after 60 days without activity: then
+      # nothing would turn the system off at its time (T43.1).
+      - name: The hourly turn-off is enabled
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          state="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/aws-ttl.yml" --jq .state)"
+          if [ "$state" != active ]; then
+            echo "::error::aws-ttl is $state: enable it in the Actions tab before turning the system on"
+            exit 1
+          fi
+      # Before anything is created: a session whose tasks the account could not run on
+      # Fargate would start and fail, paid for nothing (T46.11).
+      - name: The account may run the tasks of this session
+        timeout-minutes: 2
+        env:
+          KIND: ${{ inputs.save_version != '' && 'build' || 'demo' }}
+        run: . ci/aws-token.sh && uv run --frozen python -m ci.aws quota --kind "$KIND"
+      # Before anything is created: a session from a photo that is missing or incomplete
+      # never starts (D-204).
+      - name: The photo to start from is whole
+        id: photo
+        if: inputs.photo != ''
+        timeout-minutes: 3
+        run: |
+          . ci/aws-token.sh
+          uv run --frozen python -m credit_risk.simulator.golden check --bucket "$BUCKET" --version "$PHOTO" > photo.json
+          echo "TF_VAR_photo_version=$(jq -r .version photo.json)" >> "$GITHUB_ENV"
+      # No other workflow of the system runs (the shared group), so a lock left by a job
+      # that was cut belongs to nobody (T43.6).
+      - name: Clear a lock left by a job that was cut
+        timeout-minutes: 2
+        run: . ci/aws-token.sh && aws s3 rm "$STATE/terraform.tfstate.tflock"
+      - name: Write when the session ends, before creating anything
+        id: marker
+        timeout-minutes: 3
+        run: |
+          uv run --frozen python -m ci.aws marker --session "$SESSION" --hours "$HOURS" > session.json
+          . ci/aws-token.sh && aws s3 cp session.json "$STATE/session.json"
+          {
+            echo "TF_VAR_session=$SESSION"
+            echo "TF_VAR_expires_at=$(jq -r .expires_at session.json)"
+            echo "TF_VAR_image_tag=${IMAGE_TAG:-sha-${GITHUB_SHA::7}}"
+            echo "TF_VAR_save_version=$SAVE_VERSION"
+            echo "TF_VAR_replay_to=${REPLAY_TO:-2014-01}"
+            echo "TF_VAR_replay_minutes=$REPLAY_MINUTES"
+          } >> "$GITHUB_ENV"
+      - name: Create everything, with no service running yet
+        timeout-minutes: 25
+        run: . ci/aws-token.sh && TF_VAR_services_running=false make aws-system-apply
+      # Into empty databases and an empty folder, before the migrations (D-200, D-203).
+      - name: Restore the photo
+        if: inputs.photo != ''
+        timeout-minutes: 35
+        run: . ci/aws-token.sh && uv run --frozen python -m ci.aws run-task --outputs infra/system/outputs.json --task restore --timeout 1980
+      # On top of the photo, the migrations it lacks (D-203).
+      - name: Migrate the database
+        timeout-minutes: 12
+        run: . ci/aws-token.sh && uv run --frozen python -m ci.aws run-task --outputs infra/system/outputs.json --task migrate --timeout 600
+      - name: Start the services
+        timeout-minutes: 15
+        run: . ci/aws-token.sh && TF_VAR_services_running=true make aws-system-apply
+      - name: Wait until the system is healthy, or give up
+        timeout-minutes: 20
+        run: . ci/aws-token.sh && uv run --frozen python -m ci.aws wait --outputs infra/system/outputs.json --timeout 1080
+      # The task waits for the run and fails unless it completed (E-079).
+      - name: Replay the world
+        if: inputs.replay_to != ''
+        timeout-minutes: ${{ inputs.save_version != '' && 140 || 20 }}
+        run: . ci/aws-token.sh && uv run --frozen python -m ci.aws run-task --outputs infra/system/outputs.json --task replay --timeout "$(( (REPLAY_MINUTES + 2) * 60 ))"
+      # Exit 3: saved, but the databases fill more than 70 % of their storage; the build
+      # stops there (T46.10).
+      - name: Save the photo
+        if: inputs.save_version != ''
+        timeout-minutes: 30
+        run: . ci/aws-token.sh && uv run --frozen python -m ci.aws run-task --outputs infra/system/outputs.json --task save --timeout 1680
+      - name: Where it is, and until when
+        if: inputs.save_version == ''
+        timeout-minutes: 1
+        run: |
+          {
+            echo "### The system is on until $(jq -r .expires_at session.json) (UTC)"
+            if [ -f photo.json ]; then
+              echo "From the photo $(jq -r .version photo.json) ($(jq -r .month photo.json)), made on $(jq -r .created_at photo.json) with the commit $(jq -r .commit photo.json)."
+            else
+              echo "From T0."
+            fi
+            jq -r '.urls.value | to_entries[] | "- \(.key): \(.value)"' infra/system/outputs.json
+            echo
+            echo "MLflow, Prefect and Grafana ask for the user \`$(jq -r .web_user.value infra/system/outputs.json)\` and the password in Parameter Store, \`/credit-risk/web-password\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+      # A chunk ends here whatever happened; a demo only if something failed or the run
+      # was cancelled (E-078). Before the end was written, nothing was created.
+      - name: Destroy everything this run made
+        if: (failure() || cancelled() || inputs.save_version != '') && steps.marker.outcome != 'skipped'
+        timeout-minutes: 45
+        run: |
+          . ci/aws-token.sh && aws s3 rm "$STATE/terraform.tfstate.tflock"
+          . ci/aws-token.sh && make aws-system-destroy
+          . ci/aws-token.sh && uv run --frozen python -m ci.aws sweep
+          . ci/aws-token.sh && aws s3 rm "$STATE/session.json"
+      - name: Tell the owner
+        if: failure() || cancelled()
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ci/aws-alert.sh

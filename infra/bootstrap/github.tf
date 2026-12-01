@@ -70,26 +70,57 @@ resource "aws_iam_role_policy_attachment" "apply_power_user" {
 }
 
 # The most a role of the system may ever do, whatever its own policy says: write logs,
-# read and write objects, read its secrets. The second pull request of 7.2 widens it only
-# if a service needs more. The apply role
-# can only create roles that carry it, so it cannot make itself an administrator.
+# read and write objects, read its secrets, and, for the kill switch (D-197), stop what
+# costs money in the system and nothing else. The apply role can only create roles that
+# carry it, so it cannot make itself an administrator.
 resource "aws_iam_policy" "workload_boundary" {
   name = "${local.project}-workload-boundary"
   path = "/${local.project}-bootstrap/"
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
-      Sid    = "WhatTheSystemUses"
-      Effect = "Allow"
-      Action = [
-        "logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents",
-        "s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:ListBucket", "s3:GetBucketLocation",
-        "secretsmanager:GetSecretValue", "ssm:GetParameters", "kms:Decrypt",
-        "servicediscovery:DiscoverInstances", "cloudwatch:PutMetricData",
-      ]
-      Resource = "*"
-    }]
+    Statement = [
+      {
+        Sid    = "WhatTheSystemUses"
+        Effect = "Allow"
+        Action = [
+          "logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents",
+          "s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:ListBucket",
+          "s3:GetBucketLocation", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts",
+          "secretsmanager:GetSecretValue", "ssm:GetParameters", "kms:Decrypt",
+          "servicediscovery:DiscoverInstances", "cloudwatch:PutMetricData",
+        ]
+        Resource = "*"
+      },
+      {
+        # The kill switch finds the session by its tags (D-197).
+        Sid    = "KillSwitchFinds"
+        Effect = "Allow"
+        Action = [
+          "tag:GetResources", "ecs:ListClusters", "ecs:ListServices", "ecs:DescribeServices",
+          "rds:DescribeDBInstances", "ec2:DescribeNatGateways", "ec2:DescribeAddresses",
+          "elasticloadbalancing:DescribeLoadBalancers", "elasticloadbalancing:DescribeTags",
+        ]
+        Resource = "*"
+      },
+      {
+        # ... and stops only what carries the tag of the system, never the base or the data.
+        Sid    = "KillSwitchStopsOnlyTheSystem"
+        Effect = "Allow"
+        Action = [
+          "ecs:UpdateService", "rds:DeleteDBInstance", "ec2:DeleteNatGateway",
+          "ec2:ReleaseAddress", "elasticloadbalancing:DeleteLoadBalancer",
+        ]
+        Resource  = "*"
+        Condition = { StringEquals = { "aws:ResourceTag/Stack" = "system" } }
+      },
+      {
+        Sid      = "SchedulerCallsTheKillSwitch"
+        Effect   = "Allow"
+        Action   = "lambda:InvokeFunction"
+        Resource = "arn:aws:lambda:${local.region}:${local.account_id}:function:${local.project}-*"
+      },
+    ]
   })
 }
 
@@ -121,11 +152,18 @@ resource "aws_iam_role_policy" "apply_limits" {
         Resource = local.workload_roles
       },
       {
-        Sid       = "PassRolesOfTheSystemToEcs"
-        Effect    = "Allow"
-        Action    = "iam:PassRole"
-        Resource  = local.workload_roles
-        Condition = { StringEquals = { "iam:PassedToService" = "ecs-tasks.amazonaws.com" } }
+        Sid      = "PassRolesOfTheSystem"
+        Effect   = "Allow"
+        Action   = "iam:PassRole"
+        Resource = local.workload_roles
+        Condition = {
+          StringEquals = {
+            # The tasks of ECS, and the kill switch: its function and the schedule that calls it.
+            "iam:PassedToService" = [
+              "ecs-tasks.amazonaws.com", "lambda.amazonaws.com", "scheduler.amazonaws.com",
+            ]
+          }
+        }
       },
       {
         Sid      = "ReadPolicies"
@@ -140,10 +178,15 @@ resource "aws_iam_role_policy" "apply_limits" {
         Resource = "*"
       },
       {
-        # Ireland only (D-180); the global services answer from us-east-1.
-        Sid       = "OnlyIreland"
-        Effect    = "Deny"
-        NotAction = ["iam:*", "sts:*", "budgets:*", "ce:*", "support:*", "account:*"]
+        # Ireland only (D-180). The global services answer from us-east-1: IAM, STS, the
+        # budget and billing, and the two the system uses, CloudFront (D-188) and Route 53,
+        # where Cloud Map keeps the private names (D-196). Without these two, E-075.
+        Sid    = "OnlyIreland"
+        Effect = "Deny"
+        NotAction = [
+          "iam:*", "sts:*", "budgets:*", "ce:*", "support:*", "account:*",
+          "cloudfront:*", "route53:*",
+        ]
         Resource  = "*"
         Condition = { StringNotEquals = { "aws:RequestedRegion" = local.region } }
       },
