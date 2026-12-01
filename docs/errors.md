@@ -81,6 +81,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-071](#e-071) | 2026-11-29 | F7 (before 7.1) | In CI, T37.1 failed inside the test image: the `Makefile` was not copied into it | Minor |
 | [E-072](#e-072) | 2026-11-29 | 7.1 | `make replay` right after `make up` found no deployment: compose said the clock was ready before it had registered `replay/replay` | Major |
 | [E-073](#e-073) | 2026-11-29 | 7.1 | In CI, T38.4 failed inside the test image: the README was not copied into it | Minor |
+| [E-074](#e-074) | 2026-12-01 | 7.2 | On main, after the merge of PR #33, the job `infra` failed: tflint could not download its plugin because GitHub's anonymous rate limit was spent | Minor |
 
 ## Errors
 
@@ -794,3 +795,12 @@ Date: 2026-11-29 · Step: 7.1 (PR #28) · Severity: minor
 - **Cause**: the same as E-063, E-069 and E-071. `.dockerignore` lets the README in, because the package build needs it, but the test stage of the `Dockerfile` did not copy it.
 - **Fix**: the test stage copies `README.md`, with a comment naming the test that reads it. It never reaches the images that are shipped. Checked with `make test-image` (344 passed).
 - **Prevention**: the job `image` caught it before the merge, as designed (D-174). A new unit test that reads a file of the repository must add it to the test stage.
+
+### E-074 On main, after the merge of PR #33, the job `infra` failed: tflint could not download its plugin because GitHub's anonymous rate limit was spent
+
+Date: 2026-12-01 · Step: 7.2 (after PR #33) · Severity: minor
+
+- **Symptom**: the workflow `Infrastructure` failed on main at 70c192c, a minute after PR #33 passed the same job on its branch. `tflint --init` stopped with `403 API rate limit exceeded` when asking `api.github.com` for the release of the plugin `tflint-ruleset-aws` v0.50.0.
+- **Cause**: `tflint --init` finds its plugins through the GitHub API, and without a token it calls anonymously. Anonymous calls are limited to 60 an hour per IP address, and the runners of GitHub share addresses with other jobs, so the limit can be spent before our job starts. It passed on the branch by luck. Any pull request could have hit it, and `infra` is a required check.
+- **Fix**: the job gives tflint its own `GITHUB_TOKEN` (read only, like the job), and the Makefile passes it into the tflint container when it is set. With a token the limit is that of the repository (1,000 calls an hour), not that of the address. Locally nothing changes: without the variable, tflint calls anonymously as before.
+- **Prevention**: the job on main, which runs after every merge, found it. Every tool that downloads from GitHub in CI should get the job's token.

@@ -22,5 +22,7 @@
 !docs/features.md
 # Read by a unit test (T37.1) in the test stage only (E-071).
 !Makefile
+# Read by a unit test (T39.2) in the test stage only (as E-071, E-073).
+!infra/**/*.tf
 **/__pycache__
 **/*.py[cod]

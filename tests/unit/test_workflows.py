@@ -153,3 +153,68 @@ def test_each_unit_run_has_one_place_and_the_coverage_minimums_stay() -> None:
     assert "--fail-under=90" in recipes["diff-cover"]
     pyproject = (WORKFLOWS.parents[1] / "pyproject.toml").read_text()
     assert re.search(r"^fail_under = 85$", pyproject, re.M)
+
+
+def _recipe(target: str) -> str:
+    makefile = (WORKFLOWS.parents[1] / "Makefile").read_text()
+    return makefile.split(f"\n{target}:")[1].split("\n\n")[0]
+
+
+# T39.1
+def test_the_infra_check_runs_on_every_pull_request_and_blocks_on_every_finding() -> None:
+    infra = _load("infra.yml")
+    # Required by the ruleset: it runs on every pull request, with no path filter (E-025).
+    assert infra["on"]["pull_request"] is None
+    assert infra["on"]["push"] == {"branches": ["main"]}
+    assert set(infra["jobs"]) == {"infra"}
+    assert infra["jobs"]["infra"]["name"].startswith("infra")
+    assert "make infra-check" in _runs(_steps(infra["jobs"]["infra"])).split("\n")
+    recipe = _recipe("infra-check")
+    for step in (
+        "fmt -check -recursive",
+        "validate",
+        "$(TFLINT) --init",
+        "config --severity HIGH,CRITICAL --exit-code 1",
+        "$(TERRAFORM) test",
+    ):
+        assert step in recipe, step
+    assert "-backend=false" in recipe  # no AWS: init never reaches the state
+
+
+# T39.3
+def test_only_the_drift_check_asks_for_a_token_for_aws() -> None:
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        workflow = _load(path.name)
+        assert "id-token" not in workflow.get("permissions", {}), path.name
+        for job_name, job in workflow["jobs"].items():
+            permissions = job.get("permissions", {})
+            if (path.name, job_name) == ("infra-drift.yml", "drift"):
+                assert permissions == {"contents": "read", "id-token": "write"}
+            else:
+                assert "id-token" not in permissions, (path.name, job_name)
+
+
+def test_no_workflow_holds_a_key_of_aws() -> None:
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        text = path.read_text()
+        for key in (
+            "AWS_ACCESS_KEY_ID",
+            "AWS_SECRET_ACCESS_KEY",
+            "AWS_SESSION_TOKEN",
+            "secrets.AWS",
+        ):
+            assert key not in text, (path.name, key)
+
+
+# T39.4
+def test_the_drift_check_plans_read_only_and_fails_on_any_change() -> None:
+    drift = _load("infra-drift.yml")
+    assert "schedule" in drift["on"]
+    assert "workflow_dispatch" in drift["on"]
+    assert "infra/**" in drift["on"]["pull_request"]["paths"]
+    assert "make infra-drift" in _runs(_steps(drift["jobs"]["drift"]))
+    recipe = _recipe("infra-drift")
+    # The read-only role, and a plan that never takes the lock and fails on any change.
+    assert "role/credit-risk-bootstrap/credit-risk-github-plan" in recipe
+    assert "credit-risk-github-apply" not in recipe
+    assert "plan -input=false -lock=false -detailed-exitcode" in recipe

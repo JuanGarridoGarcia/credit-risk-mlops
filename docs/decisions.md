@@ -137,7 +137,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-127](#d-127) | 2026-11-25 | 4.2 (in F5) | The investor starts the month after T0 | Active |
 | [D-128](#d-128) | 2026-11-25 | 4.2 (in F5) | A purchase carries its amount, in notes of 25 dollars, up to the loan's amount | Active |
 | [D-129](#d-129) | 2026-11-25 | 4.2 (in F5) | The client's own order number makes a repeated purchase harmless and allows repurchases | Active |
-| [D-130](#d-130) | 2026-11-25 | 5.2 | The images are published to GitHub Container Registry; ECR comes with AWS in F7 | Active |
+| [D-130](#d-130) | 2026-11-25 | 5.2 | The images are published to GitHub Container Registry; ECR comes with AWS in F7 | Active (its ECR part superseded by D-185) |
 | [D-131](#d-131) | 2026-11-25 | 5.2 | Both application images, serve and train, are published; the test image stays in CI | Active |
 | [D-132](#d-132) | 2026-11-25 | 5.2 | Tags: the commit (`sha-abc1234`) and `main` on every merge, the version `X.Y.Z` on a release tag `vX.Y.Z` | Active |
 | [D-133](#d-133) | 2026-11-25 | 5.2 | Images are published by a fifth CI job, after the four pass on main, without building again | Active |
@@ -185,6 +185,14 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-175](#d-175) | 2026-11-29 | F7 | Scope of F7: five pull requests, with step 7.2 in two (the base of the account, then the deployed system) | Active |
 | [D-176](#d-176) | 2026-11-29 | 7.1 | The end to end test runs on a made-up world in every pull request, and the real file is followed up to T0 every week to reproduce the published results | Active |
 | [D-177](#d-177) | 2026-11-29 | 7.1 | The simulated world is configuration: source file, its hash and first month by environment variables, the real ones by default; the made-up source moves into the package | Active |
+| [D-178](#d-178) | 2026-12-01 | 7.2 | The system lives in AWS on demand: one command creates it, another destroys it; only the base stays | Active |
+| [D-179](#d-179) | 2026-12-01 | 7.2 | The system runs on managed services: ECS Fargate for the containers, RDS for Postgres, a load balancer and S3 for the artifacts | Active |
+| [D-180](#d-180) | 2026-12-01 | 7.2 | One region, Ireland (eu-west-1) | Active |
+| [D-181](#d-181) | 2026-12-01 | 7.2 | GitHub enters AWS with OpenID Connect and no stored key; plans are read-only, only main applies, and Claude may launch the workflows while building | Active |
+| [D-182](#d-182) | 2026-12-01 | 7.2 | The infrastructure is written in Terraform | Active |
+| [D-183](#d-183) | 2026-12-01 | 7.2 | The Terraform states live in an S3 bucket of the account, versioned and encrypted, with the lock in S3 itself | Active |
+| [D-184](#d-184) | 2026-12-01 | 7.2 | Spending is watched by a budget that warns and by an expiry that destroys the system by itself | Active |
+| [D-185](#d-185) | 2026-12-01 | 7.2 | AWS pulls the images straight from GitHub Container Registry; no copy in ECR | Active |
 
 ## Decisions
 
@@ -1551,7 +1559,7 @@ Date: 2026-11-25 · Step: 4.2 (in F5) · Status: Active
 <a id="d-130"></a>
 ### D-130 The images are published to GitHub Container Registry; ECR comes with AWS in F7
 
-Date: 2026-11-25 · Step: 5.2 · Status: Active
+Date: 2026-11-25 · Step: 5.2 · Status: Active (its ECR part superseded by D-185: AWS pulls from GHCR)
 
 - **Context**: continuous delivery keeps every version of the product as an image in a registry, so that any machine can run exactly that version. The registry has to be reachable from CI and, later, from AWS.
 - **Decision**: GitHub Container Registry (`ghcr.io`), next to the repository. CI pushes with the token GitHub gives each run (`GITHUB_TOKEN`), so no secret is stored. Amazon ECR is added in F7 with Terraform, when there is somewhere in AWS to deploy.
@@ -2058,3 +2066,83 @@ Date: 2026-11-29 · Step: 7.1 · Status: Active
 - **Alternatives considered**: (B) a pytest test that drives compose but swaps the file and its hash behind it: no change to production code, but it is a shortcut and no longer follows the README; (C) a small sample of the real data in git: real data in every pull request, but reaching T0 needs history from 2007, several MB in git, and the fixed hash would need A anyway.
 - **Why**: chosen by Juan. Configuration is what changes between environments (twelve-factor); it is the only option that tests exactly what another person would do, and F8 reuses it for a demo that starts from nothing in minutes.
 - **Consequences**: production code has a made-up mode, but the hash is checked before anything is published, so worlds cannot be mixed by mistake (T38.1). Going back to the real file means emptying the three variables and starting from an empty database.
+
+### D-178 The system lives in AWS on demand: one command creates it, another destroys it; only the base stays
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: in the cloud you pay for the hours a resource is on, not for its use. The managed system of D-179 costs about 0.15 to 0.25 USD an hour. Juan opened a new account for the project (2026-12-01) and wants the lowest cost: the system is shown in interviews, and nothing should keep spending for ever.
+- **Decision**: (B) on demand. `aws-up` creates the whole system and `aws-down` destroys it, leaving only the base (state bucket, trust in GitHub, budget), which costs cents a month. A check creates, tests and destroys it every week and by hand. When the job search ends, the last teardown of `bootstrap.sh` removes the base too.
+- **Alternatives considered**: (A) always on: a fixed URL at any moment, but about 110 to 180 USD a month with nobody using it; (C) mixed, a small always-on part for the public demo: a fixed and cheap URL, but it designs the demo of F8 before its time.
+- **Why**: chosen by Juan. Only the hours of use are paid, and "one command creates it, another destroys it" (the done-when of step 7.2) is tested for real instead of claimed. The always-on public part, if any, is decided in F8.
+- **Consequences**: the free plan of the new account (no charge possible for 6 months, 160 USD of credits) covers everything: the estimate for the 6 months, building included, is 5 to 15 USD. There is no fixed URL between uses; a demo starts about 15 minutes after `aws-up`.
+
+### D-179 The system runs on managed services: ECS Fargate for the containers, RDS for Postgres, a load balancer and S3 for the artifacts
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: the system is seven containers in docker compose (Postgres, MLflow, Prefect, its worker, the clock, the API, Grafana). AWS offers a virtual machine that runs the same compose, or managed services where AWS starts each container and runs Postgres.
+- **Decision**: (B) ECS Fargate for the containers, RDS for Postgres, an application load balancer for the public URL, S3 for the artifacts of MLflow.
+- **Alternatives considered**: (A) one EC2 machine with docker compose: almost nothing to change, the cheapest (0.05 to 0.10 USD an hour) and 3 to 5 minutes to create, but it is a laptop in the cloud, with Postgres unmanaged; (C) EKS: in demand, but its control plane alone costs about 0.10 USD an hour and Kubernetes is out of proportion for seven containers.
+- **Why**: chosen by Juan. With credits and on-demand use (D-178) the difference with A is cents a month, and B is the architecture companies run and interviews ask about.
+- **Consequences**: more Terraform (network, roles, service discovery) in the second pull request of 7.2; about 15 minutes to create, RDS being the slowest. Forgetting it on costs about 5 USD a day, which D-184 caps.
+
+### D-180 One region, Ireland (eu-west-1)
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: everything in AWS lives in a region; prices and services differ between them, and the free plan has no cross-region features. Latency does not matter for a demo.
+- **Decision**: (A) Ireland, `eu-west-1`, for everything.
+- **Alternatives considered**: (B) Spain, `eu-south-2`: the closest, but about 5 to 10 % dearer and newer, with services and machine types arriving later; (C) North Virginia, `us-east-1`: the cheapest and first to get everything, but the system of a credit-risk project would sit outside the EU.
+- **Why**: chosen by Juan. Cheap, complete, in the EU, and the default region of Europe in documentation and examples, so no surprises while writing the Terraform.
+- **Consequences**: the role that applies can act only in Ireland; the global services (IAM, STS, Budgets) are the exception (D-181).
+
+### D-181 GitHub enters AWS with OpenID Connect and no stored key; plans are read-only, only main applies, and Claude may launch the workflows while building
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: Terraform needs credentials. The classic way is an access key: a user and a password that never expire, kept as a secret; if it leaks, anyone can spend in the account. With OpenID Connect, AWS trusts GitHub: each workflow run gets a signed token naming its repository and branch, traded for credentials that last one hour. That trust must exist before GitHub can use it, so it is created once from AWS CloudShell, the terminal of the console, already signed in.
+- **Decision**: (C) OIDC, with two roles. `plan` reads only and any run of this repository may take it: plans of pull requests and the drift check. `apply` creates and destroys, only from runs of the branch `main` (manual runs and schedules of main). Besides Juan, Claude may launch the create and destroy workflows while building, saying so each time and always destroying afterwards. The apply role can act only in Ireland, cannot touch the base, and can create roles only with a permissions boundary, so it cannot make itself an administrator.
+- **Alternatives considered**: (A) the same OIDC, but only Juan launches the workflows: as safe, slower to build with; (B) access keys of an IAM user stored as secrets: the simplest, but permanent keys, the anti-pattern, to be rotated and a risk for Juan's money.
+- **Why**: chosen by Juan. No key exists anywhere, which is the current standard and an interview question, and building does not wait for Juan to press each test.
+- **Consequences**: the base is applied once by Juan as the root user from CloudShell (`infra/bootstrap/bootstrap.sh`), the only step done by hand, documented. GitHub needs the variable `AWS_ACCOUNT_ID` and the secret `BUDGET_ALERT_EMAIL`. No workflow holds a key of AWS and only the drift job asks for a token (T39.3).
+
+### D-182 The infrastructure is written in Terraform
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: the playbook asks for Terraform or another tool of infrastructure as code: files that describe what must exist, and a tool that creates, changes or deletes what differs.
+- **Decision**: (A) Terraform (1.17, AWS provider 6.73), run from images pinned by digest.
+- **Alternatives considered**: (B) OpenTofu, the open fork of the Linux Foundation, written the same way, but far less present in job offers; (C) AWS CDK or CloudFormation, infrastructure in Python, but for AWS only and weaker in the market.
+- **Why**: chosen by Juan. It is what offers ask for, it works with any cloud, and its BSL licence only limits building a product that competes with HashiCorp, which does not apply here. Moving to OpenTofu later is almost renaming the executable.
+- **Consequences**: `terraform test` with a simulated provider checks what is planned without AWS (T39.2); tflint and Trivy check the code (T39.1).
+
+### D-183 The Terraform states live in an S3 bucket of the account, versioned and encrypted, with the lock in S3 itself
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: Terraform records in its state which real resource each line of code is; without it, it cannot know what to create, change or destroy, and an `aws-down` would leave resources behind, spending. The state must be shared (every GitHub run is a new machine), locked (two runs must not write it at once) and protected (it holds the database password).
+- **Decision**: (A) one bucket, `credit-risk-tfstate-<account>`: versioned, encrypted, never public, HTTPS only, old versions kept 90 days. Since Terraform 1.10, S3 also holds the lock (`use_lockfile`). The base creates it, with a local state on its first run that then moves into it.
+- **Alternatives considered**: (B) S3 with a DynamoDB table for the lock: the classic pattern of tutorials, now deprecated by Terraform, one piece more for nothing; (C) HCP Terraform: HashiCorp keeps the state and runs Terraform, with a free tier, but another account and service, and control leaves AWS and GitHub; (D) the state in git: secrets in the repository and no lock, a common mistake.
+- **Why**: chosen by Juan. The current standard, no deprecated pieces, no extra account, everything inside the AWS account.
+- **Consequences**: the read-only plans run with `-lock=false`, since they cannot write the lock. Encryption uses the key of S3 instead of one of KMS (1 USD a month, nothing more protected here), an exception written next to the code for Trivy.
+
+### D-184 Spending is watched by a budget that warns and by an expiry that destroys the system by itself
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: the free plan cannot charge, but the risk is burning the credits: a system forgotten on spends about 5 USD a day. After the free plan, it would be real money. A budget of AWS only warns, hours late; an expiry acts.
+- **Decision**: (B) both. A budget of 10 USD a month, counted before credits (otherwise it would stay at zero and never warn), e-mailing at 25, 50 and 100 % of the actual cost and 100 % of the forecast. And, with the system (second pull request of 7.2), `aws-up` takes how many hours the system lives (4 by default, 12 at most), and a workflow destroys every hour what has expired.
+- **Alternatives considered**: (A) only the budget: simple, but a forgotten system is noticed late and nothing stops; (C) B plus budget actions that cut permissions at the limit: stopping services really needs AWS Organizations, which the free plan lacks.
+- **Why**: chosen by Juan. The budget warns and the expiry acts: forgetting costs a few hours, about 1 USD, without relying on memory. It is also a concrete answer to "how do you control the cost?", the interview question of step 7.2.
+- **Consequences**: the address of the alerts is never in the repository: it is given to `bootstrap.sh` and kept as the GitHub secret `BUDGET_ALERT_EMAIL` for the drift check.
+
+### D-185 AWS pulls the images straight from GitHub Container Registry; no copy in ECR
+
+Date: 2026-12-01 · Step: 7.2 · Status: Active
+
+- **Context**: D-130 published the images to GHCR and left to F7 how they reach ECR, the registry of AWS. The images are public, published only after all of CI and Trivy, and named by commit.
+- **Decision**: (B) ECS pulls the published images from GHCR. No ECR.
+- **Alternatives considered**: (A) a copy in ECR, pushed by the job `publish` with OIDC: images inside AWS with their scan and access control, but every merge to main would depend on AWS, with a small permanent cost and a copy to keep in sync; (C) ECR as a pull-through cache of GHCR: for GHCR, AWS requires a GitHub token stored in Secrets Manager, a permanent secret and 0.40 USD a month, what OIDC avoids.
+- **Why**: chosen by Juan. For an on-demand system with public images, ECR adds a copy, a cost and a coupling, and gains nothing. With private images, ECR would be the choice.
+- **Consequences**: D-130 stays for GHCR; its ECR part is superseded. A deployment needs GitHub to answer.

@@ -119,6 +119,8 @@ COPY docker-compose.yml ./
 COPY Makefile ./
 # Read by a unit test (T38.4) in the test stage only (E-073).
 COPY README.md ./
+# The Terraform, read by T39.2 (as E-071 and E-073); never shipped.
+COPY infra ./infra
 # Prefect writes its settings folder at import; the test user has no home (E-041).
 ENV MPLCONFIGDIR=/tmp/matplotlib \
     PREFECT_HOME=/tmp/prefect
