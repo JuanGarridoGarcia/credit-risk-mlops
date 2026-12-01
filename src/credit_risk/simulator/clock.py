@@ -27,7 +27,8 @@ from prefect import flow, task
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from credit_risk import flows
+from credit_risk import files, flows
+from credit_risk.files import Mirror
 from credit_risk.settings import Settings
 from credit_risk.simulator.io import SOURCE_SHA256
 from credit_risk.simulator.publish import load_prepared, publish
@@ -49,7 +50,8 @@ class World(BaseModel):
 
     source: str = "data/raw/accepted_2007_to_2018Q4.csv.gz"
     source_sha256: str = SOURCE_SHA256
-    cache: str = "data/simulator"
+    #: Under ``DATA_LOCATION``, so in S3 in AWS (D-194).
+    cache: str = Field(default_factory=lambda: files.location("simulator"))
 
 
 class WorldSettings(BaseSettings):
@@ -110,10 +112,13 @@ def _done(month: date) -> None:
 def publish_task(period: str, world: World, landing: str, history: bool) -> int:
     """The provider delivers ``period`` (D-043), and every month before it on the first
     run (``history``, D-041); return how many files."""
-    prepared = load_prepared(Path(world.source), Path(world.cache), world.source_sha256)
+    prepared = load_prepared(world.source, world.cache, world.source_sha256)
     month = _month(period)
     since = None if history else month
-    return len(publish(prepared, Path(landing), month, since=since))
+    mirror = Mirror(landing)
+    written = publish(prepared, mirror.local, month, since=since)
+    mirror.push(written)  # the provider delivers into S3 in AWS (D-194)
+    return len(written)
 
 
 @flow(name="advance", log_prints=True)
