@@ -1,7 +1,7 @@
 # The Grafana of the system (D-195): the official image with our provisioning inside, so
 # what CI tests is what runs in AWS, where there is no folder of the repository to mount.
 # Built by `make build`, tested by compose in CI and published to GHCR with the other two.
-FROM grafana/grafana:12.4.16@sha256:982fa6bf18cc38280a30bf08c3b673486067d4805b25a9d4756688a689a993c7
+FROM grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101
 
 LABEL org.opencontainers.image.title="credit-risk-grafana" \
       org.opencontainers.image.source="https://github.com/JuanGarridoGarcia/credit-risk-mlops"
