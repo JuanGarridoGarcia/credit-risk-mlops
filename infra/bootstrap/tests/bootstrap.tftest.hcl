@@ -181,6 +181,7 @@ run "outside_ireland_the_apply_role_reaches_only_the_global_services_it_needs" {
   }
 }
 
+# T39.2 (continued)
 run "everything_is_in_ireland" {
   assert {
     condition     = output.region == "eu-west-1"

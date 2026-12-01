@@ -1,0 +1,113 @@
+# Turn the system on in AWS (step 7.2, D-184, D-186): by hand, from main only, for 1 to 12
+# hours. It writes when the session ends before creating anything, creates the system,
+# migrates the database, starts the services, waits for them with a time limit and
+# replays the world up to T0. If anything fails, it destroys everything it made and opens
+# an issue (T43.3). The hourly aws-ttl turns it off at the end, and the kill switch in AWS
+# an hour later if GitHub could not (D-197).
+
+name: AWS up
+
+on:
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: "Hours until it turns itself off (a whole number from 1 to 12)"
+        required: true
+        default: "4"
+      image_tag:
+        description: "Images to run: sha- and the commit of main that published them (empty: this commit)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+# One workflow of the system at a time, and none cancelled halfway (T43.6).
+concurrency:
+  group: aws-system
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.13.9"
+  AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+
+jobs:
+  up:
+    name: up (the system for a few hours)
+    if: github.ref == 'refs/heads/main' && vars.AWS_ACCOUNT_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+      issues: write
+    env:
+      HOURS: ${{ inputs.hours }}
+      IMAGE_TAG: ${{ inputs.image_tag }}
+      STATE: s3://credit-risk-tfstate-${{ vars.AWS_ACCOUNT_ID }}/system
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: The hours asked for are a whole number from 1 to 12
+        run: uv run --frozen python -m ci.aws hours "$HOURS"
+      # GitHub disables the schedules of a repository after 60 days without activity: then
+      # nothing would turn the system off at its time (T43.1).
+      - name: The hourly turn-off is enabled
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          state="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/aws-ttl.yml" --jq .state)"
+          if [ "$state" != active ]; then
+            echo "::error::aws-ttl is $state: enable it in the Actions tab before turning the system on"
+            exit 1
+          fi
+      # No other workflow of the system runs (the shared group), so a lock left by a job
+      # that was cut belongs to nobody (T43.6).
+      - name: Clear a lock left by a job that was cut
+        run: . ci/aws-token.sh && aws s3 rm "$STATE/terraform.tfstate.tflock"
+      - name: Write when the session ends, before creating anything
+        id: marker
+        run: |
+          uv run --frozen python -m ci.aws marker --session "gh-$GITHUB_RUN_ID" --hours "$HOURS" > session.json
+          . ci/aws-token.sh && aws s3 cp session.json "$STATE/session.json"
+          {
+            echo "TF_VAR_session=gh-$GITHUB_RUN_ID"
+            echo "TF_VAR_expires_at=$(jq -r .expires_at session.json)"
+            echo "TF_VAR_image_tag=${IMAGE_TAG:-sha-${GITHUB_SHA::7}}"
+          } >> "$GITHUB_ENV"
+      - name: Create everything, with no service running yet
+        run: . ci/aws-token.sh && TF_VAR_services_running=false make aws-system-apply
+      - name: Migrate the database
+        run: . ci/aws-token.sh && uv run --frozen python -m ci.aws run-task --outputs infra/system/outputs.json --task migrate --timeout 900
+      - name: Start the services
+        run: . ci/aws-token.sh && TF_VAR_services_running=true make aws-system-apply
+      - name: Wait until the system is healthy, or give up
+        run: . ci/aws-token.sh && uv run --frozen python -m ci.aws wait --outputs infra/system/outputs.json --timeout 1800
+      - name: Replay the world up to T0
+        run: . ci/aws-token.sh && uv run --frozen python -m ci.aws run-task --outputs infra/system/outputs.json --task replay --timeout 600
+      - name: Where it is, and until when
+        run: |
+          {
+            echo "### The system is on until $(jq -r .expires_at session.json) (UTC)"
+            jq -r '.urls.value | to_entries[] | "- \(.key): \(.value)"' infra/system/outputs.json
+            echo
+            echo "MLflow, Prefect and Grafana ask for the user \`$(jq -r .web_user.value infra/system/outputs.json)\` and the password in Parameter Store, \`/credit-risk/web-password\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+      # Anything failed once the end was written: nothing is left on (T43.3). Before that,
+      # nothing was created.
+      - name: Destroy everything this run made
+        if: failure() && steps.marker.outcome != 'skipped'
+        run: |
+          . ci/aws-token.sh && make aws-system-destroy
+          . ci/aws-token.sh && uv run --frozen python -m ci.aws sweep
+          . ci/aws-token.sh && aws s3 rm "$STATE/session.json"
+      - name: Tell the owner
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ci/aws-alert.sh

@@ -1,0 +1,316 @@
+"""The sessions of the system in AWS (D-184, D-197): what the workflows decide and check.
+
+The workflows ``aws-up``, ``aws-down``, ``aws-ttl`` and ``aws-data`` run Terraform through
+the Makefile; this module holds the rest, so it can be tested without AWS:
+
+- ``hours``: the length of a session asked for, a whole number from 1 to 12 (T43.1).
+- ``marker`` and ``expired``: the end of a session, written to the state bucket before
+  anything is created, and the decision of the hourly workflow (T43.2, T43.3).
+- ``run-task`` and ``wait``: the one-off tasks of a start (migrations, replay), and the
+  wait for a healthy system, both with a time limit (T43.3).
+- ``sweep``: after every destroy, what of the system is left in AWS, by its tags and by
+  the kinds of resource that cost, in Ireland and in us-east-1 (T43.4).
+
+Everything is in UTC. Credentials come from the role of the run (OIDC), never from here.
+
+Usage (from the root of the repository)::
+
+    python -m ci.aws hours 4
+    python -m ci.aws marker --session gh-123 --hours 4 > session.json
+    python -m ci.aws expired session.json         # exit 0: expired, 3: still on
+    python -m ci.aws run-task --outputs out.json --task migrate --timeout 900
+    python -m ci.aws wait --outputs out.json --timeout 1800
+    python -m ci.aws sweep                        # exit 0: nothing left, 1: something
+"""
+
+import argparse
+import json
+import re
+import sys
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable, Iterable
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any, Final
+
+#: The longest session (D-184): the hourly workflow destroys anything that claims more.
+MAX_HOURS: Final = 12
+#: The tags of everything the system creates (infra/system, default_tags).
+TAGS: Final = {"Project": "credit-risk-mlops", "Stack": "system"}
+#: Where the system lives, and where AWS keeps what CloudFront uses.
+REGIONS: Final = ("eu-west-1", "us-east-1")
+#: Names the system gives what it creates (infra/system).
+PREFIX: Final = "credit-risk"
+#: Exit code of ``expired`` when the session is still on.
+STILL_ON: Final = 3
+
+
+class SessionError(Exception):
+    """A request the workflows must refuse."""
+
+
+def hours(text: str) -> int:
+    """The hours of a session: a whole number from 1 to ``MAX_HOURS``, nothing else."""
+    if not re.fullmatch(r"[1-9][0-9]?", text.strip()):
+        raise SessionError(f"hours must be a whole number from 1 to {MAX_HOURS}, not {text!r}")
+    value = int(text)
+    if value > MAX_HOURS:
+        raise SessionError(f"hours must be a whole number from 1 to {MAX_HOURS}, not {text!r}")
+    return value
+
+
+def _utc(text: str) -> datetime:
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", text):
+        raise ValueError(f"not a UTC time: {text!r}")
+    return datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+
+
+def _text(moment: datetime) -> str:
+    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def marker(session: str, length: int, now: datetime) -> dict[str, Any]:
+    """What ``aws-up`` writes before creating anything: who, since when, until when."""
+    return {
+        "session": session,
+        "started_at": _text(now),
+        "expires_at": _text(now + timedelta(hours=hours(str(length)))),
+    }
+
+
+def expired(text: str | None, now: datetime) -> bool:
+    """Whether the system must be destroyed now (T43.2).
+
+    Without a marker, with one that cannot be read, or with one that claims more than
+    ``MAX_HOURS``, the answer is yes: nothing stays on without an owner and an end.
+    """
+    if text is None:
+        return True
+    try:
+        found = json.loads(text)
+        started, ends = _utc(found["started_at"]), _utc(found["expires_at"])
+    except (ValueError, KeyError, TypeError):
+        return True
+    if ends - started > timedelta(hours=MAX_HOURS) or ends < started:
+        return True
+    return now.astimezone(UTC) >= ends
+
+
+# ---------------------------------------------------------------- one-off tasks and the wait
+
+
+def run_task(ecs: Any, outputs: dict[str, Any], task: str, timeout: float) -> None:
+    """Run a one-off task of the system and wait for it to end well, within ``timeout``."""
+    network = outputs["network"]["value"]
+    started = ecs.run_task(
+        cluster=outputs["cluster"]["value"],
+        taskDefinition=outputs["one_off_tasks"]["value"][task],
+        launchType="FARGATE",
+        count=1,
+        networkConfiguration={
+            "awsvpcConfiguration": {
+                "subnets": network["subnets"],
+                "securityGroups": network["security_groups"],
+                "assignPublicIp": "DISABLED",
+            }
+        },
+    )
+    if started.get("failures") or not started.get("tasks"):
+        raise SessionError(f"{task} did not start: {started.get('failures')}")
+    arn = started["tasks"][0]["taskArn"]
+    ecs.get_waiter("tasks_stopped").wait(
+        cluster=outputs["cluster"]["value"],
+        tasks=[arn],
+        WaiterConfig={"Delay": 15, "MaxAttempts": max(1, int(timeout // 15))},
+    )
+    stopped = ecs.describe_tasks(cluster=outputs["cluster"]["value"], tasks=[arn])["tasks"][0]
+    codes = [c.get("exitCode") for c in stopped.get("containers", [])]
+    if codes != [0]:
+        raise SessionError(f"{task} ended with {codes}: {stopped.get('stoppedReason')}")
+
+
+def _status(url: str, timeout: float = 10) -> int:
+    request = urllib.request.Request(url, method="GET")  # noqa: S310 - our own https address
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as answer:  # noqa: S310
+            return int(answer.status)
+    except urllib.error.HTTPError as error:
+        return int(error.code)
+    except (urllib.error.URLError, TimeoutError):
+        return 0
+
+
+#: What a healthy system answers through CloudFront, without a password or a key.
+EXPECTED: Final = {"api": ("/health/live", 200), "mlflow": ("/", 401), "prefect": ("/", 401),
+                   "grafana": ("/", 401)}  # fmt: skip
+
+
+def wait(
+    ecs: Any,
+    outputs: dict[str, Any],
+    timeout: float,
+    status: Callable[[str], int] = _status,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+) -> None:
+    """Wait until every service runs its one task and answers through CloudFront as
+    ``EXPECTED`` says, or fail at ``timeout`` (T43.3): a task restarting in a loop is never
+    left to restart for ever."""
+    deadline = clock() + timeout
+    cluster, names = outputs["cluster"]["value"], outputs["services"]["value"]
+    urls = outputs["urls"]["value"]
+    missing: list[str] = []
+    while True:
+        services = ecs.describe_services(cluster=cluster, services=names)["services"]
+        missing = [
+            s["serviceName"]
+            for s in services
+            if s["runningCount"] != s["desiredCount"] or len(s.get("deployments", [])) != 1
+        ]
+        missing += [
+            name
+            for name, (path, code) in EXPECTED.items()
+            if not missing and status(urls[name] + path) != code
+        ]
+        if not missing:
+            return
+        if clock() >= deadline:
+            raise SessionError(f"not healthy after {timeout:.0f} s: {', '.join(missing)}")
+        sleep(20)
+
+
+# ---------------------------------------------------------------- what is left after a destroy
+
+
+def _tagged(tags: Iterable[dict[str, str]] | None) -> bool:
+    found = {t.get("Key", t.get("key")): t.get("Value", t.get("value")) for t in tags or []}
+    return all(found.get(key) == value for key, value in TAGS.items())
+
+
+def _named(name: str) -> bool:
+    return name.startswith(PREFIX) or name.startswith(f"/{PREFIX}")
+
+
+def sweep(session: Any) -> list[str]:
+    """Everything of the system still in AWS: by its tags, and by the kinds of resource that
+    cost, whatever their tags say (T43.4). Empty when the destroy left nothing."""
+    left: list[str] = []
+    for region in REGIONS:
+        tagging = session.client("resourcegroupstaggingapi", region_name=region)
+        for page in tagging.get_paginator("get_resources").paginate(
+            TagFilters=[{"Key": k, "Values": [v]} for k, v in TAGS.items()]
+        ):
+            left += [f"tagged: {r['ResourceARN']}" for r in page["ResourceTagMappingList"]]
+
+    ec2 = session.client("ec2", region_name=REGIONS[0])
+    nats = ec2.describe_nat_gateways(Filter=[{"Name": "state", "Values": ["pending", "available"]}])
+    left += [
+        f"NAT gateway: {n['NatGatewayId']}" for n in nats["NatGateways"] if _tagged(n.get("Tags"))
+    ]
+    left += [
+        f"elastic address: {a['AllocationId']}"
+        for a in ec2.describe_addresses()["Addresses"]
+        if _tagged(a.get("Tags"))
+    ]
+    rds = session.client("rds", region_name=REGIONS[0])
+    left += [
+        f"database: {db['DBInstanceIdentifier']}"
+        for db in rds.describe_db_instances()["DBInstances"]
+        if _named(db["DBInstanceIdentifier"])
+    ]
+    left += [
+        f"kept backup: {b['DBInstanceIdentifier']}"
+        for b in rds.describe_db_instance_automated_backups()["DBInstanceAutomatedBackups"]
+        if _named(b["DBInstanceIdentifier"])
+    ]
+    elbv2 = session.client("elbv2", region_name=REGIONS[0])
+    left += [
+        f"load balancer: {lb['LoadBalancerName']}"
+        for lb in elbv2.describe_load_balancers()["LoadBalancers"]
+        if _named(lb["LoadBalancerName"])
+    ]
+    ecs = session.client("ecs", region_name=REGIONS[0])
+    for cluster in ecs.describe_clusters(clusters=ecs.list_clusters()["clusterArns"])["clusters"]:
+        if _named(cluster["clusterName"]) and cluster.get("status") != "INACTIVE":
+            left.append(f"ECS cluster: {cluster['clusterName']}")
+    logs = session.client("logs", region_name=REGIONS[0])
+    for prefix in (f"/{PREFIX}/", f"/aws/lambda/{PREFIX}", f"/aws/ecs/{PREFIX}"):
+        found = logs.describe_log_groups(logGroupNamePrefix=prefix)["logGroups"]
+        left += [f"log group: {g['logGroupName']}" for g in found]
+    secrets = session.client("secretsmanager", region_name=REGIONS[0])
+    left += [
+        f"secret: {s['Name']}"
+        for s in secrets.list_secrets()["SecretList"]
+        if _tagged(s.get("Tags")) or _named(s["Name"])
+    ]
+    discovery = session.client("servicediscovery", region_name=REGIONS[0])
+    left += [
+        f"private names: {n['Name']}"
+        for n in discovery.list_namespaces()["Namespaces"]
+        if n["Name"].startswith(PREFIX)
+    ]
+    cloudfront = session.client("cloudfront", region_name=REGIONS[1])
+    distributions = cloudfront.list_distributions()["DistributionList"].get("Items", [])
+    left += [
+        f"CloudFront: {d['Id']}" for d in distributions if d.get("Comment", "").startswith(PREFIX)
+    ]
+    return sorted(set(left))
+
+
+# ---------------------------------------------------------------- command line
+
+
+def _session() -> Any:  # pragma: no cover - credentials of the run
+    import boto3
+
+    return boto3.session.Session(region_name=REGIONS[0])
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("hours").add_argument("text")
+    mark = commands.add_parser("marker")
+    mark.add_argument("--session", required=True)
+    mark.add_argument("--hours", required=True)
+    commands.add_parser("expired").add_argument("marker", type=Path)
+    task = commands.add_parser("run-task")
+    task.add_argument("--outputs", type=Path, required=True)
+    task.add_argument("--task", required=True)
+    task.add_argument("--timeout", type=float, default=900)
+    waiting = commands.add_parser("wait")
+    waiting.add_argument("--outputs", type=Path, required=True)
+    waiting.add_argument("--timeout", type=float, default=1800)
+    commands.add_parser("sweep")
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "hours":
+            print(hours(args.text))
+        elif args.command == "marker":
+            print(json.dumps(marker(args.session, hours(args.hours), datetime.now(UTC))))
+        elif args.command == "expired":
+            text = args.marker.read_text() if args.marker.is_file() else None
+            ended = expired(text, datetime.now(UTC))
+            print("expired" if ended else "still on")
+            return 0 if ended else STILL_ON
+        elif args.command == "run-task":  # pragma: no cover - AWS (T44)
+            outputs = json.loads(args.outputs.read_text())
+            run_task(_session().client("ecs"), outputs, args.task, args.timeout)
+        elif args.command == "wait":  # pragma: no cover - AWS (T44)
+            outputs = json.loads(args.outputs.read_text())
+            wait(_session().client("ecs"), outputs, args.timeout)
+        else:  # pragma: no cover - AWS (T44)
+            left = sweep(_session())
+            for item in left:
+                print(f"left: {item}")
+            return 1 if left else 0
+    except SessionError as error:
+        print(f"aws: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

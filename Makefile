@@ -31,7 +31,7 @@ TFLINT := $(TF_RUN) -e TFLINT_PLUGIN_DIR=/infra/.tflint.d/plugins -e GITHUB_TOKE
 # Loads .env into the environment of a recipe line (the Python settings read it from there).
 LOAD_ENV := set -a && . ./.env && set +a
 
-.PHONY: help install lint format test build test-image up down test-integration test-e2e test-reproducibility infra-check infra-drift clean audit check data synthetic publish test-data migrate ingest snapshot diff-cover coverage notebooks train advance replay rollback exam exam-level exam-level-report calibrate features
+.PHONY: help install lint format test build test-image up down test-integration test-e2e test-reproducibility infra-check infra-drift aws-check aws-data aws-system-apply aws-system-destroy clean audit check data synthetic publish test-data migrate ingest snapshot diff-cover coverage notebooks train advance replay rollback exam exam-level exam-level-report calibrate features
 
 help: ## List the available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -168,6 +168,38 @@ infra-drift: ## Drift of the base (T39.4): read-only plan with the role of GitHu
 		-e AWS_ROLE_ARN=arn:aws:iam::$$AWS_ACCOUNT_ID:role/credit-risk-bootstrap/credit-risk-github-plan \
 		-e AWS_REGION=eu-west-1 -e TF_VAR_alert_email -e TF_IN_AUTOMATION=1 $(TERRAFORM_IMAGE) \
 		plan -input=false -lock=false -detailed-exitcode
+
+# The system in AWS (step 7.2): Terraform with the role the workflow took through OIDC
+# (D-181), never a stored key. Run by the workflows aws-up, aws-down, aws-ttl and aws-data;
+# they set AWS_ACCOUNT_ID, AWS_ROLE_ARN and AWS_WEB_IDENTITY_TOKEN_FILE.
+TF_AWS = $(TF_RUN) -v "$$AWS_WEB_IDENTITY_TOKEN_FILE:/token:ro" -e AWS_WEB_IDENTITY_TOKEN_FILE=/token \
+	-e AWS_ROLE_ARN -e AWS_REGION=eu-west-1 -e TF_IN_AUTOMATION=1 \
+	-e TF_VAR_session -e TF_VAR_expires_at -e TF_VAR_image_tag -e TF_VAR_services_running $(TERRAFORM_IMAGE)
+TF_INIT_AWS = init -input=false -backend-config=bucket=credit-risk-tfstate-$$AWS_ACCOUNT_ID
+# Destroying needs the variables of the stack, not their values: these stand in.
+TF_DESTROY_VARS = export TF_VAR_session=$${TF_VAR_session:-destroy} TF_VAR_expires_at=$${TF_VAR_expires_at:-2000-01-01T00:00:00Z} TF_VAR_image_tag=$${TF_VAR_image_tag:-sha-0000000}
+
+aws-check:
+	@test -n "$$AWS_ACCOUNT_ID" || { echo "set AWS_ACCOUNT_ID"; exit 1; }
+	@test -n "$$AWS_ROLE_ARN" || { echo "set AWS_ROLE_ARN"; exit 1; }
+	@test -f "$$AWS_WEB_IDENTITY_TOKEN_FILE" || { echo "set AWS_WEB_IDENTITY_TOKEN_FILE to the OIDC token of the run"; exit 1; }
+
+aws-data: aws-check ## Create or update the data bucket in AWS (D-189); run by the workflow aws-data
+	STACK=data && $(TF_AWS) $(TF_INIT_AWS)
+	STACK=data && $(TF_AWS) apply -input=false -auto-approve
+
+aws-system-apply: aws-check ## Create or update the system in AWS (TF_VAR_session, TF_VAR_expires_at, TF_VAR_image_tag, TF_VAR_services_running); its outputs go to infra/system/outputs.json
+	STACK=system && $(TF_AWS) $(TF_INIT_AWS)
+	STACK=system && $(TF_AWS) apply -input=false -auto-approve
+	STACK=system && $(TF_AWS) output -json > infra/system/outputs.json
+
+aws-system-destroy: aws-check ## Destroy the system in AWS, never the data (T43.4); nothing to do if its state is empty
+	STACK=system && $(TF_AWS) $(TF_INIT_AWS)
+	$(TF_DESTROY_VARS) && STACK=system && resources="$$($(TF_AWS) state list)" && if [ -z "$$resources" ]; then \
+		echo "the state of the system is empty: nothing to destroy"; \
+	else \
+		$(TF_AWS) destroy -input=false -auto-approve; \
+	fi
 
 test-reproducibility: ## Reproducibility (T38.5): WIPES the compose volumes, then runs the README's block marked repro on the real file up to T0 and compares the results with reports/reproducibility/t0.json (D-176); needs KAGGLE_API_TOKEN
 	docker compose down -v

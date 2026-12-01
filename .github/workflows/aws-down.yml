@@ -1,0 +1,53 @@
+# Turn the system off in AWS (step 7.2, D-184): by hand, from main only. Destroys the
+# stack of the system and never the data (T43.5), checks that nothing is left by its tags
+# and by the kinds of resource that cost, and opens an issue if anything failed.
+
+name: AWS down
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One workflow of the system at a time, and none cancelled halfway (T43.6).
+concurrency:
+  group: aws-system
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.13.9"
+  AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+
+jobs:
+  down:
+    name: down (destroy the system, keep the data)
+    if: github.ref == 'refs/heads/main' && vars.AWS_ACCOUNT_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    env:
+      STATE: s3://credit-risk-tfstate-${{ vars.AWS_ACCOUNT_ID }}/system
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Clear a lock left by a job that was cut
+        run: . ci/aws-token.sh && aws s3 rm "$STATE/terraform.tfstate.tflock"
+      - name: Destroy the system
+        run: . ci/aws-token.sh && make aws-system-destroy
+      - name: Nothing of the system is left
+        run: . ci/aws-token.sh && uv run --frozen python -m ci.aws sweep
+      - name: The session is over
+        run: . ci/aws-token.sh && aws s3 rm "$STATE/session.json"
+      - name: Tell the owner
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ci/aws-alert.sh
