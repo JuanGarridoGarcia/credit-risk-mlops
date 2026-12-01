@@ -41,7 +41,6 @@ import urllib.request
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, date, datetime
-from pathlib import Path
 from typing import Any, Final
 from urllib.parse import quote
 
@@ -53,16 +52,17 @@ from prefect.client.schemas.objects import State, TaskRun
 from prefect.runtime import flow_run
 from prefect.tasks import Task
 from psycopg import sql
-from pydantic import BaseModel, ConfigDict, SecretStr
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from credit_risk import alerts, buy_rule, level, pipeline, registry
+from credit_risk import alerts, buy_rule, files, level, pipeline, registry
+from credit_risk.files import Mirror
 from credit_risk.ingest import catch_up
 from credit_risk.monitoring import alerting
 from credit_risk.monitoring import store as monitoring
 from credit_risk.settings import Settings
 from credit_risk.snapshot import ROOT, SPLIT, build, git_commit, read_evaluation, read_features
-from credit_risk.storage import LocalStore
+from credit_risk.storage import store_for
 from credit_risk.train import LIGHTGBM_TRIALS
 
 log = logging.getLogger(__name__)
@@ -204,17 +204,25 @@ class Paths(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    landing: str = "data/landing"
-    reports: str = "data/validation"
-    training_sets: str = str(ROOT)
+    # Under DATA_LOCATION: ``data/...`` locally, a prefix in S3 in AWS (D-194).
+    landing: str = Field(default_factory=lambda: files.location("landing"))
+    reports: str = Field(default_factory=lambda: files.location("validation"))
+    training_sets: str = Field(default_factory=lambda: files.location(ROOT.name))
 
 
 @task(name="load", **RETRY)
 @recorded("load")
 def load_task(period: str, paths: Paths) -> int:
     """Load and validate every delivered month up to ``period`` (D-104); return how many."""
+    landing, reports = Mirror(paths.landing), Mirror(paths.reports)
+    landing.pull_all()  # what the provider delivered into S3, in AWS (D-194)
+    started = time.time()
     with _connect() as conn:
-        loaded = catch_up(conn, Path(paths.landing), _month(period), reports=Path(paths.reports))
+        loaded = catch_up(conn, landing.local, _month(period), reports=reports.local)
+    if reports.local.is_dir():
+        reports.push(
+            p for p in reports.local.rglob("*") if p.is_file() and p.stat().st_mtime >= started
+        )
     return len(loaded)
 
 
@@ -243,9 +251,7 @@ def reference_task(period: str, prefix: str) -> bool:
 def version_task(period: str, paths: Paths) -> str:
     """Build (or find) the training set at ``period``; return its version."""
     with _connect() as conn:
-        manifest = build(
-            conn, _month(period), LocalStore(Path(paths.training_sets)), commit=git_commit()
-        )
+        manifest = build(conn, _month(period), store_for(paths.training_sets), commit=git_commit())
     return manifest.version
 
 
@@ -275,7 +281,7 @@ def _summary(outcome: pipeline.Outcome) -> Trained:
 
 def _features(version: str, paths: Paths) -> Any:
     with _connect() as conn:
-        return read_features(conn, LocalStore(Path(paths.training_sets)), version)
+        return read_features(conn, store_for(paths.training_sets), version)
 
 
 def level_shift(name: str, version: str) -> float | None:
@@ -411,7 +417,7 @@ def buy_rule_task(period: str, version: str, paths: Paths, prefix: str) -> bool:
     name = f"{prefix}{buy_rule.NAME}"
     before = registry.champion(name)
     with _connect() as conn:
-        store = LocalStore(Path(paths.training_sets))
+        store = store_for(paths.training_sets)
         rule, moved = buy_rule.update(
             version,
             read_features(conn, store, version),

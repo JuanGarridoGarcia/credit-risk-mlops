@@ -27,7 +27,8 @@ from prefect import flow, task
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from credit_risk import flows
+from credit_risk import files, flows
+from credit_risk.files import Mirror
 from credit_risk.settings import Settings
 from credit_risk.simulator.io import SOURCE_SHA256
 from credit_risk.simulator.publish import load_prepared, publish
@@ -49,7 +50,8 @@ class World(BaseModel):
 
     source: str = "data/raw/accepted_2007_to_2018Q4.csv.gz"
     source_sha256: str = SOURCE_SHA256
-    cache: str = "data/simulator"
+    #: Under ``DATA_LOCATION``, so in S3 in AWS (D-194).
+    cache: str = Field(default_factory=lambda: files.location("simulator"))
 
 
 class WorldSettings(BaseSettings):
@@ -66,13 +68,18 @@ class WorldSettings(BaseSettings):
     sim_source: str = "data/raw/accepted_2007_to_2018Q4.csv.gz"
     sim_source_sha256: str = Field(default=SOURCE_SHA256, pattern=r"^[0-9a-f]{64}$")
     sim_t0: str = Field(default=T0, pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    #: ``SIM_CACHE``: where the prepared source is kept. Unset, under ``DATA_LOCATION``; in
+    #: AWS a prefix of the data bucket that outlives every session, so the source is
+    #: prepared once and not on every start (D-189).
+    sim_cache: str | None = None
 
     def world(self) -> World:
         """The world these settings describe; another source gets a cache of its own."""
         real = World()
+        base = (self.sim_cache or real.cache).rstrip("/")
         if self.sim_source == real.source:
-            return World(source_sha256=self.sim_source_sha256)
-        cache = f"{real.cache}/{Path(self.sim_source).name.split('.')[0]}"
+            return World(source_sha256=self.sim_source_sha256, cache=base)
+        cache = f"{base}/{Path(self.sim_source).name.split('.')[0]}"
         return World(source=self.sim_source, source_sha256=self.sim_source_sha256, cache=cache)
 
 
@@ -110,10 +117,13 @@ def _done(month: date) -> None:
 def publish_task(period: str, world: World, landing: str, history: bool) -> int:
     """The provider delivers ``period`` (D-043), and every month before it on the first
     run (``history``, D-041); return how many files."""
-    prepared = load_prepared(Path(world.source), Path(world.cache), world.source_sha256)
+    prepared = load_prepared(world.source, world.cache, world.source_sha256)
     month = _month(period)
     since = None if history else month
-    return len(publish(prepared, Path(landing), month, since=since))
+    mirror = Mirror(landing)
+    written = publish(prepared, mirror.local, month, since=since)
+    mirror.push(written)  # the provider delivers into S3 in AWS (D-194)
+    return len(written)
 
 
 @flow(name="advance", log_prints=True)
@@ -178,13 +188,22 @@ def serve() -> None:  # pragma: no cover - runs until stopped; covered by T17.8
 
 
 def main(argv: list[str] | None = None) -> None:  # pragma: no cover - thin command line
-    """``python -m credit_risk.simulator.clock serve`` (or ``now``)."""
+    """``python -m credit_risk.simulator.clock serve`` (or ``now``, ``prepare``).
+
+    ``prepare`` checks the hash of the source and keeps its prepared copy where
+    ``SIM_CACHE`` says; the workflow aws-data runs it once, on a runner with the memory it
+    needs, so the clock in AWS only reads the copy (D-189).
+    """
     parser = argparse.ArgumentParser(description="The simulated clock (D-107).")
-    parser.add_argument("action", choices=["serve", "now"])
+    parser.add_argument("action", choices=["serve", "now", "prepare"])
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     if args.action == "serve":
         serve()
+    elif args.action == "prepare":
+        world = WorldSettings().world()
+        prepared = load_prepared(world.source, world.cache, world.source_sha256)
+        print(prepared.snapshot)
     else:
         month = now()
         print(f"{month:%Y-%m}" if month else "empty")

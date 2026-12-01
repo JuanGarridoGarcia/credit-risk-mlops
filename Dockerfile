@@ -10,8 +10,11 @@
 
 ARG PYTHON_IMAGE=python:3.12.16-slim-trixie@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b
 ARG UV_IMAGE=astral/uv:0.13.9@sha256:d3b601f0c7b118bc1753febf7c41cc80981df678445e0254284eecf84db79a7d
+# The migrations tool (D-048), the same pinned image as `make migrate`; its binary is static.
+ARG DBMATE_IMAGE=amacneil/dbmate:2.38.2@sha256:fb4fe7cabfe98cf864d63ce083867f3c303a8c1a022fcd69081439425706e909
 
 FROM ${UV_IMAGE} AS uv
+FROM ${DBMATE_IMAGE} AS dbmate
 
 # ---------------------------------------------------------------- builder (serve)
 FROM ${PYTHON_IMAGE} AS builder
@@ -142,6 +145,10 @@ ARG CREDIT_RISK_COMMIT=""
 ENV CREDIT_RISK_COMMIT=${CREDIT_RISK_COMMIT} \
     PREFECT_HOME=/tmp/prefect
 COPY --from=builder-train --chown=app:app /opt/venv /opt/venv
+# In AWS the database is migrated by a one-off task of this image (python -m
+# credit_risk.migrate), since no machine of ours can reach it (step 7.2).
+COPY --from=dbmate /usr/local/bin/dbmate /usr/local/bin/dbmate
+COPY db/migrations ./db/migrations
 
 # ---------------------------------------------------------------- serve (default target)
 FROM runtime AS serve

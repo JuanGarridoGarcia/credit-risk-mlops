@@ -1,5 +1,6 @@
 # The only data source (D-153): the project's Postgres, read as grafana_reader, the role
-# that can only SELECT the tables of the dashboards (D-155). Values from the environment.
+# that can only SELECT the tables of the dashboards (D-155). Values from the environment:
+# in compose the host is `postgres` without TLS, in AWS the RDS endpoint with TLS (D-195).
 apiVersion: 1
 
 datasources:
@@ -7,13 +8,13 @@ datasources:
     uid: credit-risk-postgres
     type: grafana-postgresql-datasource
     access: proxy
-    url: postgres:5432
+    url: ${GRAFANA_DB_HOST}:5432
     user: grafana_reader
     isDefault: true
     editable: false
     jsonData:
       database: ${GRAFANA_DB_NAME}
-      sslmode: disable
+      sslmode: ${GRAFANA_DB_SSLMODE}
       postgresVersion: 1800
       timescaledb: false
       maxOpenConns: 5

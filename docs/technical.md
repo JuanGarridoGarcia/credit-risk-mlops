@@ -49,8 +49,9 @@ Status of every step of the playbook. Updated in every pull request.
 | | 6.3 Triggered retraining | Done | PR #26 | D-165 to D-173; an outcome alert out of the calendar retrains if the champion itself still misses the first year of recent cohorts; every retraining corrects the level of the PD with a factor on the odds, registered as a version of its own |
 | F7 Closing | Before 7.1: CI under its time limit | Done | #27 | D-174, D-175 (scope: five pull requests); E-070; the unit tests run once in each place, coverage joined in its own job |
 | | 7.1 End to end and reproducibility | Done | #28 | D-176, D-177; E-072, E-073; the README's commands are the test: on a made-up world in every pull request, on the real file up to T0 every week |
-| | 7.2 Cloud and infrastructure as code: base of the account | In review | PR after #28 | D-178 to D-185; the state bucket, the trust in GitHub (OIDC) with a read-only and an apply role, the budget; applied once from CloudShell |
-| | 7.2 Cloud and infrastructure as code: deployed system | Pending | | D-175 |
+| | 7.2 Cloud and infrastructure as code: base of the account | Done | #33, #34 | D-178 to D-185; the state bucket, the trust in GitHub (OIDC) with a read-only and an apply role, the budget; applied once from CloudShell |
+| | 7.2 Cloud and infrastructure as code: deployed system, on and off from T0 | In review | PR after #34 | D-186 to D-198; the system in ECS Fargate, RDS and CloudFront, the data bucket, the workflows of on, off and expiry, the kill switch |
+| | 7.2 Cloud and infrastructure as code: deployed system, golden state | Pending | | D-191, D-193 |
 | | 7.3 Final documentation | Pending | | |
 
 ---
@@ -1216,3 +1217,59 @@ ALERT_EMAIL=you@example.com credit-risk-mlops/infra/bootstrap/bootstrap.sh
 The script installs Terraform 1.17.2 checked against its published hash, applies with a local state, and moves the state into the bucket it just created. Then GitHub needs the variable `AWS_ACCOUNT_ID` and the secret `BUDGET_ALERT_EMAIL`. Run again after a change to `infra/bootstrap`, it shows the plan and asks. `bootstrap.sh destroy` is the last teardown: it brings the state back and deletes the base.
 
 **Checks.** `make infra-check` (job `infra`, every pull request): format, validation, tflint with the rules for AWS, Trivy on the configuration and `terraform test` with a simulated provider (T39.1, T39.2). `make infra-drift` (workflow `infrastructure drift`, Mondays, by hand and on pull requests touching `infra/`): the read-only role plans the base against the real account and must find nothing to change (T39.4), which also proves that GitHub enters without a key. Trivy found two things on the first run: a policy allowing `s3:*` (HIGH), narrowed to the five actions the system uses; and the bucket without access log (LOW), written as an exception next to the code with its reason, like the encryption key of D-183. Tests T39.1 to T39.4, approved by Juan on 2026-12-01.
+
+### Step 7.2: cloud and infrastructure as code, the system
+
+The system itself, on demand ([D-178](decisions.md#d-178)), comes in two pull requests ([D-193](decisions.md#d-193)): this one turns it on from T0 and off; the next restores a golden state of 2014 to 2018 at each start ([D-191](decisions.md#d-191)). Every part of compose goes to AWS ([D-186](decisions.md#d-186)), in Ireland, under two Terraform stacks besides the base:
+
+| Stack | Lives | What it holds |
+|---|---|---|
+| `infra/bootstrap` | until the last teardown | the state bucket, the trust in GitHub, the budget (step above) |
+| `infra/data` | until the last teardown | `credit-risk-data-<account>`: the real file and its prepared copy, and under `sessions/` what each session writes, deleted after 2 days ([D-189](decisions.md#d-189)); Terraform refuses to destroy it |
+| `infra/system` | from `aws-up` to `aws-down` | everything below, tagged `Stack=system` and with the name of its session |
+
+```
+ internet ── HTTPS ──> CloudFront (4 distributions, *.cloudfront.net; password function on mlflow, prefect, grafana)
+                          │ VPC origin, header X-Service
+ ┌─ VPC 10.40.0.0/16 ─────┼────────────────────────────────────────────────────────────────────────┐
+ │  public subnets        │                     NAT gateway (one) ── internet gateway              │
+ │                        v                         ^                                              │
+ │  private subnets   internal ALB ──> api, mlflow, prefect, grafana     worker, clock             │
+ │  (tasks, Fargate)       one service each, names <service>.credit-risk.local (Cloud Map)         │
+ │                        │                                   │                                    │
+ │  database subnets      └──> RDS Postgres 18 (no route out) └──> S3 (gateway endpoint, free)     │
+ └──────────────────────────────────────────────────────────────────────────────────────────────── ┘
+```
+
+| Piece | Choice | Why |
+|---|---|---|
+| Network | tasks in private subnets with no public address; out through one NAT gateway; the database in subnets with no route out; S3 through a free gateway endpoint | [D-187](decisions.md#d-187) |
+| Entry | four CloudFront distributions with HTTPS, reaching an internal load balancer through a VPC origin; the load balancer chooses the service by the header `X-Service` and accepts only CloudFront; a CloudFront Function asks for a user and password on MLflow, Prefect and Grafana, comparing the SHA-256 of the header; the API keeps its keys; nothing is cached | [D-188](decisions.md#d-188) |
+| Secrets | RDS makes and keeps its master password; the keys of the API, those of Grafana and the web password are new in each session, SecureString in Parameter Store, given to the tasks as references | [D-190](decisions.md#d-190) |
+| Containers | ECS on normal Fargate, x86, one task per service, from the images of GHCR tagged with the commit | [D-192](decisions.md#d-192), [D-185](decisions.md#d-185) |
+| Files | landing zone, training sets, validation reports and the cache of the simulator in the data bucket, under the session, through local mirrors; MLflow keeps its artifacts there too | [D-194](decisions.md#d-194) |
+| Grafana | the image of the project with its provisioning inside, the same one compose runs | [D-195](decisions.md#d-195) |
+| Names | Cloud Map, `credit-risk.local`, names live 10 s | [D-196](decisions.md#d-196) |
+| Roles | under `/credit-risk/` with the boundary of the base; only MLflow, the worker and the clock have a task role, and they reach only the data bucket | [D-181](decisions.md#d-181) |
+| Kill switch | a Lambda that sets the services to zero and deletes the database, the load balancer, the NAT and its address, called by a schedule an hour after the session ends and by an alarm above 10 GiB an hour through the NAT | [D-197](decisions.md#d-197) |
+
+Sizes of the tasks (CPU units / MiB): API 512/1024, MLflow 256/1024, Prefect 512/1024, worker 1024/2048, clock 1024/3072, Grafana 256/512. The database is a `db.t4g.micro` in one zone, encrypted, with no backups kept and no deletion protection, so it is destroyed without a hand. About 0.31 USD an hour in all.
+
+**The code, ready for AWS.** The migrations run from the `train` image: `python -m credit_risk.migrate` runs dbmate on `db/migrations` (copied from its pinned image) and then the setup of Grafana's reader; it asks for TLS unless `POSTGRES_SSLMODE` says otherwise. MLflow takes its artifact destination from `MLFLOW_ARTIFACTS_DESTINATION`. The clock reads its prepared copy from `SIM_CACHE` when it is set, and `python -m credit_risk.simulator.clock prepare` makes it, which `aws-data` runs once on its runner so the clock in AWS only reads.
+
+**Turning it on and off.** Four workflows, all from main only, taking turns in one group that never cancels a run halfway, each clearing a lock of the state left by a job that was cut:
+
+| Workflow | When | What it does |
+|---|---|---|
+| `aws-data` | by hand, once | creates the data bucket, uploads the real file if it is not there after checking its hash, makes the prepared copy |
+| `aws-up` | by hand, `hours` from 1 to 12 (4 by default) | refuses if `aws-ttl` is disabled; writes when the session ends before creating anything; creates everything with no service running; migrates; starts the services; waits until each runs its task and answers through CloudFront (API 200, the others 401 without the password); replays up to T0; writes the addresses in the summary of the run. If any step fails, it destroys what it made |
+| `aws-down` | by hand | destroys the system, never the data |
+| `aws-ttl` | every hour, minute 23 | destroys the system once its session has ended; no end, an end it cannot read or one more than 12 hours away counts as ended |
+
+After every destroy, `python -m ci.aws sweep` looks for anything of the system left in Ireland and in `us-east-1`, by its tags and by the kinds that cost, and fails if it finds any. Any failure opens or comments an issue, "AWS: the system may still be on", assigned to the owner. If GitHub cannot turn the system off, the kill switch does it an hour later ([D-197](decisions.md#d-197)); the budget still warns ([D-184](decisions.md#d-184)). Locally, the same steps are `make aws-data`, `make aws-system-apply` and `make aws-system-destroy`, with the credentials of the run.
+
+**Before the first run.** After `bootstrap.sh` (step above), GitHub needs the variable `AWS_ACCOUNT_ID`; the packages of the images on GHCR must be public, since ECS pulls them without credentials; then `aws-data` once, and `aws-up` when a demo is wanted.
+
+**What the base had to change ([E-075](errors.md#e-075)).** Writing the system showed that the apply role of PR #33 could not reach CloudFront or Route 53, global services called outside Ireland, nor give roles to Lambda and EventBridge Scheduler. The base now allows them, and T39.5 fixes that list.
+
+**Checks.** Without AWS, in every pull request: `terraform test` with a simulated provider on the three stacks (T42.1 to T42.6, T45.1), Python tests on the files (T42.7 to T42.9: the data is apart, a closed list of what may cost, everything destroyable), the workflows and `ci/aws.py` (T43), and the kill switch against moto's AWS (T45.2). In AWS, once the account exists: T44.1 to T44.5 and T45.3, approved on 2026-12-01, listed in [tests.md](tests.md). Tests T39.5, T40 to T43 and T45.1 to T45.2 approved by Juan on 2026-12-01.

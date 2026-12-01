@@ -13,6 +13,7 @@ from pathlib import Path
 import psycopg
 import pytest
 
+from credit_risk import migrate
 from credit_risk.settings import Settings
 
 REPO_ROOT = Path(__file__).parents[2]
@@ -41,6 +42,10 @@ IMAGES = {
     "serve": os.environ.get("SERVE_IMAGE", "credit-risk:serve"),
     "train": os.environ.get("TRAIN_IMAGE", "credit-risk:train"),
 }
+#: Grafana with its provisioning (D-195): published with the two, but not an application image.
+GRAFANA_IMAGE = os.environ.get("GRAFANA_IMAGE", "credit-risk:grafana")
+#: Every image the publish job pushes (ci.tags.IMAGES).
+PUBLISHED = {**IMAGES, "grafana": GRAFANA_IMAGE}
 
 
 @pytest.fixture(scope="session", params=sorted(IMAGES))
@@ -79,12 +84,9 @@ MIGRATIONS = len(list((REPO_ROOT / "db" / "migrations").glob("*.sql")))
 
 
 def database_url(settings: Settings, dbname: str) -> str:
-    """URL for dbmate, pointing at a given database of the compose Postgres."""
-    password = settings.postgres_password.get_secret_value()
-    return (
-        f"postgres://{settings.postgres_user}:{password}@127.0.0.1:{settings.postgres_port}"
-        f"/{dbname}?sslmode=disable"
-    )
+    """URL for dbmate, pointing at a given database of the compose Postgres; built as the
+    migration task of AWS builds it (``credit_risk.migrate``)."""
+    return migrate.database_url(settings, dbname, host="127.0.0.1", sslmode="disable")
 
 
 def dbmate(url: str, *args: str) -> subprocess.CompletedProcess[str]:

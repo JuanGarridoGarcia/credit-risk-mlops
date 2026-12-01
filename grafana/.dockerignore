@@ -1,0 +1,5 @@
+# Only what the image copies (grafana/Dockerfile).
+*
+!provisioning/
+!dashboards/
+!start.sh

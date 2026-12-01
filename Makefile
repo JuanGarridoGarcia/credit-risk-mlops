@@ -7,6 +7,7 @@ UV := uv run --frozen
 
 SERVE_IMAGE ?= credit-risk:serve
 TRAIN_IMAGE ?= credit-risk:train
+GRAFANA_IMAGE ?= credit-risk:grafana
 # Extra flags for `docker build`, e.g. on a machine behind a TLS-inspecting proxy:
 #   DOCKER_BUILD_FLAGS="--network host --secret id=extra_ca,src=/path/to/ca.pem"
 DOCKER_BUILD_FLAGS ?=
@@ -18,7 +19,11 @@ TRIVY_IMAGE := aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a
 # registry is out of reach:
 #   TF_DOCKER_FLAGS="-v /path/mirror:/mirror:ro -v /path/mirror.tfrc:/mirror.tfrc:ro -e TF_CLI_CONFIG_FILE=/mirror.tfrc"
 TF_DOCKER_FLAGS ?=
-TF_RUN := docker run --rm $(TF_DOCKER_FLAGS) -v $(CURDIR)/infra:/infra -w /infra/bootstrap
+# The stacks of the infrastructure: the base of the account (D-178), the data that outlives
+# the sessions (D-189) and the system turned on and off (D-186). A recipe runs in the stack
+# named by the shell variable STACK, in the base when it is unset.
+INFRA_STACKS := bootstrap data system
+TF_RUN := docker run --rm $(TF_DOCKER_FLAGS) -v $(CURDIR)/infra:/infra -w /infra/$${STACK:-bootstrap}
 TERRAFORM := $(TF_RUN) $(TERRAFORM_IMAGE)
 # tflint --init asks the GitHub API for the plugin: with GITHUB_TOKEN set (CI), it is not
 # limited to the 60 anonymous calls an hour shared by every job of the runner's address (E-074).
@@ -26,7 +31,7 @@ TFLINT := $(TF_RUN) -e TFLINT_PLUGIN_DIR=/infra/.tflint.d/plugins -e GITHUB_TOKE
 # Loads .env into the environment of a recipe line (the Python settings read it from there).
 LOAD_ENV := set -a && . ./.env && set +a
 
-.PHONY: help install lint format test build test-image up down test-integration test-e2e test-reproducibility infra-check infra-drift clean audit check data synthetic publish test-data migrate ingest snapshot diff-cover coverage notebooks train advance replay rollback exam exam-level exam-level-report calibrate features
+.PHONY: help install lint format test build test-image up down test-integration test-e2e test-reproducibility infra-check infra-drift aws-check aws-data aws-system-apply aws-system-destroy clean audit check data synthetic publish test-data migrate ingest snapshot diff-cover coverage notebooks train advance replay rollback exam exam-level exam-level-report calibrate features
 
 help: ## List the available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -116,9 +121,10 @@ notebooks: ## Run the audit notebook top to bottom; fails if its outputs differ 
 	$(UV) --group notebooks jupyter nbconvert --to notebook --execute --inplace notebooks/00_data_audit.ipynb
 	git diff --exit-code --stat -- reports/data_audit ':(exclude)*.png'
 
-build: ## Build the two application images, serve and train (D-078)
+build: ## Build the images: serve and train (D-078), and Grafana with its provisioning (D-195)
 	docker build $(DOCKER_BUILD_FLAGS) --target serve -t $(SERVE_IMAGE) .
 	docker build $(DOCKER_BUILD_FLAGS) --target train --build-arg CREDIT_RISK_COMMIT=$$(git rev-parse HEAD) -t $(TRAIN_IMAGE) .
+	docker build $(DOCKER_BUILD_FLAGS) -t $(GRAFANA_IMAGE) grafana
 
 test-image: ## Run the unit tests inside an image with the package installed as in production
 	docker build $(DOCKER_BUILD_FLAGS) --target test -t credit-risk:test .
@@ -139,14 +145,17 @@ test-e2e: ## End to end (T38.3): WIPES the compose volumes, then runs the README
 	docker compose down -v
 	$(UV) pytest -m e2e -s
 
-infra-check: ## Infrastructure without AWS (T39.1, T39.2): format, validate, tflint, Trivy (HIGH and CRITICAL block) and terraform test with a simulated provider
+infra-check: ## Infrastructure without AWS (T39.1, T39.2, T42, T45.1): format, then in every stack validate, tflint and terraform test with a simulated provider, and Trivy on all (HIGH and CRITICAL block)
 	$(TERRAFORM) fmt -check -recursive -diff /infra
-	$(TERRAFORM) init -backend=false -input=false
-	$(TERRAFORM) validate
-	$(TFLINT) --init
-	$(TFLINT) --format compact
-	docker run --rm $(TF_DOCKER_FLAGS) -v $(CURDIR)/infra:/infra:ro $(TRIVY_IMAGE) config --severity HIGH,CRITICAL --exit-code 1 --skip-dirs /infra/bootstrap/.terraform --skip-dirs /infra/.tflint.d /infra
-	$(TERRAFORM) test
+	set -e; for STACK in $(INFRA_STACKS); do \
+		echo "== infra/$$STACK"; \
+		$(TERRAFORM) init -backend=false -input=false; \
+		$(TERRAFORM) validate; \
+		$(TFLINT) --init; \
+		$(TFLINT) --format compact; \
+		$(TERRAFORM) test; \
+	done
+	docker run --rm $(TF_DOCKER_FLAGS) -v $(CURDIR)/infra:/infra:ro $(TRIVY_IMAGE) config --severity HIGH,CRITICAL --exit-code 1 $(foreach stack,$(INFRA_STACKS),--skip-dirs /infra/$(stack)/.terraform) --skip-dirs /infra/system/.build --skip-dirs /infra/.tflint.d /infra
 
 infra-drift: ## Drift of the base (T39.4): read-only plan with the role of GitHub, must show no change (needs AWS_ACCOUNT_ID, AWS_WEB_IDENTITY_TOKEN_FILE and TF_VAR_alert_email)
 	@test -n "$$AWS_ACCOUNT_ID" || { echo "set AWS_ACCOUNT_ID"; exit 1; }
@@ -159,6 +168,38 @@ infra-drift: ## Drift of the base (T39.4): read-only plan with the role of GitHu
 		-e AWS_ROLE_ARN=arn:aws:iam::$$AWS_ACCOUNT_ID:role/credit-risk-bootstrap/credit-risk-github-plan \
 		-e AWS_REGION=eu-west-1 -e TF_VAR_alert_email -e TF_IN_AUTOMATION=1 $(TERRAFORM_IMAGE) \
 		plan -input=false -lock=false -detailed-exitcode
+
+# The system in AWS (step 7.2): Terraform with the role the workflow took through OIDC
+# (D-181), never a stored key. Run by the workflows aws-up, aws-down, aws-ttl and aws-data;
+# they set AWS_ACCOUNT_ID, AWS_ROLE_ARN and AWS_WEB_IDENTITY_TOKEN_FILE.
+TF_AWS = $(TF_RUN) -v "$$AWS_WEB_IDENTITY_TOKEN_FILE:/token:ro" -e AWS_WEB_IDENTITY_TOKEN_FILE=/token \
+	-e AWS_ROLE_ARN -e AWS_REGION=eu-west-1 -e TF_IN_AUTOMATION=1 \
+	-e TF_VAR_session -e TF_VAR_expires_at -e TF_VAR_image_tag -e TF_VAR_services_running $(TERRAFORM_IMAGE)
+TF_INIT_AWS = init -input=false -backend-config=bucket=credit-risk-tfstate-$$AWS_ACCOUNT_ID
+# Destroying needs the variables of the stack, not their values: these stand in.
+TF_DESTROY_VARS = export TF_VAR_session=$${TF_VAR_session:-destroy} TF_VAR_expires_at=$${TF_VAR_expires_at:-2000-01-01T00:00:00Z} TF_VAR_image_tag=$${TF_VAR_image_tag:-sha-0000000}
+
+aws-check:
+	@test -n "$$AWS_ACCOUNT_ID" || { echo "set AWS_ACCOUNT_ID"; exit 1; }
+	@test -n "$$AWS_ROLE_ARN" || { echo "set AWS_ROLE_ARN"; exit 1; }
+	@test -f "$$AWS_WEB_IDENTITY_TOKEN_FILE" || { echo "set AWS_WEB_IDENTITY_TOKEN_FILE to the OIDC token of the run"; exit 1; }
+
+aws-data: aws-check ## Create or update the data bucket in AWS (D-189); run by the workflow aws-data
+	STACK=data && $(TF_AWS) $(TF_INIT_AWS)
+	STACK=data && $(TF_AWS) apply -input=false -auto-approve
+
+aws-system-apply: aws-check ## Create or update the system in AWS (TF_VAR_session, TF_VAR_expires_at, TF_VAR_image_tag, TF_VAR_services_running); its outputs go to infra/system/outputs.json
+	STACK=system && $(TF_AWS) $(TF_INIT_AWS)
+	STACK=system && $(TF_AWS) apply -input=false -auto-approve
+	STACK=system && $(TF_AWS) output -json > infra/system/outputs.json
+
+aws-system-destroy: aws-check ## Destroy the system in AWS, never the data (T43.4); nothing to do if its state is empty
+	STACK=system && $(TF_AWS) $(TF_INIT_AWS)
+	$(TF_DESTROY_VARS) && STACK=system && resources="$$($(TF_AWS) state list)" && if [ -z "$$resources" ]; then \
+		echo "the state of the system is empty: nothing to destroy"; \
+	else \
+		$(TF_AWS) destroy -input=false -auto-approve; \
+	fi
 
 test-reproducibility: ## Reproducibility (T38.5): WIPES the compose volumes, then runs the README's block marked repro on the real file up to T0 and compares the results with reports/reproducibility/t0.json (D-176); needs KAGGLE_API_TOKEN
 	docker compose down -v

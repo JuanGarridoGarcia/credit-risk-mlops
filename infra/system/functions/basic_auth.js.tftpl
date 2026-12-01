@@ -1,0 +1,20 @@
+// The password in front of MLflow, Prefect and Grafana (D-188), run by CloudFront on every
+// request before it goes on. It keeps only the SHA-256 of the expected header, never the
+// password. The header is removed once checked: Grafana would take it as its own login.
+var crypto = require('crypto');
+
+var EXPECTED = '${expected_sha256}';
+
+function handler(event) {
+  var request = event.request;
+  var given = request.headers.authorization;
+  if (given && crypto.createHash('sha256').update(given.value).digest('hex') === EXPECTED) {
+    delete request.headers.authorization;
+    return request;
+  }
+  return {
+    statusCode: 401,
+    statusDescription: 'Unauthorized',
+    headers: { 'www-authenticate': { value: 'Basic realm="credit-risk", charset="UTF-8"' } },
+  };
+}

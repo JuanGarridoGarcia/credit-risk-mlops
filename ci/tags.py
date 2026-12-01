@@ -12,7 +12,8 @@ from typing import Final
 
 REGISTRY: Final = "ghcr.io"
 #: The two application images (D-078, D-131): target of the Dockerfile and local name.
-IMAGES: Final = ("serve", "train")
+#: The images published: the two of the application (D-078) and Grafana (D-195).
+IMAGES: Final = ("serve", "train", "grafana")
 MAIN: Final = "refs/heads/main"
 _RELEASE: Final = re.compile(r"refs/tags/v(\d+\.\d+\.\d+)")
 _COMMIT: Final = re.compile(r"[0-9a-f]{40}")
