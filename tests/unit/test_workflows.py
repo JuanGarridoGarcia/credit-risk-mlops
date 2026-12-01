@@ -96,6 +96,10 @@ def test_publish_builds_nothing_and_goes_scan_push_smoke_promote() -> None:
 def test_every_action_is_pinned_by_its_commit() -> None:
     for path in sorted(WORKFLOWS.glob("*.yml")):
         for job in _load(path.name)["jobs"].values():
+            # A job that calls a workflow calls one of this repository, at this commit.
+            if "uses" in job:
+                assert job["uses"].startswith("./.github/workflows/"), (path.name, job["uses"])
+                continue
             for step in _steps(job):
                 if "uses" in step:
                     assert PINNED.fullmatch(step["uses"]), (path.name, step["uses"])
@@ -182,13 +186,24 @@ def test_the_infra_check_runs_on_every_pull_request_and_blocks_on_every_finding(
 
 
 #: The jobs that may ask GitHub for a token for AWS, and all they may ask for. The drift
-#: check takes the read-only role (T39.4); the four of the system take the apply role,
-#: which trusts only main (D-181, T43.6).
+#: check takes the read-only role (T39.4); those of the system take the apply role, which
+#: trusts only main (D-181, T43.6). A job that calls aws-session grants it its own.
 AWS_JOBS = {
     ("infra-drift.yml", "drift"): {"contents": "read", "id-token": "write"},
     ("aws-up.yml", "up"): {
         "contents": "read", "id-token": "write", "actions": "read", "issues": "write",
     },
+    ("aws-session.yml", "session"): {
+        "contents": "read", "id-token": "write", "actions": "read", "issues": "write",
+    },
+    ("aws-golden.yml", "check"): {"contents": "read", "id-token": "write"},
+    **{
+        ("aws-golden.yml", f"year-{year}"): {
+            "contents": "read", "id-token": "write", "actions": "read", "issues": "write",
+        }
+        for year in range(2014, 2019)
+    },
+    ("aws-golden.yml", "promote"): {"contents": "read", "id-token": "write", "issues": "write"},
     ("aws-down.yml", "down"): {"contents": "read", "id-token": "write", "issues": "write"},
     ("aws-ttl.yml", "ttl"): {"contents": "read", "id-token": "write", "issues": "write"},
     ("aws-data.yml", "data"): {"contents": "read", "id-token": "write", "issues": "write"},

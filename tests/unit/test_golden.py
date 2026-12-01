@@ -1,0 +1,283 @@
+"""T46.3, T46.4, T46.8 and T46.10: the photo of the system (D-200 to D-204), approved by
+Juan on 2026-12-01. S3 is moto's, in this process; Postgres is a fake that records what
+it was asked, since what Postgres does with a dump is T46.1 and T46.2."""
+
+from collections.abc import Iterable, Iterator
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import boto3
+import pytest
+from moto import mock_aws
+
+from credit_risk.simulator import golden
+from credit_risk.simulator.golden import GoldenError, TooFullError
+
+BUCKET = "credit-risk-data-123456789012"
+ROOT = f"s3://{BUCKET}/sessions/gh-1"
+DATABASES = ["credit_risk", "mlflow", "prefect"]
+GB = 1024**3
+
+
+class FakePostgres:
+    """Databases that hold the text of their dump, and remember what was done to them."""
+
+    def __init__(self, month: str = "2014-12", size: int = GB) -> None:
+        self.content = {name: f"rows of {name} at {month}" for name in DATABASES}
+        self.clock, self.bytes = month, size
+        self.empty: set[str] = set()
+        self.done: list[str] = []
+        self.fail_size = False
+
+    def size(self, names: Iterable[str]) -> int:
+        if self.fail_size:
+            raise RuntimeError("the connection dropped")
+        return self.bytes
+
+    def month(self) -> str:
+        return self.clock
+
+    def is_empty(self, name: str) -> bool:
+        return name in self.empty
+
+    def create(self, name: str) -> None:
+        self.done.append(f"create {name}")
+
+    def prepare_roles(self) -> None:
+        self.done.append("roles")
+
+    def dump(self, name: str, path: Path) -> None:
+        path.write_text(self.content[name])
+
+    def restore(self, name: str, path: Path) -> None:
+        self.done.append(f"restore {name}: {path.read_text()}")
+
+
+@pytest.fixture
+def s3() -> Iterator[Any]:
+    with mock_aws():
+        client = boto3.client("s3", region_name="eu-west-1")
+        client.create_bucket(
+            Bucket=BUCKET, CreateBucketConfiguration={"LocationConstraint": "eu-west-1"}
+        )
+        yield client
+
+
+def _put(s3: Any, key: str, body: str = "x") -> None:
+    s3.put_object(Bucket=BUCKET, Key=key, Body=body.encode())
+
+
+def _keys(s3: Any, prefix: str = "") -> dict[str, str]:
+    """Every object under ``prefix`` with its ETag (its content, for small objects)."""
+    found = s3.list_objects_v2(Bucket=BUCKET, Prefix=prefix).get("Contents", [])
+    return {item["Key"]: item["ETag"] for item in found}
+
+
+def _session(s3: Any, name: str = "gh-1") -> None:
+    _put(s3, f"sessions/{name}/landing/2014-12/listings.csv.gz", "listings")
+    _put(s3, f"sessions/{name}/training_sets/abc/train.parquet", "train")
+    _put(s3, f"sessions/{name}/mlflow/1/run/artifacts/model.pkl", "model")
+
+
+def _save(s3: Any, db: FakePostgres, version: str, tmp_path: Path, **kwargs: Any) -> Any:
+    options: dict[str, Any] = {
+        "s3": s3, "root": ROOT, "databases": DATABASES, "db": db, "commit": "c" * 40,
+        "storage_bytes": 20 * GB, "workdir": tmp_path / "work",
+    } | kwargs  # fmt: skip
+    return golden.save(version, **options)
+
+
+def _restore(s3: Any, db: FakePostgres, version: str, tmp_path: Path, root: str) -> Any:
+    return golden.restore(version, s3=s3, root=root, databases=DATABASES, db=db,
+                          workdir=tmp_path / "restore")  # fmt: skip
+
+
+def _empty_target() -> FakePostgres:
+    target = FakePostgres()
+    target.empty = set(DATABASES)
+    return target
+
+
+# T46.3
+def test_a_photo_is_whole_only_once_its_manifest_is_written_last(s3: Any, tmp_path: Path) -> None:
+    _session(s3)
+    db = FakePostgres("2014-12")
+    manifest = _save(s3, db, "v1", tmp_path)
+    assert golden.complete(s3, BUCKET, "v1") == manifest
+    assert manifest.month == "2014-12"
+    assert sorted(manifest.databases) == sorted(DATABASES)
+    assert sorted(manifest.files) == sorted(
+        k.removeprefix("sessions/gh-1/") for k in _keys(s3, "sessions/gh-1/")
+    )
+    # The next chunk saves the same version again and is cut halfway, after its dumps
+    # and files: the version has no manifest, so it is no photo at all.
+    db.clock, db.fail_size = "2015-12", True
+    with pytest.raises(RuntimeError):
+        _save(s3, db, "v1", tmp_path)
+    assert "golden/v1/db/mlflow.dump" in _keys(s3, "golden/v1/")
+    with pytest.raises(GoldenError, match="no manifest"):
+        golden.complete(s3, BUCKET, "v1")
+    target = _empty_target()
+    with pytest.raises(GoldenError, match="no manifest"):
+        _restore(s3, target, "v1", tmp_path, f"s3://{BUCKET}/sessions/gh-2")
+    assert target.done == []
+    assert _keys(s3, "sessions/gh-2/") == {}
+
+
+def test_a_photo_that_lacks_a_file_of_its_manifest_is_not_whole(s3: Any, tmp_path: Path) -> None:
+    _session(s3)
+    _save(s3, FakePostgres(), "v1", tmp_path)
+    s3.delete_object(Bucket=BUCKET, Key="golden/v1/files/training_sets/abc/train.parquet")
+    with pytest.raises(GoldenError, match="lacks 1 files"):
+        golden.complete(s3, BUCKET, "v1")
+    _save(s3, FakePostgres(), "v2", tmp_path)
+    _put(s3, "golden/v2/db/prefect.dump", "a dump of another size")
+    with pytest.raises(GoldenError, match="lacks 1 files"):
+        golden.complete(s3, BUCKET, "v2")
+
+
+def test_restore_refuses_a_dump_that_is_not_the_one_saved_before_touching_anything(
+    s3: Any, tmp_path: Path
+) -> None:
+    _session(s3)
+    db = FakePostgres("2014-12")
+    _save(s3, db, "v1", tmp_path)
+    # Same size, other bytes: only the hash can tell.
+    saved = db.content["mlflow"]
+    _put(s3, "golden/v1/db/mlflow.dump", saved[::-1])
+    target = _empty_target()
+    with pytest.raises(GoldenError, match="dump of mlflow does not match"):
+        _restore(s3, target, "v1", tmp_path, f"s3://{BUCKET}/sessions/gh-2")
+    assert target.done == []
+    assert _keys(s3, "sessions/gh-2/") == {}
+
+
+def test_restore_never_writes_over_a_database_or_a_session_that_holds_something(
+    s3: Any, tmp_path: Path
+) -> None:
+    _session(s3)
+    _save(s3, FakePostgres(), "v1", tmp_path)
+    target = _empty_target()
+    target.empty.discard("mlflow")
+    with pytest.raises(GoldenError, match="not empty: mlflow"):
+        _restore(s3, target, "v1", tmp_path, f"s3://{BUCKET}/sessions/gh-2")
+    assert target.done == []
+    assert _keys(s3, "sessions/gh-2/") == {}
+
+    _put(s3, "sessions/gh-3/landing/x.csv.gz")
+    target = _empty_target()
+    with pytest.raises(GoldenError, match="already has files"):
+        _restore(s3, target, "v1", tmp_path, f"s3://{BUCKET}/sessions/gh-3")
+    assert target.done == []
+
+
+# T46.4
+def test_restore_copies_the_photo_into_the_sessions_own_folder_and_only_reads_the_photo(
+    s3: Any, tmp_path: Path
+) -> None:
+    _session(s3)
+    db = FakePostgres("2014-12")
+    _save(s3, db, "v1", tmp_path)
+    photo = _keys(s3, "golden/")
+    target = _empty_target()
+    manifest = _restore(s3, target, "v1", tmp_path, f"s3://{BUCKET}/sessions/gh-2")
+    assert manifest.month == "2014-12"
+    # The same files, by name and content, in the new session's folder.
+    original = {k.removeprefix("sessions/gh-1/"): e for k, e in _keys(s3, "sessions/gh-1/").items()}
+    copied = {k.removeprefix("sessions/gh-2/"): e for k, e in _keys(s3, "sessions/gh-2/").items()}
+    assert copied == original
+    # The photo is exactly as it was, and nothing was written outside sessions/gh-2.
+    assert _keys(s3, "golden/") == photo
+    assert set(_keys(s3)) == set(photo) | {f"sessions/gh-{n}/{k}" for n in (1, 2) for k in original}
+    # Grafana's role before any dump (its grants are in them), then every database.
+    assert target.done[0] == "roles"
+    assert [step for step in target.done if step.startswith("restore")] == [
+        f"restore {name}: rows of {name} at 2014-12" for name in DATABASES
+    ]
+
+
+@pytest.mark.parametrize(
+    "root",
+    [
+        f"s3://{BUCKET}/golden/v1",
+        f"s3://{BUCKET}/raw",
+        f"s3://{BUCKET}/sessions",
+        f"s3://{BUCKET}/sessions/gh-2/landing",
+        f"s3://{BUCKET}",
+        "data",
+    ],
+)
+def test_a_photo_is_restored_only_into_the_folder_of_a_session(
+    s3: Any, tmp_path: Path, root: str
+) -> None:
+    _session(s3)
+    _save(s3, FakePostgres(), "v1", tmp_path)
+    with pytest.raises(GoldenError):
+        _restore(s3, _empty_target(), "v1", tmp_path, root)
+    with pytest.raises(GoldenError):
+        _save(s3, FakePostgres(), "v2", tmp_path, root=root)
+
+
+# T46.8
+def test_the_pointer_moves_only_to_a_whole_photo_of_the_last_month(s3: Any, tmp_path: Path) -> None:
+    _session(s3)
+    assert golden.current(s3, BUCKET) is None
+    _save(s3, FakePostgres("2017-12"), "v1", tmp_path)
+    with pytest.raises(GoldenError, match="reaches 2017-12, not 2018-10"):
+        golden.promote(s3, BUCKET, "v1")
+    with pytest.raises(GoldenError, match="no manifest"):
+        golden.promote(s3, BUCKET, "v9")
+    # A chunk before the last never becomes the photo of the demos.
+    _save(s3, FakePostgres("2017-12"), "v2-4", tmp_path)
+    with pytest.raises(GoldenError, match="reaches 2017-12, not 2018-10"):
+        golden.promote(s3, BUCKET, "v2-4")
+    for name in ("current.json", "v1-5", "v1-0", "1", "v", "v1/x", "../raw", "v1-1-1"):
+        with pytest.raises(GoldenError, match="not a version"):
+            golden.promote(s3, BUCKET, name)
+    assert golden.current(s3, BUCKET) is None
+    _save(s3, FakePostgres("2018-10"), "v1", tmp_path)
+    golden.promote(s3, BUCKET, "v1")
+    assert golden.current(s3, BUCKET) == "v1"
+
+
+def test_pruning_keeps_the_current_photo_and_the_one_before_and_deletes_all_of_the_rest(
+    s3: Any, tmp_path: Path
+) -> None:
+    _session(s3)
+    with pytest.raises(GoldenError, match="no current photo"):
+        golden.prune(s3, BUCKET)
+    start = datetime(2026, 12, 3, tzinfo=UTC)
+    for day, version in enumerate(["v1", "v2", "v3", "v4"]):
+        _save(s3, FakePostgres("2018-10"), version, tmp_path,
+              now=lambda day=day: start + timedelta(days=day))  # fmt: skip
+    # v5: a build that failed in its third chunk. Its first two chunks left whole photos,
+    # newer than every other, that never reached 2018-10 (D-206); its last one, a dump.
+    for chunk, month in ((1, "2014-12"), (2, "2015-12")):
+        _save(s3, FakePostgres(month), f"v5-{chunk}", tmp_path,
+              now=lambda chunk=chunk: start + timedelta(days=9 + chunk))  # fmt: skip
+    _put(s3, "golden/v5/db/credit_risk.dump")
+    # v2 is current, v4 the newest other photo of the last month.
+    golden.promote(s3, BUCKET, "v2")
+    assert golden.prune(s3, BUCKET) == ["v1", "v3", "v5", "v5-1", "v5-2"]
+    versions = {key.split("/")[1] for key in _keys(s3, "golden/")}
+    assert versions == {"current.json", "v2", "v4"}
+    assert golden.current(s3, BUCKET) == "v2"
+    golden.complete(s3, BUCKET, "v2")
+    golden.complete(s3, BUCKET, "v4")
+    # Pruning again changes nothing.
+    assert golden.prune(s3, BUCKET) == []
+
+
+# T46.10
+def test_a_build_stops_once_the_databases_fill_more_than_70_percent_of_their_storage(
+    s3: Any, tmp_path: Path
+) -> None:
+    _session(s3)
+    # Exactly 70 %: the photo is saved and the build goes on.
+    _save(s3, FakePostgres("2014-12", size=14 * GB), "v1", tmp_path)
+    # Above: the photo is saved (the year is not lost), and the build stops.
+    with pytest.raises(TooFullError, match="more than 70%"):
+        _save(s3, FakePostgres("2015-12", size=14 * GB + 1), "v1", tmp_path)
+    manifest = golden.complete(s3, BUCKET, "v1")
+    assert (manifest.month, manifest.database_bytes) == ("2015-12", 14 * GB + 1)

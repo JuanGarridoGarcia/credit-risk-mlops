@@ -69,8 +69,9 @@ jobs:
       - name: The session is over
         if: steps.session.outputs.ended == 'true'
         run: . ci/aws-token.sh && aws s3 rm "$STATE/session.json"
+      # Also when cancelled or cut by its limit: it may have stopped halfway (E-078).
       - name: Tell the owner
-        if: failure()
+        if: failure() || cancelled()
         env:
           GH_TOKEN: ${{ github.token }}
         run: ci/aws-alert.sh

@@ -12,9 +12,14 @@ ARG PYTHON_IMAGE=python:3.12.16-slim-trixie@sha256:191083cdf6c7bda8c76158983163e
 ARG UV_IMAGE=astral/uv:0.13.9@sha256:d3b601f0c7b118bc1753febf7c41cc80981df678445e0254284eecf84db79a7d
 # The migrations tool (D-048), the same pinned image as `make migrate`; its binary is static.
 ARG DBMATE_IMAGE=amacneil/dbmate:2.38.2@sha256:fb4fe7cabfe98cf864d63ce083867f3c303a8c1a022fcd69081439425706e909
+# pg_dump and pg_restore of the photo of the system (D-200) come from the same Postgres
+# image as compose, so their major version is the server's (T46.5). Both are Debian trixie,
+# like the Python image, so the libraries they need are the same packages.
+ARG POSTGRES_IMAGE=postgres:18.7-trixie@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a
 
 FROM ${UV_IMAGE} AS uv
 FROM ${DBMATE_IMAGE} AS dbmate
+FROM ${POSTGRES_IMAGE} AS postgres
 
 # ---------------------------------------------------------------- builder (serve)
 FROM ${PYTHON_IMAGE} AS builder
@@ -149,6 +154,25 @@ COPY --from=builder-train --chown=app:app /opt/venv /opt/venv
 # credit_risk.migrate), since no machine of ours can reach it (step 7.2).
 COPY --from=dbmate /usr/local/bin/dbmate /usr/local/bin/dbmate
 COPY db/migrations ./db/migrations
+# The photo of the system is saved and restored by one-off tasks of this image (D-200):
+# pg_dump and pg_restore of the server's major version, with the client library they were
+# built with, and the Debian libraries that library needs (apt as in the runtime stage).
+USER root
+RUN --mount=type=secret,id=extra_ca,mode=0444,target=/run/extra_ca.pem \
+    set -e; sources=/etc/apt/sources.list.d/debian.sources; opts=""; \
+    if [ -f /run/extra_ca.pem ]; then \
+        sed -i 's|http://deb.debian.org|https://deb.debian.org|' "$sources"; \
+        opts="-o Acquire::https::CAInfo=/run/extra_ca.pem -o Acquire::https::Proxy=${https_proxy:-false}"; \
+    fi; \
+    apt-get $opts update; \
+    apt-get $opts install --yes --no-install-recommends \
+        libgssapi-krb5-2 libldap2 liblz4-1 libsasl2-2 libxxhash0 libzstd1; \
+    sed -i 's|https://deb.debian.org|http://deb.debian.org|' "$sources"; \
+    rm -rf /var/lib/apt/lists/*
+COPY --from=postgres /usr/lib/postgresql/18/bin/pg_dump /usr/lib/postgresql/18/bin/pg_restore /usr/local/bin/
+COPY --from=postgres /usr/lib/x86_64-linux-gnu/libpq.so.5 /usr/local/lib/libpq.so.5
+RUN ldconfig && pg_dump --version && pg_restore --version
+USER app
 
 # ---------------------------------------------------------------- serve (default target)
 FROM runtime AS serve

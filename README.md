@@ -149,15 +149,16 @@ GRAFANA_IMAGE=ghcr.io/juangarridogarcia/credit-risk-grafana:main make up
 
 ### In AWS, for a few hours
 
-The system runs in AWS only while it is wanted, and turns itself off ([how it works](docs/technical.md#step-72-cloud-and-infrastructure-as-code-the-system)). Once per account, the owner creates the base from AWS CloudShell (`infra/bootstrap/bootstrap.sh`, [steps](docs/technical.md#step-72-cloud-and-infrastructure-as-code-the-base-of-the-account)), sets the GitHub variable `AWS_ACCOUNT_ID` and the secret `BUDGET_ALERT_EMAIL`, and runs the workflow **AWS data** once. Then, from the Actions tab, on main:
+The system runs in AWS only while it is wanted, and turns itself off ([how it works](docs/technical.md#step-72-cloud-and-infrastructure-as-code-the-system)). Once per account, the owner creates the base from AWS CloudShell (`infra/bootstrap/bootstrap.sh`, [steps](docs/technical.md#step-72-cloud-and-infrastructure-as-code-the-base-of-the-account)), sets the GitHub variable `AWS_ACCOUNT_ID` and the secret `BUDGET_ALERT_EMAIL`, checks that the account may run 8 vCPU of Fargate at once (Service Quotas; every start checks it too), and runs the workflow **AWS data** once, then **AWS golden** once (about 20 hours, a few dollars) to build the photo of the system after 2014 to 2018. Then, from the Actions tab, on main:
 
 | Workflow | What it does |
 |---|---|
-| **AWS up** | creates the system for the hours asked (1 to 12, 4 by default), lives up to T0 and writes its HTTPS addresses in the summary of the run; the password of MLflow, Prefect and Grafana is in Parameter Store, `/credit-risk/web-password` |
+| **AWS up** | creates the system for the hours asked (1 to 12, 4 by default), restores the photo of the system at 2018-10 (or, with `start` = `t0`, lives up to T0), and writes its HTTPS addresses and the photo it started from in the summary of the run; the password of MLflow, Prefect and Grafana is in Parameter Store, `/credit-risk/web-password` |
+| **AWS golden** | by hand, with the word `build`: builds a new photo in five chunks of a year, and moves the demos to it only if all five ended well |
 | **AWS down** | destroys it, keeping the data |
 | **AWS ttl** | every hour, destroys it once its hours are over |
 
-Every failure opens an issue for the owner, and a budget of 10 USD a month warns by e-mail.
+Every failure or cancelled run opens an issue for the owner, and a budget of 10 USD a month warns by e-mail.
 
 `make help` lists every command; `make check` runs everything the CI runs. The data audit notebook needs a Kaggle token: see [`notebooks/00_data_audit.ipynb`](notebooks/00_data_audit.ipynb).
 
@@ -172,7 +173,7 @@ Every failure opens an issue for the owner, and a budget of 10 USD a month warns
 | F4 Automation | Orchestrated monthly cycle and simulated clock | Done |
 | F5 Deployment | API, replayer, published image, continuous delivery | Done (API in #12; simulated investor and purchases in #13; published images in #14, first publication after the fixes of #15 to #17) |
 | F6 Monitoring | Drift, dashboard, alerts, triggered retraining | Done (drift, early warning and real performance every month in #19; dashboards, alerts and their calibrated thresholds in #20 and #21, with the exam of the thresholds; retraining triggered by outcome alerts and a level correction of the PD in #26, with the exam again) |
-| F7 Closing | End to end, AWS with infrastructure as code, final documentation | In progress (CI under its limit, end to end and the base of the AWS account done; the system in AWS, on and off from T0, in review) |
+| F7 Closing | End to end, AWS with infrastructure as code, final documentation | In progress (CI under its limit, end to end, the base of the AWS account and the system in AWS from T0 done; the photo of the system, restored at each start, in review) |
 | F8 Interface and public demo | A user-facing interface and a public demo | Pending |
 
 Step by step detail in the [tracking sheet](docs/technical.md#1-tracking-sheet).

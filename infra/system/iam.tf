@@ -64,22 +64,39 @@ resource "aws_iam_role_policy" "execution" {
   })
 }
 
-# The roles of the tasks themselves. The API, Prefect, Grafana and the one-off tasks have
-# none: they touch nothing of AWS.
+# The roles of the tasks themselves. The API, Prefect, Grafana, the migrations and the
+# replay have none: they touch nothing of AWS. No service can read or write a photo: only
+# the task that restores one reads it, and only the task that saves one writes it (D-201).
 locals {
-  task_roles = {
-    # The worker and the clock: read the source and the prepared copy, keep the prepared
-    # copy if it is missing, and read and write the files of their own session.
-    flow = {
-      read  = ["raw/*", "simulator/*", "sessions/${var.session}/*"]
-      write = ["simulator/*", "sessions/${var.session}/*"]
-    }
-    # MLflow: the artefacts of the models of this session.
-    mlflow = {
-      read  = ["sessions/${var.session}/mlflow/*"]
-      write = ["sessions/${var.session}/mlflow/*"]
-    }
-  }
+  task_roles = merge(
+    {
+      # The worker and the clock: read the source and the prepared copy, keep the prepared
+      # copy if it is missing, and read and write the files of their own session.
+      flow = {
+        read  = ["raw/*", "simulator/*", "sessions/${var.session}/*"]
+        write = ["simulator/*", "sessions/${var.session}/*"]
+      }
+      # MLflow: the artefacts of the models of this session.
+      mlflow = {
+        read  = ["sessions/${var.session}/mlflow/*"]
+        write = ["sessions/${var.session}/mlflow/*"]
+      }
+    },
+    # Restore: reads the photo it was given, and fills the folder of its session.
+    local.restoring ? {
+      restore = {
+        read  = ["golden/${var.photo_version}/*", "sessions/${var.session}/*"]
+        write = ["sessions/${var.session}/*"]
+      }
+    } : {},
+    # Save: reads the folder of its session, and writes only the photo it was given.
+    local.building ? {
+      save = {
+        read  = ["sessions/${var.session}/*", "golden/${var.save_version}/*"]
+        write = ["golden/${var.save_version}/*"]
+      }
+    } : {},
+  )
 }
 
 resource "aws_iam_role" "task" {

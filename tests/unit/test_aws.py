@@ -16,12 +16,16 @@ from typing import Any
 import boto3
 import pytest
 import yaml
+from botocore.exceptions import WaiterError
 from ci import aws
 from moto import mock_aws
 
 ROOT = Path(__file__).parents[2]
 WORKFLOWS = ROOT / ".github" / "workflows"
-SYSTEM = ("aws-up.yml", "aws-down.yml", "aws-ttl.yml", "aws-data.yml")
+#: The workflows of the system a person starts, or GitHub on its schedule.
+SYSTEM = ("aws-up.yml", "aws-down.yml", "aws-ttl.yml", "aws-data.yml", "aws-golden.yml")
+#: The jobs that run Terraform: aws-up and aws-golden do it through aws-session.
+APPLY = ("aws-session.yml", "aws-down.yml", "aws-ttl.yml", "aws-data.yml")
 NOW = datetime(2026, 12, 3, 14, 0, 0, tzinfo=UTC)
 
 
@@ -54,12 +58,13 @@ def test_aws_up_is_started_by_hand_from_main_for_one_to_twelve_hours() -> None:
     hours = workflow["on"]["workflow_dispatch"]["inputs"]["hours"]
     assert hours["default"] == "4"
     assert "github.ref == 'refs/heads/main'" in _job("aws-up.yml")["if"]
+    assert _job("aws-up.yml")["uses"] == "./.github/workflows/aws-session.yml"
     for good in ("1", "4", "12"):
         assert aws.hours(good) == int(good)
     for bad in ("0", "13", "4h", "1.5", "-1", "", " ", "04x", "100"):
         with pytest.raises(aws.SessionError):
             aws.hours(bad)
-    steps = _runs("aws-up.yml")
+    steps = _runs("aws-session.yml")
     # Both checks come before anything is asked of AWS.
     first_aws = _first(steps, "aws-token.sh")
     assert _first(steps, "python -m ci.aws hours") < first_aws
@@ -67,7 +72,7 @@ def test_aws_up_is_started_by_hand_from_main_for_one_to_twelve_hours() -> None:
 
 
 def test_aws_up_refuses_to_start_when_the_hourly_turn_off_is_disabled() -> None:
-    steps = _runs("aws-up.yml")
+    steps = _runs("aws-session.yml")
     check = steps[_first(steps, "actions/workflows/aws-ttl.yml")]
     assert "--jq .state" in check
     assert re.search(r'if \[ "\$state" != active \]; then.*exit 1', check, re.S)
@@ -139,7 +144,7 @@ def test_the_command_line_answers_ended_or_still_on(tmp_path: Path) -> None:
 def test_aws_up_writes_the_end_first_waits_with_a_limit_and_destroys_everything_on_failure() -> (
     None
 ):
-    steps = _runs("aws-up.yml")
+    steps = _runs("aws-session.yml")
     marker = _first(steps, "python -m ci.aws marker")
     assert '"$STATE/session.json"' in steps[marker]
     first_apply = _first(steps, "make aws-system-apply")
@@ -151,13 +156,17 @@ def test_aws_up_writes_the_end_first_waits_with_a_limit_and_destroys_everything_
     assert first_apply < migrate < start < wait
     assert re.search(r"--timeout \d+", steps[wait])
     assert re.search(r"--timeout \d+", steps[migrate])
-    job = _job("aws-up.yml")
+    job = _job("aws-session.yml")
     destroy = [s for s in job["steps"] if "make aws-system-destroy" in s.get("run", "")]
     assert len(destroy) == 1
-    assert destroy[0]["if"].startswith("failure()")
+    # Also when the run is cancelled or cut by a limit (E-078); a chunk of a build always.
+    assert destroy[0]["if"] == (
+        "(failure() || cancelled() || inputs.save_version != '') "
+        "&& steps.marker.outcome != 'skipped'"
+    )
     assert "python -m ci.aws sweep" in destroy[0]["run"]
     alert = [s for s in job["steps"] if "aws-alert.sh" in s.get("run", "")]
-    assert [s["if"] for s in alert] == ["failure()"]
+    assert [s["if"] for s in alert] == ["failure() || cancelled()"]
 
 
 def test_the_wait_gives_up_at_its_limit_and_passes_only_on_a_healthy_system() -> None:
@@ -210,12 +219,18 @@ def test_the_hourly_turn_off_destroys_only_the_system_once_ended_checks_and_tell
     assert (
         _first(runs, "python -m ci.aws expired") < destroy < _first(runs, "python -m ci.aws sweep")
     )
-    assert [s["if"] for s in steps if "aws-alert.sh" in s.get("run", "")] == ["failure()"]
+    assert [s["if"] for s in steps if "aws-alert.sh" in s.get("run", "")] == [
+        "failure() || cancelled()"
+    ]
     # Never the data: no workflow but aws-data touches its stack.
     for name in ("aws-up.yml", "aws-down.yml", "aws-ttl.yml"):
         text = (WORKFLOWS / name).read_text()
         assert "aws-data" not in text.replace("aws-data.yml", ""), name
         assert "credit-risk-data" not in text, name
+    # The photos live in the data bucket, but nothing of its stack is touched.
+    for name in ("aws-session.yml", "aws-golden.yml"):
+        text = (WORKFLOWS / name).read_text()
+        assert "aws-data" not in text.replace("aws-data.yml", ""), name
     makefile = (ROOT / "Makefile").read_text()
     recipe = makefile.split("\naws-system-destroy:")[1].split("\n\n")[0]
     assert "STACK=system" in recipe
@@ -275,6 +290,114 @@ def test_the_check_finds_what_a_destroy_left_by_its_tags_and_by_its_kind(account
     assert any(item.startswith("tagged: ") for item in left)
 
 
+class _Ecs:
+    """The ECS of a session: tasks by ARN, with their group and status. Stopping a task
+    stops it; a service starts a new copy of a task of its own that is stopped."""
+
+    class exceptions:  # noqa: N801 - as boto3 names it
+        class ClusterNotFoundException(Exception):  # noqa: N818 - as boto3 names it
+            pass
+
+    def __init__(self, tasks: dict[str, str], cluster: bool = True, stops: bool = True) -> None:
+        self.groups = dict(tasks)
+        self.running = set(tasks)
+        self.cluster, self.stops = cluster, stops
+        self.stopped: list[str] = []
+        self.started = 0
+
+    def get_paginator(self, name: str) -> Any:
+        assert name == "list_tasks"
+        ecs = self
+
+        class Pages:
+            def paginate(self, cluster: str, desiredStatus: str) -> Iterator[dict[str, Any]]:  # noqa: N803
+                if not ecs.cluster:
+                    raise ecs.exceptions.ClusterNotFoundException(cluster)
+                if desiredStatus == "RUNNING":
+                    yield {"taskArns": sorted(ecs.running)}
+                else:
+                    yield {"taskArns": []}
+
+        return Pages()
+
+    def describe_tasks(self, cluster: str, tasks: list[str]) -> dict[str, Any]:
+        assert len(tasks) <= 100
+        return {"tasks": [{"taskArn": arn, "group": self.groups[arn],
+                           "containers": [{"exitCode": 0}]} for arn in tasks]}  # fmt: skip
+
+    def stop_task(self, cluster: str, task: str, reason: str) -> None:
+        self.stopped.append(task)
+        if self.stops:
+            self.running.discard(task)
+        if self.groups[task].startswith("service:"):
+            self.started += 1  # its service starts it again, pulling the image
+
+    def run_task(self, **_: Any) -> dict[str, Any]:
+        self.groups["arn:replay"] = "family:credit-risk-replay"
+        self.running.add("arn:replay")
+        return {"tasks": [{"taskArn": "arn:replay"}], "failures": []}
+
+    def get_waiter(self, name: str) -> Any:
+        assert name == "tasks_stopped"
+        ecs = self
+
+        class Waiter:
+            def wait(self, cluster: str, tasks: list[str], WaiterConfig: dict[str, int]) -> None:  # noqa: N803
+                if set(tasks) & ecs.running:
+                    raise WaiterError("TasksStopped", "Max attempts exceeded", {})
+
+        return Waiter()
+
+
+# T43.8
+def test_before_every_destroy_the_one_off_tasks_are_stopped_and_never_the_services() -> None:
+    tasks = {
+        "arn:api": "service:api",
+        "arn:clock": "service:clock",
+        "arn:save": "family:credit-risk-save",
+        "arn:replay": "family:credit-risk-replay",
+    }
+    ecs = _Ecs(tasks)
+    assert aws.stop_tasks(ecs) == ["arn:replay", "arn:save"]
+    # The services' tasks are not touched: stopped, they would start again and pull
+    # their image through the NAT, for nothing.
+    assert ecs.stopped == ["arn:replay", "arn:save"]
+    assert ecs.started == 0
+    assert ecs.running == {"arn:api", "arn:clock"}
+    # More than a page of the API (100) is stopped too.
+    many = {f"arn:{n:03}": "family:credit-risk-restore" for n in range(250)}
+    assert len(aws.stop_tasks(_Ecs(many))) == 250
+    # Nothing to stop, or no cluster at all (already destroyed): nothing happens.
+    assert aws.stop_tasks(_Ecs({"arn:api": "service:api"})) == []
+    assert aws.stop_tasks(_Ecs(tasks, cluster=False)) == []
+    # A task that does not stop is an error, which the destroy does not wait for.
+    with pytest.raises(WaiterError):
+        aws.stop_tasks(_Ecs(tasks, stops=False))
+    recipe = (ROOT / "Makefile").read_text().split("\naws-system-destroy:")[1].split("\n\n")[0]
+    stop = recipe.index("python -m ci.aws stop-tasks")
+    assert stop < recipe.index("destroy -input=false")
+    line = recipe[stop:].split("\n")[0]
+    assert re.search(r"stop-tasks \|\| echo", line), "stopping the tasks never blocks the destroy"
+    # Every workflow that destroys does it through that recipe.
+    for name in ("aws-down.yml", "aws-ttl.yml", "aws-session.yml"):
+        text = (WORKFLOWS / name).read_text()
+        assert "make aws-system-destroy" in text, name
+        assert "terraform destroy" not in text, name
+
+
+def test_a_one_off_task_past_its_limit_is_stopped_and_fails_the_step() -> None:
+    outputs = {
+        "cluster": {"value": "credit-risk"},
+        "one_off_tasks": {"value": {"replay": "arn:task-definition/credit-risk-replay:1"}},
+        "network": {"value": {"subnets": ["subnet-1"], "security_groups": ["sg-1"]}},
+    }
+    ecs = _Ecs({}, stops=True)
+    with pytest.raises(aws.SessionError, match="replay did not end within 60 s: stopped"):
+        aws.run_task(ecs, outputs, "replay", 60)
+    assert ecs.stopped == ["arn:replay"]
+    assert ecs.running == set()
+
+
 # T43.5
 def test_aws_down_is_by_hand_from_main_destroys_only_the_system_and_checks() -> None:
     workflow = _load("aws-down.yml")
@@ -284,7 +407,7 @@ def test_aws_down_is_by_hand_from_main_destroys_only_the_system_and_checks() -> 
     assert _first(runs, "make aws-system-destroy") < _first(runs, "python -m ci.aws sweep")
     assert [
         s["if"] for s in _job("aws-down.yml")["steps"] if "aws-alert.sh" in s.get("run", "")
-    ] == ["failure()"]
+    ] == ["failure() || cancelled()"]
 
 
 # T43.6
@@ -292,8 +415,9 @@ def test_the_workflows_of_the_system_take_turns_have_limits_and_clear_a_stale_lo
     for name in SYSTEM:
         workflow = _load(name)
         assert workflow["concurrency"] == {"group": "aws-system", "cancel-in-progress": False}, name
-        job = _job(name)
-        assert 0 < job["timeout-minutes"] <= 120, name
+    for name in APPLY:
+        if name != "aws-session.yml":  # its limits are T46.7's
+            assert 0 < _job(name)["timeout-minutes"] <= 120, name
         runs = _runs(name)
         clear = _first(runs, ".tflock")
         assert clear < _first(runs, "make aws-"), name

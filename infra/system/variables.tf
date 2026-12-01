@@ -73,3 +73,47 @@ variable "sim_t0" {
     error_message = "sim_t0: a month, YYYY-MM."
   }
 }
+
+variable "photo_version" {
+  description = "The photo the session starts from (D-204): a version under golden/ in the data bucket, or empty to start from T0."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = can(regex("^(v[0-9]{1,20}(-[1-4])?)?$", var.photo_version))
+    error_message = "A version is v and the id of the run that built it, and -1 to -4 for a chunk before the last (D-206), or empty."
+  }
+}
+
+variable "save_version" {
+  description = "The photo this session saves at its end, a chunk of a build (D-202), or empty for a session that saves nothing."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = can(regex("^(v[0-9]{1,20}(-[1-4])?)?$", var.save_version))
+    error_message = "A version is v and the id of the run that builds it, and -1 to -4 for a chunk before the last (D-206), or empty."
+  }
+}
+
+variable "replay_to" {
+  description = "The month the replay of the session reaches (YYYY-MM): T0 for a session from T0, the end of its year for a chunk of a build."
+  type        = string
+  default     = "2014-01"
+
+  validation {
+    condition     = can(regex("^\\d{4}-(0[1-9]|1[0-2])$", var.replay_to))
+    error_message = "A month, YYYY-MM."
+  }
+}
+
+variable "replay_minutes" {
+  description = "How long the replay may take before the session gives up (D-202): minutes for T0, about two hours for a year."
+  type        = number
+  default     = 20
+
+  validation {
+    condition     = var.replay_minutes >= 5 && var.replay_minutes <= 180 && floor(var.replay_minutes) == var.replay_minutes
+    error_message = "From 5 to 180 whole minutes."
+  }
+}
