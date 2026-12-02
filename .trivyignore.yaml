@@ -12,6 +12,9 @@ vulnerabilities:
   - id: CVE-2026-78661
     statement: "Grafana 13.3.2, its Postgres data source plugin, module golang.org/x/net/html (denial of service with crafted HTML; the plugin speaks SQL to our own database and parses no HTML). Fix expected in the next 13.x, proposed by Dependabot"
     expired_at: 2026-12-22
+  - id: CVE-2026-140044
+    statement: "Grafana image, Alpine 3.24 (busybox, busybox-binsh, ssl_client 1.37.0-r31). Information disclosure of the BusyBox httpd, which nothing runs (Grafana serves with its own binary). Fixed in Alpine (1.37.0-r32), not yet in the official Grafana image; Dependabot proposes the new digest when it is. Short expiry on purpose (E-084)"
+    expired_at: 2026-12-15
   - id: CVE-2026-76642
     statement: "No fix available in Debian 13 yet (status: affected). Packages: bsdutils, libblkid1, liblastlog2-2, libmount1, libsmartcols1, libuuid1, login, mount, util-linux"
     expired_at: 2026-12-22

@@ -91,6 +91,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-081](#e-081) | 2026-12-01 | 7.2 | A destroy would fail while a one-off task still ran: ECS does not delete a cluster that runs one, and Terraform does not know it | Major |
 | [E-082](#e-082) | 2026-12-01 | 7.2 | pip-audit stopped a pull request of Dependabot: a new vulnerability in `semver`, which Prefect brings, already on main | Minor |
 | [E-083](#e-083) | 2026-12-01 | 7.2 | The job `integration` passed its 35 minutes again: the merges of #38 and #39 published no images | Major |
+| [E-084](#e-084) | 2026-12-02 | 7.2 | Trivy stopped the publication of main: a new vulnerability in the BusyBox of the Grafana image | Minor |
 
 ## Errors
 
@@ -923,3 +924,13 @@ Date: 2026-12-01 · Step: 7.2 · Severity: major (no image of those two commits 
 - **Cause**: the same as E-070. The pull request of #38 passed with the job at about 32 minutes; on main the runners are slower and it went past 35. On main: about 6 minutes building the three images and 29 of tests, of which `test_flows` 10, the release and the smoke test 6, the photo of the system (T46, added by #38) about 2. #40 adds about 3 minutes the first time, pulling the new image of Grafana. Watching the length of the job was part of each pull request of F7 (E-070), and the margin left by #38 was not reported.
 - **Fix**: the limit is now 45 minutes (Juan chose it on 2026-12-01, to publish main again at once, over splitting the job in two parallel ones or first looking into `test_flows`; those are to study in step 7.3).
 - **Prevention**: the limit still fails loudly when the job grows; the length of the job, on main and not only on the pull request, is reported in each pull request.
+
+<a id="e-084"></a>
+### E-084 Trivy stopped the publication of main: a new vulnerability in the BusyBox of the Grafana image
+
+Date: 2026-12-02 · Step: 7.2 · Severity: minor (nothing published; nothing ran in AWS yet)
+
+- **Symptom**: on the run of main after the merge of #40, every job passed (`integration` in 31.5 minutes, E-083) and `publish` stopped at its Trivy step: `credit-risk:grafana (alpine 3.24.4) Total: 3 (HIGH: 3)`, the same finding in `busybox`, `busybox-binsh` and `ssl_client` 1.37.0-r31. `serve` and `train` were clean. Nothing was pushed to GHCR.
+- **Cause**: CVE-2026-140044, published after the scan of the evening before, in the Alpine of the official Grafana image, so also in 12.4.16: an information disclosure of the BusyBox web server, which nothing in the image runs. Alpine fixed it (1.37.0-r32); the official image of Grafana was not rebuilt yet.
+- **Fix**: an exception in `.trivyignore.yaml` with its reason, until 2026-12-15, short on purpose, as D-038 and E-054 do with fixes not yet in an official image (Juan chose it on 2026-12-02 over upgrading the package inside our image, which would make the build depend on the repositories of Alpine at that moment, and over waiting).
+- **Prevention**: none needed; this is the brake of D-135 doing its job, as in E-054.
