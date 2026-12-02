@@ -1,4 +1,5 @@
-"""B5, B7 and B8: the two application images (D-078); T41.1: the image of Grafana (D-195).
+"""B5, B7 and B8: the two application images (D-078); T41.1 and T41.3: the image of Grafana
+(D-195, D-208).
 
 B5: they run unprivileged, carry no secrets and stay small. B7: ``serve`` carries nothing
 of training. B8: a model trained in ``train`` predicts the same once loaded in ``serve``.
@@ -7,7 +8,11 @@ of training. B8: a model trained in ``train`` predicts the same once loaded in `
 import hashlib
 import json
 import os
+import re
+import subprocess
+import time
 import uuid
+from typing import Any
 
 import pytest
 from mlflow import MlflowClient
@@ -188,3 +193,73 @@ def test_the_grafana_image_carries_its_provisioning() -> None:
         "image", "inspect", "--format", "{{json .Config.Entrypoint}}", GRAFANA_IMAGE
     )
     assert json.loads(entrypoint) == ["/bin/sh", "/etc/grafana/start.sh"]
+
+
+# T41.3: the image of Grafana is the official one with only the plugin it uses (D-208). The
+# official image bundles 15 data source plugins; the system uses Postgres alone, and every
+# other one brings its own vulnerabilities. Measured on 2026-12-01: 1,282 MB, against 2,030
+# for the official 13.3.2 whole and 1,190 for the 12.4.16 it replaces.
+MAX_GRAFANA_SIZE_MB = 1_400
+PLUGINS = "/usr/share/grafana/data/plugins-bundled"
+
+
+def _official_grafana() -> str:
+    """The official image the Dockerfile starts from, pinned by its digest."""
+    dockerfile = (REPO_ROOT / "grafana" / "Dockerfile").read_text()
+    found = re.search(
+        r"^FROM (grafana/grafana:\S+@sha256:[0-9a-f]{64}) AS official$", dockerfile, re.M
+    )
+    assert found, "grafana/Dockerfile starts from the official image, pinned, as official"
+    return found.group(1)
+
+
+def _config(image: str) -> dict[str, Any]:
+    config: dict[str, Any] = json.loads(
+        docker("image", "inspect", "--format", "{{json .Config}}", image)
+    )
+    return config
+
+
+def test_the_grafana_image_carries_only_the_postgres_plugin_and_stays_small() -> None:
+    plugins = docker("run", "--rm", "--entrypoint", "ls", GRAFANA_IMAGE, PLUGINS)
+    assert plugins.split() == ["grafana-postgresql-datasource"]
+    # Removing files in a layer would leave them in the image: they are gone for real.
+    layers = docker("history", "--human=false", "--format", "{{.Size}}", GRAFANA_IMAGE)
+    size_mb = sum(int(size) for size in layers.split()) / 1e6
+    assert size_mb <= MAX_GRAFANA_SIZE_MB, f"{GRAFANA_IMAGE} is {size_mb:.0f} MB"
+
+
+def test_the_grafana_image_keeps_the_configuration_of_the_official_one() -> None:
+    official = _official_grafana()
+    docker("pull", "--quiet", official)
+    theirs, ours = _config(official), _config(GRAFANA_IMAGE)
+    # Built from an empty image, it writes the configuration again: nothing may be lost.
+    assert set(theirs["Env"]) <= set(ours["Env"])
+    for key in ("User", "WorkingDir", "ExposedPorts"):
+        assert ours[key] == theirs[key], key
+
+
+def test_the_grafana_image_never_installs_plugins_when_it_starts() -> None:
+    # The setting is in the image, so no deployment can forget it: with nothing else set,
+    # Grafana would download the removed plugins from grafana.com at every start.
+    assert "GF_PLUGINS_PREINSTALL_DISABLED=true" in _config(GRAFANA_IMAGE)["Env"]
+    name = f"grafana-plugins-{uuid.uuid4().hex[:8]}"
+    docker("run", "--detach", "--name", name, GRAFANA_IMAGE)
+    try:
+        # Grafana starts its installer before it answers, so once it answers, the log
+        # already says whether it ran.
+        deadline = time.monotonic() + 120
+        while True:
+            try:
+                docker("exec", name, "wget", "-qO-", "http://localhost:3000/api/health")
+                break
+            except subprocess.CalledProcessError:
+                assert time.monotonic() < deadline, "Grafana did not answer within 120 s"
+                time.sleep(1)
+        # Grafana writes its log to both streams.
+        logs = subprocess.run(["docker", "logs", name], check=True, capture_output=True, text=True)
+        log = logs.stdout + logs.stderr
+        assert "plugin.backgroundinstaller" not in log
+        assert "Installing plugin" not in log
+    finally:
+        docker("rm", "--force", name)

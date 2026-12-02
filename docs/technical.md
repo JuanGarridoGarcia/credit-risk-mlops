@@ -1092,7 +1092,7 @@ A value equal to its threshold does not alert. The intervals of the AUC and of t
 
 **Task runs (D-154).** A decorator, `flows.recorded`, wraps every task function: it times the call and writes one row per attempt to `ops.task_runs` (month, flow, task, flow run, attempt, start, seconds, completed or failed with the error; migration `20261126130100_create_task_runs.sql`). A failure to write it is logged and never fails the task. `reference_task` now takes the month, like the others.
 
-**Grafana (D-152, D-153, D-155).** Image `grafana/grafana:12.4.16`, pinned by digest, on `127.0.0.1:3000`. Everything is provisioned from `grafana/` when it starts:
+**Grafana (D-152, D-153, D-155, D-208).** Image of the project built from `grafana/grafana:13.3.2`, pinned by digest, keeping only its Postgres data source plugin and never installing plugins at start (D-208, T41.3), on `127.0.0.1:3000`. Everything is provisioned from `grafana/` when it starts:
 
 | File | What it holds |
 |---|---|

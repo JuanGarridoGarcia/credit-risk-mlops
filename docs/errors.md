@@ -89,6 +89,9 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-079](#e-079) | 2026-12-01 | 7.2 | The replay of `aws-up` did not wait for the replay: the start reported success while the world was still being lived | Major |
 | [E-080](#e-080) | 2026-12-01 | 7.2 | A photo restored into a new RDS would have lost Grafana's role, its grants and its limits: they belong to the server, not to the dump | Major |
 | [E-081](#e-081) | 2026-12-01 | 7.2 | A destroy would fail while a one-off task still ran: ECS does not delete a cluster that runs one, and Terraform does not know it | Major |
+| [E-082](#e-082) | 2026-12-01 | 7.2 | pip-audit stopped a pull request of Dependabot: a new vulnerability in `semver`, which Prefect brings, already on main | Minor |
+| [E-083](#e-083) | 2026-12-01 | 7.2 | The job `integration` passed its 35 minutes again: the merges of #38 and #39 published no images | Major |
+| [E-084](#e-084) | 2026-12-02 | 7.2 | Trivy stopped the publication of main: a new vulnerability in the BusyBox of the Grafana image | Minor |
 
 ## Errors
 
@@ -901,3 +904,33 @@ Date: 2026-12-01 · Step: 7.2 PR 2b · Severity: major (caught before any use)
 - **Cause**: a task started with `RunTask` belongs to no service, so Terraform does not know it, and ECS refuses to delete a cluster that still runs one. A job cut while such a task ran would leave its destroy failing, and the system on until the kill switch. The first fix found two more leaks in itself: stopping every task also stopped those of the services, which ECS starts again at once, pulling their image through the NAT (about 7 GB, 0.35 USD, per destroy); and a failure to stop them stopped `make` before the destroy.
 - **Fix**: before every destroy (`make aws-system-destroy`, the one path of every workflow) `ci.aws stop-tasks` stops the one-off tasks only, and waits for them; if it fails, the destroy runs anyway and any task left makes it fail, which the alert reports. A task past its limit is stopped by the command that waits for it.
 - **Prevention**: T43.8.
+
+<a id="e-082"></a>
+### E-082 pip-audit stopped a pull request of Dependabot: a new vulnerability in `semver`, which Prefect brings, already on main
+
+Date: 2026-12-01 · Step: 7.2 · Severity: minor
+
+- **Symptom**: on Dependabot's #37 (six Python packages up), every test passed and the job `dependencies (pip-audit)` failed: `semver 3.1.2 CVE-2026-140095, fix 3.1.3`.
+- **Cause**: a vulnerability published after the last scan, in `semver`, which the project does not use directly; Prefect requires it (`semver>=3.0.4`). #37 does not change it: main locks the same 3.1.2, so the weekly scan of Monday would have failed too.
+- **Fix**: `uv lock --upgrade-package semver==3.1.3`, the patch with the fix and nothing more (Juan chose it over 3.2.0, the newest, and over an exception with a date, since the fix exists). `make audit` finds nothing after it.
+- **Prevention**: none needed; pip-audit on every change of `uv.lock` and every Monday is the brake of D-029 doing its job.
+
+<a id="e-083"></a>
+### E-083 The job `integration` passed its 35 minutes again: the merges of #38 and #39 published no images
+
+Date: 2026-12-01 · Step: 7.2 · Severity: major (no image of those two commits in GHCR; nothing ran in AWS yet)
+
+- **Symptom**: the runs of CI for the merges of #38 and #39 into main ended as cancelled: `integration (image + Postgres)` was stopped at 35 minutes during its last tests, and `publish` was skipped, so GHCR has no image of either commit (`aws-up` runs the images of its commit). PR #40 was stopped the same way.
+- **Cause**: the same as E-070. The pull request of #38 passed with the job at about 32 minutes; on main the runners are slower and it went past 35. On main: about 6 minutes building the three images and 29 of tests, of which `test_flows` 10, the release and the smoke test 6, the photo of the system (T46, added by #38) about 2. #40 adds about 3 minutes the first time, pulling the new image of Grafana. Watching the length of the job was part of each pull request of F7 (E-070), and the margin left by #38 was not reported.
+- **Fix**: the limit is now 45 minutes (Juan chose it on 2026-12-01, to publish main again at once, over splitting the job in two parallel ones or first looking into `test_flows`; those are to study in step 7.3).
+- **Prevention**: the limit still fails loudly when the job grows; the length of the job, on main and not only on the pull request, is reported in each pull request.
+
+<a id="e-084"></a>
+### E-084 Trivy stopped the publication of main: a new vulnerability in the BusyBox of the Grafana image
+
+Date: 2026-12-02 · Step: 7.2 · Severity: minor (nothing published; nothing ran in AWS yet)
+
+- **Symptom**: on the run of main after the merge of #40, every job passed (`integration` in 31.5 minutes, E-083) and `publish` stopped at its Trivy step: `credit-risk:grafana (alpine 3.24.4) Total: 3 (HIGH: 3)`, the same finding in `busybox`, `busybox-binsh` and `ssl_client` 1.37.0-r31. `serve` and `train` were clean. Nothing was pushed to GHCR.
+- **Cause**: CVE-2026-140044, published after the scan of the evening before, in the Alpine of the official Grafana image, so also in 12.4.16: an information disclosure of the BusyBox web server, which nothing in the image runs. Alpine fixed it (1.37.0-r32); the official image of Grafana was not rebuilt yet.
+- **Fix**: an exception in `.trivyignore.yaml` with its reason, until 2026-12-15, short on purpose, as D-038 and E-054 do with fixes not yet in an official image (Juan chose it on 2026-12-02 over upgrading the package inside our image, which would make the build depend on the repositories of Alpine at that moment, and over waiting).
+- **Prevention**: none needed; this is the brake of D-135 doing its job, as in E-054.
