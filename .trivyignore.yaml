@@ -3,19 +3,14 @@
 # Scope: OS packages of the python:3.12-slim (Debian 13) base image. None is used by our code;
 # they come with the base image. Reviewed 2026-11-22 (step 1.3).
 vulnerabilities:
-  # Grafana (its own image since D-195): in the Go binary of the official 12.4.16 image.
-  # Grafana 13.3.2 still carries all three (scanned 2026-12-01), so moving up does not fix
-  # them. Tempo is a data source we never provision (the only one is Postgres) and OpenFGA
-  # is Grafana's internal authorization; Grafana is never public (behind CloudFront and its
-  # password, D-188). Reviewed 2026-12-01.
-  - id: CVE-2026-21728
-    statement: "Grafana 12.4.16 binary, module github.com/grafana/tempo (not used: no Tempo data source). Not fixed in Grafana 13.3.2 either"
-    expired_at: 2026-12-22
-  - id: CVE-2026-28377
-    statement: "Grafana 12.4.16 binary, module github.com/grafana/tempo (not used: no Tempo data source). Not fixed in Grafana 13.3.2 either"
-    expired_at: 2026-12-22
+  # Grafana (its own image since D-195), 13.3.2 with only the Postgres data source plugin
+  # (D-208). Grafana is never public (behind CloudFront and its password, D-188). The two
+  # findings of Tempo that 12.4.16 had are gone with its plugin. Reviewed 2026-12-01.
   - id: CVE-2026-137181
-    statement: "Grafana 12.4.16 binary, module github.com/openfga/openfga (internal authorization; Grafana not public). Not fixed in Grafana 13.3.2 either"
+    statement: "Grafana 13.3.2 binary, module github.com/openfga/openfga (internal authorization; Grafana not public). Not fixed in any Grafana yet"
+    expired_at: 2026-12-22
+  - id: CVE-2026-78661
+    statement: "Grafana 13.3.2, its Postgres data source plugin, module golang.org/x/net/html (denial of service with crafted HTML; the plugin speaks SQL to our own database and parses no HTML). Fix expected in the next 13.x, proposed by Dependabot"
     expired_at: 2026-12-22
   - id: CVE-2026-76642
     statement: "No fix available in Debian 13 yet (status: affected). Packages: bsdutils, libblkid1, liblastlog2-2, libmount1, libsmartcols1, libuuid1, login, mount, util-linux"
@@ -45,7 +40,7 @@ vulnerabilities:
     statement: "No fix available in Debian 13 yet (status: affected). Packages: libsqlite3-0"
     expired_at: 2026-12-22
   - id: CVE-2026-124709
-    statement: "No fix available in Debian 13 yet (status: affected). Packages: libssl3t64, openssl, openssl-provider-legacy"
+    statement: "No fix available in Debian 13 yet (status: affected). Packages: libssl3t64, openssl, openssl-provider-legacy. Also in the Alpine 3.24 of the Grafana image (libcrypto3, libssl3; fix 3.5.9-r2, not yet in the official image)"
     expired_at: 2026-12-22
   - id: CVE-2026-16742
     statement: "No fix available in Debian 13 yet (status: affected). Packages: libsystemd0, libudev1"
