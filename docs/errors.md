@@ -90,6 +90,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-080](#e-080) | 2026-12-01 | 7.2 | A photo restored into a new RDS would have lost Grafana's role, its grants and its limits: they belong to the server, not to the dump | Major |
 | [E-081](#e-081) | 2026-12-01 | 7.2 | A destroy would fail while a one-off task still ran: ECS does not delete a cluster that runs one, and Terraform does not know it | Major |
 | [E-082](#e-082) | 2026-12-01 | 7.2 | pip-audit stopped a pull request of Dependabot: a new vulnerability in `semver`, which Prefect brings, already on main | Minor |
+| [E-083](#e-083) | 2026-12-01 | 7.2 | The job `integration` passed its 35 minutes again: the merges of #38 and #39 published no images | Major |
 
 ## Errors
 
@@ -912,3 +913,13 @@ Date: 2026-12-01 · Step: 7.2 · Severity: minor
 - **Cause**: a vulnerability published after the last scan, in `semver`, which the project does not use directly; Prefect requires it (`semver>=3.0.4`). #37 does not change it: main locks the same 3.1.2, so the weekly scan of Monday would have failed too.
 - **Fix**: `uv lock --upgrade-package semver==3.1.3`, the patch with the fix and nothing more (Juan chose it over 3.2.0, the newest, and over an exception with a date, since the fix exists). `make audit` finds nothing after it.
 - **Prevention**: none needed; pip-audit on every change of `uv.lock` and every Monday is the brake of D-029 doing its job.
+
+<a id="e-083"></a>
+### E-083 The job `integration` passed its 35 minutes again: the merges of #38 and #39 published no images
+
+Date: 2026-12-01 · Step: 7.2 · Severity: major (no image of those two commits in GHCR; nothing ran in AWS yet)
+
+- **Symptom**: the runs of CI for the merges of #38 and #39 into main ended as cancelled: `integration (image + Postgres)` was stopped at 35 minutes during its last tests, and `publish` was skipped, so GHCR has no image of either commit (`aws-up` runs the images of its commit). PR #40 was stopped the same way.
+- **Cause**: the same as E-070. The pull request of #38 passed with the job at about 32 minutes; on main the runners are slower and it went past 35. On main: about 6 minutes building the three images and 29 of tests, of which `test_flows` 10, the release and the smoke test 6, the photo of the system (T46, added by #38) about 2. #40 adds about 3 minutes the first time, pulling the new image of Grafana. Watching the length of the job was part of each pull request of F7 (E-070), and the margin left by #38 was not reported.
+- **Fix**: the limit is now 45 minutes (Juan chose it on 2026-12-01, to publish main again at once, over splitting the job in two parallel ones or first looking into `test_flows`; those are to study in step 7.3).
+- **Prevention**: the limit still fails loudly when the job grows; the length of the job, on main and not only on the pull request, is reported in each pull request.
