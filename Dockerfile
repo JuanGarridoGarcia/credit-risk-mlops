@@ -14,8 +14,9 @@ ARG UV_IMAGE=astral/uv:0.13.9@sha256:d3b601f0c7b118bc1753febf7c41cc80981df678445
 ARG DBMATE_IMAGE=amacneil/dbmate:2.38.2@sha256:fb4fe7cabfe98cf864d63ce083867f3c303a8c1a022fcd69081439425706e909
 # pg_dump and pg_restore of the photo of the system (D-200) come from the same Postgres
 # image as compose, so their major version is the server's (T46.5). Both are Debian trixie,
-# like the Python image, so the libraries they need are the same packages.
-ARG POSTGRES_IMAGE=postgres:18.7-trixie@sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a
+# like the Python image, so the libraries they need are the same packages. Dependabot
+# updates compose but not this line: when it moves the digest there, move it here too.
+ARG POSTGRES_IMAGE=postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
 
 FROM ${UV_IMAGE} AS uv
 FROM ${DBMATE_IMAGE} AS dbmate
