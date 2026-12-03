@@ -92,6 +92,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-082](#e-082) | 2026-12-01 | 7.2 | pip-audit stopped a pull request of Dependabot: a new vulnerability in `semver`, which Prefect brings, already on main | Minor |
 | [E-083](#e-083) | 2026-12-01 | 7.2 | The job `integration` passed its 35 minutes again: the merges of #38 and #39 published no images | Major |
 | [E-084](#e-084) | 2026-12-02 | 7.2 | Trivy stopped the publication of main: a new vulnerability in the BusyBox of the Grafana image | Minor |
+| [E-085](#e-085) | 2026-12-03 | 7.2 | Dependabot never updates the base images of the main Dockerfile: they are written as `ARG` | Major |
 
 ## Errors
 
@@ -934,3 +935,13 @@ Date: 2026-12-02 · Step: 7.2 · Severity: minor (nothing published; nothing ran
 - **Cause**: CVE-2026-140044, published after the scan of the evening before, in the Alpine of the official Grafana image, so also in 12.4.16: an information disclosure of the BusyBox web server, which nothing in the image runs. Alpine fixed it (1.37.0-r32); the official image of Grafana was not rebuilt yet.
 - **Fix**: an exception in `.trivyignore.yaml` with its reason, until 2026-12-15, short on purpose, as D-038 and E-054 do with fixes not yet in an official image (Juan chose it on 2026-12-02 over upgrading the package inside our image, which would make the build depend on the repositories of Alpine at that moment, and over waiting).
 - **Prevention**: none needed; this is the brake of D-135 doing its job, as in E-054.
+
+<a id="e-085"></a>
+### E-085 Dependabot never updates the base images of the main Dockerfile: they are written as `ARG`
+
+Date: 2026-12-03 · Step: 7.2 · Severity: major (security updates of the base images could be missed; found before any harm)
+
+- **Symptom**: reviewing the Trivy exceptions due on 2026-12-06, the official `python:3.12.16-slim-trixie` had a newer digest than ours and no pull request of Dependabot proposed it. Dependabot never changed the `Dockerfile` (its history has only our commits), and #30 moved the digest of Postgres in compose but not in the `Dockerfile` (#42 aligned it by hand).
+- **Cause**: the `Dockerfile` names its four base images (Python, uv, dbmate, Postgres) as `ARG NAME=image@digest` and then `FROM ${NAME}`; Dependabot reads only images written in a `FROM` line, so it never sees them. The exceptions of `.trivyignore.yaml` said "Dependabot proposes the new digest", which was not true for these images. The `Dockerfile` of Grafana writes its image in `FROM` and gets its pull requests (#36).
+- **Fix**: for now, checked by hand. On 2026-12-03 the newest digest of the Python image still had the zstd finding and no longer the zlib one (in neither digest); Juan chose to extend zstd to 2026-12-20, with its reason corrected, and to remove zlib. How the `Dockerfile` names its base images so that Dependabot sees them is a decision of its own.
+- **Prevention**: to be decided with that change.
