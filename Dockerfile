@@ -10,7 +10,7 @@
 # reads only FROM lines and proposes their updates (D-209, E-085). Every other place that
 # needs one of them reads it from here (the Makefile and the tests take dbmate's).
 
-FROM astral/uv:0.13.9@sha256:d3b601f0c7b118bc1753febf7c41cc80981df678445e0254284eecf84db79a7d AS uv
+FROM astral/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f AS uv
 # The migrations tool (D-048), also run by `make migrate`; its binary is static.
 FROM amacneil/dbmate:2.38.2@sha256:fb4fe7cabfe98cf864d63ce083867f3c303a8c1a022fcd69081439425706e909 AS dbmate
 # pg_dump and pg_restore of the photo of the system (D-200) come from the Postgres image of
