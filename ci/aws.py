@@ -13,7 +13,7 @@ the Makefile; this module holds the rest, so it can be tested without AWS:
 - ``stop-tasks``: before every destroy, the one-off tasks still running are stopped,
   since ECS cannot delete a cluster that runs one (E-081).
 - ``sweep``: after every destroy, what of the system is left in AWS, by its tags and by
-  the kinds of resource that cost, in Ireland and in us-east-1 (T43.4).
+  the kinds of resource that cost, in Stockholm, and CloudFront in us-east-1 (T43.4).
 
 Everything is in UTC. Credentials come from the role of the run (OIDC), never from here.
 
@@ -49,7 +49,7 @@ MAX_HOURS: Final = 12
 #: The tags of everything the system creates (infra/system, default_tags).
 TAGS: Final = {"Project": "credit-risk-mlops", "Stack": "system"}
 #: Where the system lives, and where AWS keeps what CloudFront uses.
-REGIONS: Final = ("eu-west-1", "us-east-1")
+REGIONS: Final = ("eu-north-1", "us-east-1")
 #: Names the system gives what it creates (infra/system).
 PREFIX: Final = "credit-risk"
 #: Exit code of ``expired`` when the session is still on.
@@ -300,14 +300,17 @@ def _named(name: str) -> bool:
 
 def sweep(session: Any) -> list[str]:
     """Everything of the system still in AWS: by its tags, and by the kinds of resource that
-    cost, whatever their tags say (T43.4). Empty when the destroy left nothing."""
+    cost, whatever their tags say (T43.4). Empty when the destroy left nothing.
+
+    The tags are searched in the region of the system only. In us-east-1 the system has
+    only its CloudFront distribution, asked to CloudFront itself: the search by tags is not
+    allowed there, by the apply role nor by the rules of the account (E-088)."""
     left: list[str] = []
-    for region in REGIONS:
-        tagging = session.client("resourcegroupstaggingapi", region_name=region)
-        for page in tagging.get_paginator("get_resources").paginate(
-            TagFilters=[{"Key": k, "Values": [v]} for k, v in TAGS.items()]
-        ):
-            left += [f"tagged: {r['ResourceARN']}" for r in page["ResourceTagMappingList"]]
+    tagging = session.client("resourcegroupstaggingapi", region_name=REGIONS[0])
+    for page in tagging.get_paginator("get_resources").paginate(
+        TagFilters=[{"Key": k, "Values": [v]} for k, v in TAGS.items()]
+    ):
+        left += [f"tagged: {r['ResourceARN']}" for r in page["ResourceTagMappingList"]]
 
     ec2 = session.client("ec2", region_name=REGIONS[0])
     nats = ec2.describe_nat_gateways(Filter=[{"Name": "state", "Values": ["pending", "available"]}])

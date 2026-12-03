@@ -134,9 +134,9 @@ run "the_apply_role_trusts_only_main_and_stays_in_its_limits" {
   assert {
     condition = anytrue([
       for s in jsondecode(aws_iam_role_policy.apply_limits.policy).Statement :
-      try(s.Effect == "Deny" && s.Condition.StringNotEquals["aws:RequestedRegion"] == "eu-west-1", false)
+      try(s.Effect == "Deny" && s.Condition.StringNotEquals["aws:RequestedRegion"] == "eu-north-1", false)
     ])
-    error_message = "The apply role works only in Ireland."
+    error_message = "The apply role works only in Stockholm."
   }
 }
 
@@ -146,7 +146,7 @@ run "outside_ireland_the_apply_role_reaches_only_the_global_services_it_needs" {
     condition = anytrue([
       for s in jsondecode(aws_iam_role_policy.apply_limits.policy).Statement :
       try(
-        s.Effect == "Deny" && s.Condition.StringNotEquals["aws:RequestedRegion"] == "eu-west-1"
+        s.Effect == "Deny" && s.Condition.StringNotEquals["aws:RequestedRegion"] == "eu-north-1"
         && toset(s.NotAction) == toset([
           "iam:*", "sts:*", "budgets:*", "ce:*", "support:*", "account:*",
           "cloudfront:*", "route53:*",
@@ -154,7 +154,7 @@ run "outside_ireland_the_apply_role_reaches_only_the_global_services_it_needs" {
         false,
       )
     ])
-    error_message = "Outside Ireland only IAM, STS, budgets, billing, support, account, CloudFront and Route 53 (E-075)."
+    error_message = "Outside Stockholm only IAM, STS, budgets, billing, support, account, CloudFront and Route 53 (E-075)."
   }
   assert {
     condition = anytrue([
@@ -184,8 +184,8 @@ run "outside_ireland_the_apply_role_reaches_only_the_global_services_it_needs" {
 # T39.2 (continued)
 run "everything_is_in_ireland" {
   assert {
-    condition     = output.region == "eu-west-1"
-    error_message = "The project has one region, Ireland."
+    condition     = output.region == "eu-north-1"
+    error_message = "The project has one region, Stockholm."
   }
 }
 

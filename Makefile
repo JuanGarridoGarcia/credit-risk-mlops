@@ -164,18 +164,18 @@ infra-drift: ## Drift of the base (T39.4): read-only plan with the role of GitHu
 	@test -f "$$AWS_WEB_IDENTITY_TOKEN_FILE" || { echo "set AWS_WEB_IDENTITY_TOKEN_FILE to the OIDC token of the run"; exit 1; }
 	$(TF_RUN) -v "$$AWS_WEB_IDENTITY_TOKEN_FILE:/token:ro" -e AWS_WEB_IDENTITY_TOKEN_FILE=/token \
 		-e AWS_ROLE_ARN=arn:aws:iam::$$AWS_ACCOUNT_ID:role/credit-risk-bootstrap/credit-risk-github-plan \
-		-e AWS_REGION=eu-west-1 -e TF_VAR_alert_email -e TF_IN_AUTOMATION=1 $(TERRAFORM_IMAGE) \
+		-e AWS_REGION=eu-north-1 -e TF_VAR_alert_email -e TF_IN_AUTOMATION=1 $(TERRAFORM_IMAGE) \
 		init -input=false -backend-config=bucket=credit-risk-tfstate-$$AWS_ACCOUNT_ID
 	$(TF_RUN) -v "$$AWS_WEB_IDENTITY_TOKEN_FILE:/token:ro" -e AWS_WEB_IDENTITY_TOKEN_FILE=/token \
 		-e AWS_ROLE_ARN=arn:aws:iam::$$AWS_ACCOUNT_ID:role/credit-risk-bootstrap/credit-risk-github-plan \
-		-e AWS_REGION=eu-west-1 -e TF_VAR_alert_email -e TF_IN_AUTOMATION=1 $(TERRAFORM_IMAGE) \
+		-e AWS_REGION=eu-north-1 -e TF_VAR_alert_email -e TF_IN_AUTOMATION=1 $(TERRAFORM_IMAGE) \
 		plan -input=false -lock=false -detailed-exitcode
 
 # The system in AWS (step 7.2): Terraform with the role the workflow took through OIDC
 # (D-181), never a stored key. Run by the workflows aws-up, aws-down, aws-ttl and aws-data;
 # they set AWS_ACCOUNT_ID, AWS_ROLE_ARN and AWS_WEB_IDENTITY_TOKEN_FILE.
 TF_AWS = $(TF_RUN) -v "$$AWS_WEB_IDENTITY_TOKEN_FILE:/token:ro" -e AWS_WEB_IDENTITY_TOKEN_FILE=/token \
-	-e AWS_ROLE_ARN -e AWS_REGION=eu-west-1 -e TF_IN_AUTOMATION=1 \
+	-e AWS_ROLE_ARN -e AWS_REGION=eu-north-1 -e TF_IN_AUTOMATION=1 \
 	-e TF_VAR_session -e TF_VAR_expires_at -e TF_VAR_image_tag -e TF_VAR_services_running $(TERRAFORM_IMAGE)
 TF_INIT_AWS = init -input=false -backend-config=bucket=credit-risk-tfstate-$$AWS_ACCOUNT_ID
 # Destroying needs the variables of the stack, not their values: these stand in.

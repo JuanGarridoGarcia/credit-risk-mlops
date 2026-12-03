@@ -8,4 +8,4 @@ curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
 export AWS_WEB_IDENTITY_TOKEN_FILE="$RUNNER_TEMP/token"
 export AWS_ROLE_ARN="arn:aws:iam::$AWS_ACCOUNT_ID:role/credit-risk-bootstrap/credit-risk-github-apply"
 export AWS_ROLE_SESSION_NAME="github-$GITHUB_RUN_ID"
-export AWS_REGION=eu-west-1 AWS_DEFAULT_REGION=eu-west-1
+export AWS_REGION=eu-north-1 AWS_DEFAULT_REGION=eu-north-1

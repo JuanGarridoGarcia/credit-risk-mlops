@@ -109,7 +109,7 @@ def worlds(s3: LocalS3, tmp_path: Path) -> tuple[tuple[World, Paths], tuple[Worl
             training_sets=str(tmp_path / "training_sets"),
         ),
     )
-    client = boto3.client("s3", endpoint_url=s3.endpoint, region_name="eu-west-1")
+    client = boto3.client("s3", endpoint_url=s3.endpoint, region_name="eu-north-1")
     client.upload_file(str(source), s3.bucket, "raw/source.csv.gz")
     remote = (
         World(

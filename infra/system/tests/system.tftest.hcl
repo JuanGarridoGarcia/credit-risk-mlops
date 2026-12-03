@@ -20,10 +20,10 @@ mock_provider "aws" {
   }
   mock_resource "aws_db_instance" {
     defaults = {
-      address = "credit-risk.abc.eu-west-1.rds.amazonaws.com"
+      address = "credit-risk.abc.eu-north-1.rds.amazonaws.com"
       master_user_secret = [{
-        secret_arn    = "arn:aws:secretsmanager:eu-west-1:123456789012:secret:rds!db-1234-AbCdEf"
-        kms_key_id    = "arn:aws:kms:eu-west-1:123456789012:key/1234"
+        secret_arn    = "arn:aws:secretsmanager:eu-north-1:123456789012:secret:rds!db-1234-AbCdEf"
+        kms_key_id    = "arn:aws:kms:eu-north-1:123456789012:key/1234"
         secret_status = "active"
       }]
     }
@@ -32,40 +32,40 @@ mock_provider "aws" {
     defaults = { arn = "arn:aws:iam::123456789012:role/credit-risk/mocked" }
   }
   mock_resource "aws_lambda_function" {
-    defaults = { arn = "arn:aws:lambda:eu-west-1:123456789012:function:credit-risk-killswitch" }
+    defaults = { arn = "arn:aws:lambda:eu-north-1:123456789012:function:credit-risk-killswitch" }
   }
   mock_resource "aws_ssm_parameter" {
-    defaults = { arn = "arn:aws:ssm:eu-west-1:123456789012:parameter/credit-risk/mocked" }
+    defaults = { arn = "arn:aws:ssm:eu-north-1:123456789012:parameter/credit-risk/mocked" }
   }
   mock_resource "aws_lb" {
     defaults = {
-      arn      = "arn:aws:elasticloadbalancing:eu-west-1:123456789012:loadbalancer/app/credit-risk/50dc6c495c0c9188"
-      dns_name = "internal-credit-risk-1234.eu-west-1.elb.amazonaws.com"
+      arn      = "arn:aws:elasticloadbalancing:eu-north-1:123456789012:loadbalancer/app/credit-risk/50dc6c495c0c9188"
+      dns_name = "internal-credit-risk-1234.eu-north-1.elb.amazonaws.com"
     }
   }
   mock_resource "aws_lb_listener" {
-    defaults = { arn = "arn:aws:elasticloadbalancing:eu-west-1:123456789012:listener/app/credit-risk/50dc6c495c0c9188/f2f7dc8efc522ab2" }
+    defaults = { arn = "arn:aws:elasticloadbalancing:eu-north-1:123456789012:listener/app/credit-risk/50dc6c495c0c9188/f2f7dc8efc522ab2" }
   }
   mock_resource "aws_lb_target_group" {
-    defaults = { arn = "arn:aws:elasticloadbalancing:eu-west-1:123456789012:targetgroup/credit-risk/73e2d6bc24d8a067" }
+    defaults = { arn = "arn:aws:elasticloadbalancing:eu-north-1:123456789012:targetgroup/credit-risk/73e2d6bc24d8a067" }
   }
   mock_resource "aws_cloudwatch_metric_alarm" {
-    defaults = { arn = "arn:aws:cloudwatch:eu-west-1:123456789012:alarm:credit-risk-nat-traffic" }
+    defaults = { arn = "arn:aws:cloudwatch:eu-north-1:123456789012:alarm:credit-risk-nat-traffic" }
   }
   mock_resource "aws_cloudwatch_log_group" {
-    defaults = { arn = "arn:aws:logs:eu-west-1:123456789012:log-group:/credit-risk/mocked" }
+    defaults = { arn = "arn:aws:logs:eu-north-1:123456789012:log-group:/credit-risk/mocked" }
   }
   mock_resource "aws_cloudfront_function" {
     defaults = { arn = "arn:aws:cloudfront::123456789012:function/credit-risk-password" }
   }
   mock_resource "aws_ecs_task_definition" {
-    defaults = { arn = "arn:aws:ecs:eu-west-1:123456789012:task-definition/credit-risk-mocked:1" }
+    defaults = { arn = "arn:aws:ecs:eu-north-1:123456789012:task-definition/credit-risk-mocked:1" }
   }
   mock_resource "aws_ecs_cluster" {
-    defaults = { arn = "arn:aws:ecs:eu-west-1:123456789012:cluster/credit-risk", id = "arn:aws:ecs:eu-west-1:123456789012:cluster/credit-risk" }
+    defaults = { arn = "arn:aws:ecs:eu-north-1:123456789012:cluster/credit-risk", id = "arn:aws:ecs:eu-north-1:123456789012:cluster/credit-risk" }
   }
   mock_resource "aws_service_discovery_service" {
-    defaults = { arn = "arn:aws:servicediscovery:eu-west-1:123456789012:service/srv-mocked" }
+    defaults = { arn = "arn:aws:servicediscovery:eu-north-1:123456789012:service/srv-mocked" }
   }
   mock_resource "aws_cloudfront_distribution" {
     defaults = { domain_name = "d111111abcdef8.cloudfront.net" }
@@ -106,7 +106,7 @@ run "the_tasks_are_private_behind_one_nat_and_the_database_has_no_way_out" {
   assert {
     condition = (
       aws_vpc_endpoint.s3.vpc_endpoint_type == "Gateway"
-      && aws_vpc_endpoint.s3.service_name == "com.amazonaws.eu-west-1.s3"
+      && aws_vpc_endpoint.s3.service_name == "com.amazonaws.eu-north-1.s3"
       && aws_vpc_endpoint.s3.route_table_ids == toset([aws_route_table.app.id])
     )
     error_message = "The tasks reach S3 through its free gateway endpoint, not the NAT."

@@ -20,7 +20,7 @@ from tests.s3_support import LocalS3
 
 
 def _upload(local_s3: LocalS3, path: Path, key: str) -> str:
-    client = boto3.client("s3", endpoint_url=local_s3.endpoint, region_name="eu-west-1")
+    client = boto3.client("s3", endpoint_url=local_s3.endpoint, region_name="eu-north-1")
     client.upload_file(str(path), local_s3.bucket, key)
     return local_s3.uri(key)
 
