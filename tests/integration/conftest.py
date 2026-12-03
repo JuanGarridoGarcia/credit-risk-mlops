@@ -6,6 +6,7 @@ Run them with ``make test-integration``, which starts compose and loads ``.env``
 """
 
 import os
+import re
 import subprocess
 from collections.abc import Iterator
 from pathlib import Path
@@ -74,9 +75,19 @@ def docker(*args: str) -> str:
 
 # ---------------------------------------------------------------- step 2.1: ingestion
 
-DBMATE_IMAGE = (
-    "amacneil/dbmate:2.38.2@sha256:fb4fe7cabfe98cf864d63ce083867f3c303a8c1a022fcd69081439425706e909"
-)
+
+def dbmate_image() -> str:
+    """dbmate, read from its FROM line of the Dockerfile, where Dependabot updates it (D-209).
+
+    Read when dbmate runs, not at import: unit tests of the test image import this module
+    (through ``tests.smoke``), and the Dockerfile is not in that image."""
+    line = re.search(
+        r"^FROM (amacneil/dbmate:\S+@sha256:[0-9a-f]{64}) AS dbmate$",
+        (REPO_ROOT / "Dockerfile").read_text(),
+        re.MULTILINE,
+    )
+    assert line, "no 'FROM amacneil/dbmate:...@sha256:... AS dbmate' line in the Dockerfile"
+    return line.group(1)
 
 
 #: Number of schema migrations in the repository.
@@ -94,7 +105,7 @@ def dbmate(url: str, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [
             "docker", "run", "--rm", "--network", "host", "-e", "DATABASE_URL",
-            "-v", f"{REPO_ROOT / 'db'}:/db:ro", DBMATE_IMAGE,
+            "-v", f"{REPO_ROOT / 'db'}:/db:ro", dbmate_image(),
             "--migrations-dir", "/db/migrations", "--no-dump-schema", *args,
         ],
         env={**os.environ, "DATABASE_URL": url},

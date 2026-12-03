@@ -216,6 +216,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-206](#d-206) | 2026-12-01 | 7.2 | Each chunk of a build saves its own version of the photo | Active |
 | [D-207](#d-207) | 2026-12-01 | 7.2 | Every session checks the quota of Fargate of the account before creating anything | Active |
 | [D-208](#d-208) | 2026-12-01 | 7.2 | Grafana moves to 13.3.2 with only its Postgres data source plugin | Active |
+| [D-209](#d-209) | 2026-12-03 | 7.2 | The base images of the Dockerfile go in FROM lines of their own, and dbmate has one source | Active |
 
 ## Decisions
 
@@ -2472,3 +2473,14 @@ Date: 2026-12-01 · Step: 7.2 · Status: Active
 - **Alternatives considered**: (A) close #36 and stay on 12.4.16 until its exceptions expire on 2026-12-22; (C) wait for a 13.x whose Postgres plugin fixes x/net, then do B. Before choosing, (D-198's option C) the trimmed image was built and scanned.
 - **Why**: chosen by Juan. Fewer components and one exception less, on the current version; a vulnerability in a plugin the system never uses can no longer reach it.
 - **Consequences**: Grafana 13 downloads, at every start, the plugins it lacks and a few apps from grafana.com, which in AWS goes through the NAT, paid and unscanned; it was already off in compose and in AWS, and is now in the image too, so no deployment can forget it. Measured at rest: 173 MB of memory against 113, within the 512 of its task. T41.3 checks the plugins, the size (at most 1,400 MB), the configuration against the official image and that it installs nothing at start. When a 13.x arrives, the `find` of the Dockerfile keeps trimming whatever it bundles.
+
+<a id="d-209"></a>
+### D-209 The base images of the Dockerfile go in FROM lines of their own, and dbmate has one source
+
+Date: 2026-12-03 · Step: 7.2 · Status: Active
+
+- **Context**: E-085. Dependabot reads only images written in a `FROM` line, and the `Dockerfile` named its four base images (Python, uv, dbmate, Postgres) as `ARG` read by `FROM ${...}`, so it never proposed their updates. dbmate was also written twice more, in the `Makefile` and in the integration tests, and would drift from an updated `Dockerfile`.
+- **Decision**: (A) each base image in a `FROM image:version@digest AS name` line at the top of the `Dockerfile` (`uv`, `dbmate`, `postgres`, `python-base`), and the stages use those names (`FROM python-base AS builder`, `COPY --from=dbmate ...`). The `Makefile` and the integration tests read dbmate from its `FROM` line, and stop with a clear message if it is missing; T46.5 reads the major version of Postgres from its `FROM` line. Dependabot does not propose a new minor or major of Python: the project stays on 3.12 (`requires-python`), and a new minor is changed on purpose, like the major of Postgres.
+- **Alternatives considered**: (B) keep the `ARG` and check the digests with a scheduled job of our own; (C) keep the `ARG` and check by hand each week.
+- **Why**: chosen by Juan. Dependabot already reads `FROM` lines (it does for Grafana, #36), so no code of our own has to be kept; one source per image means one pull request updates every place that uses it.
+- **Consequences**: Dependabot proposes, in its weekly grouped pull request, the patch digests of Python and the new versions of uv and dbmate; Postgres comes in two pull requests (compose and the `Dockerfile`) that are merged together, so T46.5 keeps both on the same major. The exceptions of `.trivyignore.yaml` for the Python image can again rely on Dependabot to bring the fixed digest. Building the images is unchanged (same images, same digests).

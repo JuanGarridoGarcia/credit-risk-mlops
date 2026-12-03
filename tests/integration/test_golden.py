@@ -458,7 +458,7 @@ def test_the_train_image_carries_pg_dump_and_pg_restore_of_the_databases_major_v
     image = IMAGES["train"]
     compose_major = re.match(r"postgres:(\d+)\.", POSTGRES_IMAGE)
     dockerfile = (REPO_ROOT / "Dockerfile").read_text()
-    pinned = re.search(r"^ARG POSTGRES_IMAGE=postgres:(\d+)\.", dockerfile, re.MULTILINE)
+    pinned = re.search(r"^FROM postgres:(\d+)\.\S+ AS postgres$", dockerfile, re.MULTILINE)
     rds = re.search(
         r'engine_version\s*=\s*"(\d+)"', (REPO_ROOT / "infra/system/database.tf").read_text()
     )

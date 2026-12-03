@@ -29,6 +29,10 @@ updates:
       # (D-200, T46.5), changed on purpose with compose and RDS.
       - dependency-name: postgres
         update-types: [version-update:semver-major]
+      # Python stays on 3.12 (requires-python in pyproject.toml): a new minor is changed on
+      # purpose; its patches and new digests come as usual (D-209).
+      - dependency-name: python
+        update-types: [version-update:semver-minor, version-update:semver-major]
 
   # The base of the Grafana image (D-195).
   - package-ecosystem: docker

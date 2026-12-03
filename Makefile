@@ -55,8 +55,9 @@ test: ## Run the unit tests with branch coverage (no Docker needed); the data st
 	COVERAGE_FILE=.coverage.unit $(UV) pytest tests/unit --cov --cov-report=term-missing --cov-fail-under=0
 
 SOURCE := data/raw/accepted_2007_to_2018Q4.csv.gz
-# Schema migrations (D-048): dbmate from its official image, pinned by version and digest.
-DBMATE_IMAGE := amacneil/dbmate:2.38.2@sha256:fb4fe7cabfe98cf864d63ce083867f3c303a8c1a022fcd69081439425706e909
+# Schema migrations (D-048): dbmate from its official image, pinned by version and digest
+# in its FROM line of the Dockerfile, where Dependabot updates it (D-209).
+DBMATE_IMAGE := $(shell sed -n 's|^FROM \(amacneil/dbmate:[^ ]*\) AS dbmate$$|\1|p' Dockerfile)
 # The URL travels as an environment variable, never on the command line (no password in `ps`).
 DATABASE_URL = postgres://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@127.0.0.1:$${POSTGRES_PORT:-5432}/$${POSTGRES_DB}?sslmode=disable
 
@@ -72,6 +73,7 @@ publish: data ## Simulator: publish every monthly delivery up to PERIOD (YYYY-MM
 	$(UV) python -m credit_risk.simulator --until $(PERIOD)
 
 migrate: up ## Apply the pending schema migrations (db/migrations) to the database in .env, and let Grafana's read-only role log in (D-155)
+	@test -n "$(DBMATE_IMAGE)" || { echo "no 'FROM amacneil/dbmate:... AS dbmate' line in the Dockerfile"; exit 1; }
 	$(LOAD_ENV) && DATABASE_URL="$(DATABASE_URL)" docker run --rm --network host -e DATABASE_URL \
 		-v "$(CURDIR)/db:/db:ro" $(DBMATE_IMAGE) --migrations-dir /db/migrations --no-dump-schema up
 	$(LOAD_ENV) && $(UV) python -m credit_risk.monitoring.grafana
