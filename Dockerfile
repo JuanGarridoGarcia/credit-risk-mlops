@@ -6,24 +6,22 @@
 #   train  serve plus the "train" dependency group (Optuna, full MLflow, SHAP); it also
 #          runs the MLflow tracking server of docker compose
 # Both come from the same uv.lock, so a model trained in one loads in the other (test B8).
-# Base images are pinned by version AND digest; Dependabot proposes updates.
+# Base images are pinned by version AND digest, each in a FROM line of its own: Dependabot
+# reads only FROM lines and proposes their updates (D-209, E-085). Every other place that
+# needs one of them reads it from here (the Makefile and the tests take dbmate's).
 
-ARG PYTHON_IMAGE=python:3.12.16-slim-trixie@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b
-ARG UV_IMAGE=astral/uv:0.13.9@sha256:d3b601f0c7b118bc1753febf7c41cc80981df678445e0254284eecf84db79a7d
-# The migrations tool (D-048), the same pinned image as `make migrate`; its binary is static.
-ARG DBMATE_IMAGE=amacneil/dbmate:2.38.2@sha256:fb4fe7cabfe98cf864d63ce083867f3c303a8c1a022fcd69081439425706e909
-# pg_dump and pg_restore of the photo of the system (D-200) come from the same Postgres
-# image as compose, so their major version is the server's (T46.5). Both are Debian trixie,
-# like the Python image, so the libraries they need are the same packages. Dependabot
-# updates compose but not this line: when it moves the digest there, move it here too.
-ARG POSTGRES_IMAGE=postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
-
-FROM ${UV_IMAGE} AS uv
-FROM ${DBMATE_IMAGE} AS dbmate
-FROM ${POSTGRES_IMAGE} AS postgres
+FROM astral/uv:0.13.9@sha256:d3b601f0c7b118bc1753febf7c41cc80981df678445e0254284eecf84db79a7d AS uv
+# The migrations tool (D-048), also run by `make migrate`; its binary is static.
+FROM amacneil/dbmate:2.38.2@sha256:fb4fe7cabfe98cf864d63ce083867f3c303a8c1a022fcd69081439425706e909 AS dbmate
+# pg_dump and pg_restore of the photo of the system (D-200) come from the Postgres image of
+# compose, so their major version is the server's (T46.5). Both are Debian trixie, like
+# the Python image, so the libraries they need are the same packages. Dependabot moves this
+# line and the one of compose in two pull requests of the same week: merge both.
+FROM postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 AS postgres
+FROM python:3.12.16-slim-trixie@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b AS python-base
 
 # ---------------------------------------------------------------- builder (serve)
-FROM ${PYTHON_IMAGE} AS builder
+FROM python-base AS builder
 
 COPY --from=uv /uv /usr/local/bin/uv
 
@@ -70,7 +68,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-editable --no-default-groups --group train --group dev
 
 # ---------------------------------------------------------------- runtime base
-FROM ${PYTHON_IMAGE} AS runtime
+FROM python-base AS runtime
 
 LABEL org.opencontainers.image.title="credit-risk" \
       org.opencontainers.image.source="https://github.com/JuanGarridoGarcia/credit-risk-mlops"
