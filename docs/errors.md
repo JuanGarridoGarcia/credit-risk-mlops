@@ -93,6 +93,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-083](#e-083) | 2026-12-01 | 7.2 | The job `integration` passed its 35 minutes again: the merges of #38 and #39 published no images | Major |
 | [E-084](#e-084) | 2026-12-02 | 7.2 | Trivy stopped the publication of main: a new vulnerability in the BusyBox of the Grafana image | Minor |
 | [E-085](#e-085) | 2026-12-03 | 7.2 | Dependabot never updates the base images of the main Dockerfile: they are written as `ARG` | Major |
+| [E-086](#e-086) | 2026-12-03 | 7.2 | The unit tests of the test image could not start: a module they import read the Dockerfile, which is not in that image | Minor |
 
 ## Errors
 
@@ -945,3 +946,13 @@ Date: 2026-12-03 · Step: 7.2 · Severity: major (security updates of the base i
 - **Cause**: the `Dockerfile` names its four base images (Python, uv, dbmate, Postgres) as `ARG NAME=image@digest` and then `FROM ${NAME}`; Dependabot reads only images written in a `FROM` line, so it never sees them. The exceptions of `.trivyignore.yaml` said "Dependabot proposes the new digest", which was not true for these images. The `Dockerfile` of Grafana writes its image in `FROM` and gets its pull requests (#36).
 - **Fix**: on 2026-12-03 the newest digest of the Python image, checked by hand, still had the zstd finding and no longer the zlib one (in neither digest); Juan chose to extend zstd to 2026-12-20, with its reason corrected, and to remove zlib. Then each base image went into a `FROM` line of its own, and the `Makefile` and the tests read dbmate from it (D-209).
 - **Prevention**: the `Dockerfile` has no `ARG` with an image left; its header says why. T46.5 reads the `FROM postgres` line, and the `Makefile` and the integration tests stop if the `FROM ... AS dbmate` line is missing, so the lines cannot go back to `ARG` without a failure.
+
+<a id="e-086"></a>
+### E-086 The unit tests of the test image could not start: a module they import read the Dockerfile, which is not in that image
+
+Date: 2026-12-03 · Step: 7.2 · Severity: minor (caught by the CI of the pull request, before merging)
+
+- **Symptom**: in the pull request of D-209, the job `image` stopped while collecting the tests: `FileNotFoundError: /app/Dockerfile`, from `tests/unit/test_compose.py`.
+- **Cause**: D-209 made `tests/integration/conftest.py` read dbmate's image from the `Dockerfile` when imported. The unit test `test_compose.py` imports `tests.smoke`, which imports that module, and the test image carries only the files its unit tests read (`.dockerignore`), not the `Dockerfile`. Locally the test image was built but its tests were not run.
+- **Fix**: the image is read when dbmate runs (`dbmate_image()`), not at import; only integration tests run dbmate, and they run from the repository.
+- **Prevention**: the job `image` of the CI runs on every pull request and caught it. When a change touches a module the unit tests import, the test image is run locally too (`make test-image`), not only built.
