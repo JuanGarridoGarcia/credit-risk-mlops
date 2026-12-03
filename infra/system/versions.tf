@@ -25,7 +25,7 @@ terraform {
   # at init by the workflows.
   backend "s3" {
     key          = "system/terraform.tfstate"
-    region       = "eu-west-1"
+    region       = "eu-north-1"
     encrypt      = true
     use_lockfile = true
   }

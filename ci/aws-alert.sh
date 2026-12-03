@@ -7,7 +7,7 @@ title="AWS: the system may still be on"
 run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 body="The workflow **$GITHUB_WORKFLOW** failed: $run
 
-Look at the run, then at the AWS console (Ireland and us-east-1). \`aws-down\` destroys the system; the kill switch stops what costs an hour after the end of the session."
+Look at the run, then at the AWS console (Stockholm and us-east-1). \`aws-down\` destroys the system; the kill switch stops what costs an hour after the end of the session."
 number="$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&creator=app/github-actions&per_page=100" \
   --jq "[.[] | select(.title == \"$title\")][0].number // empty")"
 if [ -n "$number" ]; then

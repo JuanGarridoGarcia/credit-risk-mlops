@@ -94,6 +94,8 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-084](#e-084) | 2026-12-02 | 7.2 | Trivy stopped the publication of main: a new vulnerability in the BusyBox of the Grafana image | Minor |
 | [E-085](#e-085) | 2026-12-03 | 7.2 | Dependabot never updates the base images of the main Dockerfile: they are written as `ARG` | Major |
 | [E-086](#e-086) | 2026-12-03 | 7.2 | The unit tests of the test image could not start: a module they import read the Dockerfile, which is not in that image | Minor |
+| [E-087](#e-087) | 2026-12-03 | 7.2 | The AWS account allowed only Stockholm, and no trust in GitHub on its free plan | Blocking |
+| [E-088](#e-088) | 2026-12-03 | 7.2 | The check after a destroy searched by tags in us-east-1, which no rule allows | Major |
 
 ## Errors
 
@@ -956,3 +958,23 @@ Date: 2026-12-03 · Step: 7.2 · Severity: minor (caught by the CI of the pull r
 - **Cause**: D-209 made `tests/integration/conftest.py` read dbmate's image from the `Dockerfile` when imported. The unit test `test_compose.py` imports `tests.smoke`, which imports that module, and the test image carries only the files its unit tests read (`.dockerignore`), not the `Dockerfile`. Locally the test image was built but its tests were not run.
 - **Fix**: the image is read when dbmate runs (`dbmate_image()`), not at import; only integration tests run dbmate, and they run from the repository.
 - **Prevention**: the job `image` of the CI runs on every pull request and caught it. When a change touches a module the unit tests import, the test image is run locally too (`make test-image`), not only built.
+
+<a id="e-087"></a>
+### E-087 The AWS account allowed only Stockholm, and no trust in GitHub on its free plan
+
+Date: 2026-12-03 · Step: 7.2 · Severity: blocking (nothing could be created; found before any cost)
+
+- **Symptom**: CloudShell in Ireland answered "Your project is assigned to Europe (Stockholm) eu-north-1"; in Stockholm it waited for the verification of the account. Adding the OpenID Connect provider of GitHub in the console of IAM answered "Feature not available. To use this feature, activate advanced features".
+- **Cause**: the account was opened with the new sign-up of AWS (projects, [AWS docs](https://docs.aws.amazon.com/accounts/latest/reference/project-regions.html)). It gives each project one region by the country of its address (Spain: Stockholm), and applies rules (service control policies) that cannot be changed: only that region, a short list of global services in us-east-1, and, on the free and paid plans, no identity providers in IAM (`iam:*Provider*`, [AWS docs](https://docs.aws.amazon.com/accounts/latest/reference/scps-and-rcps-for-projects.html)). D-180 (Ireland) and D-181 (OIDC) assumed a classic account.
+- **Fix**: Juan moved the account to the paid plan and activated the advanced features (D-210); the provider of GitHub was then created and deleted by hand. The system moved to Stockholm (D-211).
+- **Prevention**: the technical document says what kind of account the project needs and how to check it before the base (`bootstrap.sh`): the provider of GitHub can be created, and the region is Stockholm.
+
+<a id="e-088"></a>
+### E-088 The check after a destroy searched by tags in us-east-1, which no rule allows
+
+Date: 2026-12-03 · Step: 7.2 · Severity: major (every destroy would have reported a system left on, every hour; found before the first real run)
+
+- **Symptom**: none yet; found while moving the system to Stockholm (D-211). `ci.aws sweep` asked the search by tags (`tag:GetResources`) in Ireland and in us-east-1.
+- **Cause**: the apply role may act outside its region only on the global services it needs (IAM, STS, budgets, billing, CloudFront, Route 53; T39.5), and the rules of the organization allow even fewer in us-east-1. The search by tags is in neither list, so the check would always fail and open an issue saying the system may still be on. The unit tests simulate AWS without its permissions, so they could not see it.
+- **Fix**: the search by tags runs only in the region of the system; in us-east-1 the check asks CloudFront for its distributions, the one thing the system has there.
+- **Prevention**: T43.4 checks that the sweep opens in us-east-1 no client but CloudFront's.
