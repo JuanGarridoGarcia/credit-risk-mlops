@@ -70,7 +70,6 @@
   "training_sets": [
     {
       "cutoff": "2014-01-01",
-      "features_sha256": "c2787f0528ca175425b2fa36f40bcce9ff38e47ce5adc3316a40a01de2313bbe",
       "rows_train": 7733,
       "rows_validation": 4324,
       "version": "a85eab63f58fe0372137a1afb37f7de779558825d07066bf9f56fc9645005819"
