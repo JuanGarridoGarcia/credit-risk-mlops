@@ -96,6 +96,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-086](#e-086) | 2026-12-03 | 7.2 | The unit tests of the test image could not start: a module they import read the Dockerfile, which is not in that image | Minor |
 | [E-087](#e-087) | 2026-12-03 | 7.2 | The AWS account allowed only Stockholm, and no trust in GitHub on its free plan | Blocking |
 | [E-088](#e-088) | 2026-12-03 | 7.2 | The check after a destroy searched by tags in us-east-1, which no rule allows | Major |
+| [E-089](#e-089) | 2026-12-07 | 7.2 | The weekly reproducibility failed: the hash of a parquet file changes with the version of Polars | Minor |
 
 ## Errors
 
@@ -978,3 +979,13 @@ Date: 2026-12-03 · Step: 7.2 · Severity: major (every destroy would have repor
 - **Cause**: the apply role may act outside its region only on the global services it needs (IAM, STS, budgets, billing, CloudFront, Route 53; T39.5), and the rules of the organization allow even fewer in us-east-1. The search by tags is in neither list, so the check would always fail and open an issue saying the system may still be on. The unit tests simulate AWS without its permissions, so they could not see it.
 - **Fix**: the search by tags runs only in the region of the system; in us-east-1 the check asks CloudFront for its distributions, the one thing the system has there.
 - **Prevention**: T43.4 checks that the sweep opens in us-east-1 no client but CloudFront's.
+
+<a id="e-089"></a>
+### E-089 The weekly reproducibility failed: the hash of a parquet file changes with the version of Polars
+
+Date: 2026-12-07 · Step: 7.2 · Severity: minor (a false alarm of a scheduled check; the system and its results were right)
+
+- **Symptom**: the workflow `reproducibility` (T38.5) failed on main on 2026-12-07. Of its three checks, the champions and every metric of every run were the published ones; in the training set of T0, the version (the hash of its rows) and its sizes were the same, but `features_sha256`, the hash of the file `features.parquet`, was not.
+- **Cause**: Polars writes its own version in the header of every parquet file ("Polars version 2.1.0, build ..."); writing the same frame with 2.1.0 and 2.2.0 gives two different files. Dependabot #37 (merged 2026-12-02) moved Polars to 2.2.0; the last good run was on 2026-11-30. Pull requests do not run this check (D-176), so the first scheduled run after the update found it. T38.5 used the hash of the file as a proof of the same data, which is the job of the version.
+- **Fix**: T38.5 no longer compares the hash of the file; the version, the hash of the rows, proves the same training set (chosen by Juan over writing the reference again, which would fail at the next Polars, and over writing the parquet without the version, which would still depend on the library of zstd). The hash of the file keeps its own job: a training set stored on disk is checked against it before use, so a damaged or changed file is still refused.
+- **Prevention**: the reference of T38.5 holds only what describes the data and the models, nothing that describes the tools that wrote them.

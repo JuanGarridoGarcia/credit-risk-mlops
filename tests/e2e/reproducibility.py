@@ -1,7 +1,8 @@
 """What a fresh system leaves at T0 on the real file, the reference of T38.5 (D-176).
 
 ``observed`` reads, from the database of ``.env`` and its MLflow server, the training set
-of T0 (its version, which is the hash of its rows, and its sizes), every metric of every run
+of T0 (its version, which is the hash of its rows, and its sizes; not the hash of its
+files, which holds the version of Polars that wrote them, E-089), every metric of every run
 rounded to 4 decimals, and the run behind each champion. ``python -m
 tests.e2e.reproducibility --write`` writes it to ``reports/reproducibility/t0.json``, the
 file T38.5 compares a new run with; it was written from a run of the README's block marked
@@ -27,7 +28,7 @@ def observed() -> dict[str, Any]:
     """The training set, the metrics and the champions of the system as it is now."""
     with psycopg.connect(Settings().postgres_conninfo()) as conn:
         sets = conn.execute(
-            "SELECT version, cutoff::text, rows_train, rows_validation, features_sha256 "
+            "SELECT version, cutoff::text, rows_train, rows_validation "
             "FROM ops.training_sets ORDER BY cutoff"
         ).fetchall()
     client = MlflowClient()
@@ -47,9 +48,8 @@ def observed() -> dict[str, Any]:
                 "cutoff": c,
                 "rows_train": t,
                 "rows_validation": n,
-                "features_sha256": f,
             }
-            for v, c, t, n, f in sets
+            for v, c, t, n in sets
         ],
         "runs": dict(sorted(runs.items())),
         "champions": champions,
