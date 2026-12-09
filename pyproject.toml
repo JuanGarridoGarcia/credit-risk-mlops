@@ -32,7 +32,7 @@ dev = [
     # T22.2 reads the workflows (already in uv.lock through MLflow and Prefect).
     "pyyaml>=6.0",
     # A local S3 for the tests of the files in S3 (T40), in the tests' own process.
-    "moto[server]>=5.2",
+    "moto[server]>=5.2.6",
     "ruff>=0.17",
 ]
 # Exact versions used by notebooks/00_data_audit.ipynb in F0 (decision A6 / D-024).
