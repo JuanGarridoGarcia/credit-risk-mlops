@@ -97,6 +97,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-087](#e-087) | 2026-12-03 | 7.2 | The AWS account allowed only Stockholm, and no trust in GitHub on its free plan | Blocking |
 | [E-088](#e-088) | 2026-12-03 | 7.2 | The check after a destroy searched by tags in us-east-1, which no rule allows | Major |
 | [E-089](#e-089) | 2026-12-07 | 7.2 | The weekly reproducibility failed: the hash of a parquet file changes with the version of Polars | Minor |
+| [E-090](#e-090) | 2026-12-09 | 7.2 | Trivy stopped the publication of main: a new vulnerability in the glibc of the Python base image | Minor |
 
 ## Errors
 
@@ -989,3 +990,13 @@ Date: 2026-12-07 · Step: 7.2 · Severity: minor (a false alarm of a scheduled c
 - **Cause**: Polars writes its own version in the header of every parquet file ("Polars version 2.1.0, build ..."); writing the same frame with 2.1.0 and 2.2.0 gives two different files. Dependabot #37 (merged 2026-12-02) moved Polars to 2.2.0; the last good run was on 2026-11-30. Pull requests do not run this check (D-176), so the first scheduled run after the update found it. T38.5 used the hash of the file as a proof of the same data, which is the job of the version.
 - **Fix**: T38.5 no longer compares the hash of the file; the version, the hash of the rows, proves the same training set (chosen by Juan over writing the reference again, which would fail at the next Polars, and over writing the parquet without the version, which would still depend on the library of zstd). The hash of the file keeps its own job: a training set stored on disk is checked against it before use, so a damaged or changed file is still refused.
 - **Prevention**: the reference of T38.5 holds only what describes the data and the models, nothing that describes the tools that wrote them.
+
+<a id="e-090"></a>
+### E-090 Trivy stopped the publication of main: a new vulnerability in the glibc of the Python base image
+
+Date: 2026-12-09 · Step: 7.2 · Severity: minor (no image was published with it; nothing is deployed)
+
+- **Symptom**: after merging #53, the job `publish (GHCR)` of main failed at Trivy on the images `serve` and `train`: CVE-2026-136270, HIGH, in `libc6` and `libc-bin` 2.41-12+deb13u5. Every test job passed, and the image of Grafana was clean.
+- **Cause**: the vulnerability was published on 2026-12-08, after the last good publication. Debian fixed it in 2.41-12+deb13u6, but the official `python:3.12.16-slim-trixie` image still carries deb13u5, also in its newest digest (Dependabot #47). It lets someone who already runs code in a container, and controls its environment, raise privileges through `OUTPUT_CHARSET` and a program with setuid.
+- **Fix**: an exception in `.trivyignore.yaml` with its reason, until 2026-12-20, short on purpose, as D-038 does with fixes not yet in the official image (Juan chose it on 2026-12-09 over upgrading glibc inside our image, which would make the build depend on the repositories of Debian at that moment). The pull requests of Dependabot wait until main publishes again.
+- **Prevention**: none needed; this is the brake of D-135 doing its job, as in E-054 and E-084. D-038 is reviewed at the first real start of the system in AWS.
