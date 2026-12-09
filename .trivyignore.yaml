@@ -58,3 +58,7 @@ vulnerabilities:
   - id: CVE-2026-124851
     statement: "Fixed in Debian (1.5.7+dfsg-1+deb13u1), but the official python:3.12-slim image has not been rebuilt with it yet (D-038; still there in its digest of 2026-12-03). Dependabot does not see the base images of the Dockerfile (E-085): checked by hand. Short expiry on purpose. Our code does not load libzstd. Packages: libzstd1"
     expired_at: 2026-12-20
+  # Found by the publication of main after #53, 2026-12-09 (E-090).
+  - id: CVE-2026-136270
+    statement: "Fixed in Debian (glibc 2.41-12+deb13u6), but the official python:3.12-slim image has not been rebuilt with it yet (D-038; still 2.41-12+deb13u5 in its newest digest, checked by hand on 2026-12-09). Raise of privileges through OUTPUT_CHARSET and a setuid program: the attacker must already run code in the container and control its environment; our containers run as an unprivileged user and nothing is deployed yet. Short expiry on purpose. Packages: libc6, libc-bin"
+    expired_at: 2026-12-20

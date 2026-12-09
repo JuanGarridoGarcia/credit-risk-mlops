@@ -178,10 +178,10 @@ resource "aws_iam_role_policy" "apply_limits" {
         Resource = "*"
       },
       {
-        # Ireland only (D-180). The global services answer from us-east-1: IAM, STS, the
-        # budget and billing, and the two the system uses, CloudFront (D-188) and Route 53,
+        # Stockholm only (D-180, D-211). The global services answer from us-east-1: IAM, STS,
+        # the budget and billing, and the two the system uses, CloudFront (D-188) and Route 53,
         # where Cloud Map keeps the private names (D-196). Without these two, E-075.
-        Sid    = "OnlyIreland"
+        Sid    = "OnlyStockholm"
         Effect = "Deny"
         NotAction = [
           "iam:*", "sts:*", "budgets:*", "ce:*", "support:*", "account:*",

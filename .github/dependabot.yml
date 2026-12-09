@@ -1,8 +1,10 @@
-# Dependabot (decision A11, D-029): opens a weekly pull request when new versions exist.
-# Minor and patch updates are grouped into one PR per ecosystem; major updates come one
-# by one, because they can change behaviour. Every PR runs the full CI before review.
-# If an update touches the pinned versions of the audit notebook (group "notebooks"),
-# the notebook is re-run and its numbers compared (decision A6).
+# Dependabot (decision A11, D-029, D-213): opens a weekly pull request when new versions
+# exist. Minor and patch updates are grouped into one PR per ecosystem; major updates come
+# one by one, because they can change behaviour. One group across every ecosystem was tried
+# (D-212) and dropped: it took majors in, and one failing update held back the whole PR.
+# Every PR runs the full CI before review. If an update touches the pinned versions of the
+# audit notebook (group "notebooks"), the notebook is re-run and its numbers compared
+# (decision A6).
 
 version: 2
 updates:
@@ -15,6 +17,12 @@ updates:
       python-minor-and-patch:
         update-types: [minor, patch]
     open-pull-requests-limit: 5
+    ignore:
+      # Each boto3 asks for the botocore of its own release, and s3fs (through aiobotocore)
+      # allows only a narrow range of botocore, so boto3 can move only when aiobotocore moves;
+      # alone it never resolves (E-092). uv moves it with s3fs. pip-audit still checks it
+      # every week (D-029).
+      - dependency-name: boto3
 
   - package-ecosystem: docker
     directory: /

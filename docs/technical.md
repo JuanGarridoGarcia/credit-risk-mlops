@@ -184,7 +184,7 @@ Each integration test opens its own database connection, so B4 cannot break anot
 | secrets | gitleaks over the whole git history |
 | integration | Build `runtime` and `test` images (GitHub Actions layer cache), unit tests inside the image, `make test-integration` with the development values of `.env.example`, Postgres logs if something fails |
 
-**Scheduled** (D-029): `.github/workflows/security.yml` every Monday at 06:00 UTC: pip-audit (also on PRs that change `uv.lock`) and Trivy on the image (HIGH and CRITICAL fail). `.github/dependabot.yml`: uv, Docker, docker compose and GitHub Actions, weekly; minor and patch grouped; major Postgres versions not proposed (D-027).
+**Scheduled** (D-029): `.github/workflows/security.yml` every Monday at 06:00 UTC: pip-audit (also on PRs that change `uv.lock`) and Trivy on the image (HIGH and CRITICAL fail). `.github/dependabot.yml`: uv, Docker, docker compose and GitHub Actions, weekly; minor and patch grouped per ecosystem, majors one by one (D-213); `boto3` not proposed alone (E-092); major Postgres versions not proposed (D-027).
 
 **First Trivy scan** (2026-11-22): 0 CRITICAL, 13 distinct HIGH findings, all in Debian packages of the base image. 12 have no fix in Debian yet; 1 (zlib, CVE-2026-85091) is fixed in Debian but not yet in the official Python image. All 13 are listed in `.trivyignore.yaml` with a reason and an expiry date: 2026-12-22 for the unfixed ones, 2026-12-06 for zlib (D-038). pip-audit: no known vulnerabilities.
 
@@ -1195,14 +1195,14 @@ Two levels ([D-176](decisions.md#d-176)), both following the README's own comman
 
 ### Step 7.2: cloud and infrastructure as code, the base of the account
 
-The system lives in AWS on demand ([D-178](decisions.md#d-178)): created to be shown or tested, destroyed afterwards. What stays is the base, `infra/bootstrap/`, a small Terraform ([D-182](decisions.md#d-182)) in Ireland ([D-180](decisions.md#d-180)):
+The system lives in AWS on demand ([D-178](decisions.md#d-178)): created to be shown or tested, destroyed afterwards. What stays is the base, `infra/bootstrap/`, a small Terraform ([D-182](decisions.md#d-182)) in Stockholm ([D-180](decisions.md#d-180), [D-211](decisions.md#d-211)):
 
 | Piece | What it is | Why |
 |---|---|---|
 | `credit-risk-tfstate-<account>` | S3 bucket of every Terraform state: versioned, encrypted, never public, HTTPS only, lock in S3 | [D-183](decisions.md#d-183) |
 | OIDC provider of GitHub | AWS trusts the tokens of GitHub Actions, audience `sts.amazonaws.com` | [D-181](decisions.md#d-181) |
 | Role `credit-risk-github-plan` | read only (`ReadOnlyAccess`), any run of this repository: plans and the drift check | [D-181](decisions.md#d-181) |
-| Role `credit-risk-github-apply` | creates and destroys the system, runs of `main` only; Ireland only; roles of the system only under `/credit-risk/` and with the boundary `credit-risk-workload-boundary`; cannot touch the state bucket or the budget | [D-181](decisions.md#d-181) |
+| Role `credit-risk-github-apply` | creates and destroys the system, runs of `main` only; Stockholm only; roles of the system only under `/credit-risk/` and with the boundary `credit-risk-workload-boundary`; cannot touch the state bucket or the budget | [D-181](decisions.md#d-181) |
 | Budget `credit-risk-monthly` | 10 USD a month before credits, e-mails at 25, 50, 100 % actual and 100 % forecast | [D-184](decisions.md#d-184) |
 
 The images come from GHCR, so there is no ECR ([D-185](decisions.md#d-185)). The containers will run on ECS Fargate with RDS, a load balancer and S3 ([D-179](decisions.md#d-179)), in the second pull request of 7.2, with the expiry that destroys a forgotten system ([D-184](decisions.md#d-184)).
@@ -1220,7 +1220,7 @@ The script installs Terraform 1.17.2 checked against its published hash, applies
 
 ### Step 7.2: cloud and infrastructure as code, the system
 
-The system itself, on demand ([D-178](decisions.md#d-178)), comes in two pull requests ([D-193](decisions.md#d-193)): this one turns it on from T0 and off; the next restores a golden state of 2014 to 2018 at each start ([D-191](decisions.md#d-191)). Every part of compose goes to AWS ([D-186](decisions.md#d-186)), in Ireland, under two Terraform stacks besides the base:
+The system itself, on demand ([D-178](decisions.md#d-178)), comes in two pull requests ([D-193](decisions.md#d-193)): this one turns it on from T0 and off; the next restores a golden state of 2014 to 2018 at each start ([D-191](decisions.md#d-191)). Every part of compose goes to AWS ([D-186](decisions.md#d-186)), in Stockholm, under two Terraform stacks besides the base:
 
 | Stack | Lives | What it holds |
 |---|---|---|
@@ -1266,11 +1266,11 @@ Sizes of the tasks (CPU units / MiB): API 512/1024, MLflow 256/1024, Prefect 512
 | `aws-down` | by hand | destroys the system, never the data |
 | `aws-ttl` | every hour, minute 23 | destroys the system once its session has ended; no end, an end it cannot read or one more than 12 hours away counts as ended |
 
-After every destroy, `python -m ci.aws sweep` looks for anything of the system left in Ireland and in `us-east-1`, by its tags and by the kinds that cost, and fails if it finds any. Any failure opens or comments an issue, "AWS: the system may still be on", assigned to the owner. If GitHub cannot turn the system off, the kill switch does it an hour later ([D-197](decisions.md#d-197)); the budget still warns ([D-184](decisions.md#d-184)). Locally, the same steps are `make aws-data`, `make aws-system-apply` and `make aws-system-destroy`, with the credentials of the run.
+After every destroy, `python -m ci.aws sweep` looks for anything of the system left in Stockholm, by its tags and by the kinds that cost, and for its CloudFront distribution in `us-east-1` (the search by tags is not allowed there, [E-088](errors.md#e-088)), and fails if it finds any. Any failure opens or comments an issue, "AWS: the system may still be on", assigned to the owner. If GitHub cannot turn the system off, the kill switch does it an hour later ([D-197](decisions.md#d-197)); the budget still warns ([D-184](decisions.md#d-184)). Locally, the same steps are `make aws-data`, `make aws-system-apply` and `make aws-system-destroy`, with the credentials of the run.
 
 **Before the first run.** After `bootstrap.sh` (step above), GitHub needs the variable `AWS_ACCOUNT_ID`; the quota of vCPU of Fargate must allow 8 at once for a build (D-207, the start checks it); the packages of the images on GHCR must be public, since ECS pulls them without credentials; then `aws-data` once, and `aws-up` when a demo is wanted.
 
-**What the base had to change ([E-075](errors.md#e-075)).** Writing the system showed that the apply role of PR #33 could not reach CloudFront or Route 53, global services called outside Ireland, nor give roles to Lambda and EventBridge Scheduler. The base now allows them, and T39.5 fixes that list.
+**What the base had to change ([E-075](errors.md#e-075)).** Writing the system showed that the apply role of PR #33 could not reach CloudFront or Route 53, global services called outside its region, nor give roles to Lambda and EventBridge Scheduler. The base now allows them, and T39.5 fixes that list.
 
 **Checks.** Without AWS, in every pull request: `terraform test` with a simulated provider on the three stacks (T42.1 to T42.6, T45.1), Python tests on the files (T42.7 to T42.9: the data is apart, a closed list of what may cost, everything destroyable), the workflows and `ci/aws.py` (T43), and the kill switch against moto's AWS (T45.2). In AWS, once the account exists: T44.1 to T44.5 and T45.3, approved on 2026-12-01, listed in [tests.md](tests.md). Tests T39.5, T40 to T43 and T45.1 to T45.2 approved by Juan on 2026-12-01.
 

@@ -16,7 +16,7 @@ import pytest
 from moto import mock_aws
 
 HANDLER = Path(__file__).parents[2] / "infra" / "system" / "killswitch" / "handler.py"
-REGION = "eu-west-1"
+REGION = "eu-north-1"
 SYSTEM = [{"Key": "Project", "Value": "credit-risk-mlops"}, {"Key": "Stack", "Value": "system"}]
 DATA = [{"Key": "Project", "Value": "credit-risk-mlops"}, {"Key": "Stack", "Value": "data"}]
 

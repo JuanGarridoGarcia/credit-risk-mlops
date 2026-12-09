@@ -27,7 +27,7 @@ class LocalS3:
         return f"s3://{self.bucket}/{key.lstrip('/')}"
 
     def objects(self) -> list[str]:
-        client = boto3.client("s3", endpoint_url=self.endpoint, region_name="eu-west-1")
+        client = boto3.client("s3", endpoint_url=self.endpoint, region_name="eu-north-1")
         found = client.list_objects_v2(Bucket=self.bucket).get("Contents", [])
         return sorted(item["Key"] for item in found)
 
@@ -44,7 +44,7 @@ def local_s3(environ: pytest.MonkeyPatch, mirrors: Path) -> Iterator[LocalS3]:
         "AWS_ENDPOINT_URL_S3": endpoint,
         "AWS_ACCESS_KEY_ID": "testing",
         "AWS_SECRET_ACCESS_KEY": "testing",
-        "AWS_DEFAULT_REGION": "eu-west-1",
+        "AWS_DEFAULT_REGION": "eu-north-1",
         "MIRROR_DIR": str(mirrors),
         "NO_PROXY": "127.0.0.1,localhost",
         "no_proxy": "127.0.0.1,localhost",
@@ -55,8 +55,8 @@ def local_s3(environ: pytest.MonkeyPatch, mirrors: Path) -> Iterator[LocalS3]:
     # moto keeps its state in the process: start from an empty S3.
     reset = urllib.request.Request(f"{endpoint}/moto-api/reset", method="POST")  # noqa: S310
     urllib.request.urlopen(reset, timeout=10).close()  # noqa: S310 - the local server
-    boto3.client("s3", endpoint_url=endpoint, region_name="eu-west-1").create_bucket(
-        Bucket=BUCKET, CreateBucketConfiguration={"LocationConstraint": "eu-west-1"}
+    boto3.client("s3", endpoint_url=endpoint, region_name="eu-north-1").create_bucket(
+        Bucket=BUCKET, CreateBucketConfiguration={"LocationConstraint": "eu-north-1"}
     )
     try:
         yield LocalS3(endpoint, BUCKET)

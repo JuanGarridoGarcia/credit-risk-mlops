@@ -187,7 +187,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-177](#d-177) | 2026-11-29 | 7.1 | The simulated world is configuration: source file, its hash and first month by environment variables, the real ones by default; the made-up source moves into the package | Active |
 | [D-178](#d-178) | 2026-12-01 | 7.2 | The system lives in AWS on demand: one command creates it, another destroys it; only the base stays | Active |
 | [D-179](#d-179) | 2026-12-01 | 7.2 | The system runs on managed services: ECS Fargate for the containers, RDS for Postgres, a load balancer and S3 for the artifacts | Active |
-| [D-180](#d-180) | 2026-12-01 | 7.2 | One region, Ireland (eu-west-1) | Active |
+| [D-180](#d-180) | 2026-12-01 | 7.2 | One region, Ireland (eu-west-1) | Superseded by D-211 |
 | [D-181](#d-181) | 2026-12-01 | 7.2 | GitHub enters AWS with OpenID Connect and no stored key; plans are read-only, only main applies, and Claude may launch the workflows while building | Active |
 | [D-182](#d-182) | 2026-12-01 | 7.2 | The infrastructure is written in Terraform | Active |
 | [D-183](#d-183) | 2026-12-01 | 7.2 | The Terraform states live in an S3 bucket of the account, versioned and encrypted, with the lock in S3 itself | Active |
@@ -217,6 +217,10 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-207](#d-207) | 2026-12-01 | 7.2 | Every session checks the quota of Fargate of the account before creating anything | Active |
 | [D-208](#d-208) | 2026-12-01 | 7.2 | Grafana moves to 13.3.2 with only its Postgres data source plugin | Active |
 | [D-209](#d-209) | 2026-12-03 | 7.2 | The base images of the Dockerfile go in FROM lines of their own, and dbmate has one source | Active |
+| [D-210](#d-210) | 2026-12-03 | 7.2 | The account moves to the paid plan with the advanced features of AWS, and the system lives in its project account | Active |
+| [D-211](#d-211) | 2026-12-03 | 7.2 | One region, Stockholm (eu-north-1), the region of the account | Active |
+| [D-212](#d-212) | 2026-12-09 | 7.2 | Dependabot sends one pull request a week for every ecosystem together | Superseded by D-213 |
+| [D-213](#d-213) | 2026-12-09 | 7.2 | Dependabot goes back to one group per ecosystem, majors one by one | Active |
 
 ## Decisions
 
@@ -501,7 +505,7 @@ Date: 2026-11-22 · Step: 1.3 · Status: Active
 Date: 2026-11-22 · Step: 1.3 · Status: Active
 
 - **Context**: Vulnerabilities are published without any change in our code.
-- **Decision**: Workflow `security.yml`: **pip-audit** over every locked dependency (all groups) every Monday and on every PR that changes `uv.lock`; **Trivy** over the image every Monday, failing on HIGH or CRITICAL. Trivy exceptions live in `.trivyignore.yaml`, each with a reason and an expiry date. **Dependabot** weekly for uv, Docker, docker compose and GitHub Actions; minor and patch updates grouped per ecosystem, majors one by one.
+- **Decision** (the grouping of Dependabot was tried in D-212 and kept in D-213): Workflow `security.yml`: **pip-audit** over every locked dependency (all groups) every Monday and on every PR that changes `uv.lock`; **Trivy** over the image every Monday, failing on HIGH or CRITICAL. Trivy exceptions live in `.trivyignore.yaml`, each with a reason and an expiry date. **Dependabot** weekly for uv, Docker, docker compose and GitHub Actions; minor and patch updates grouped per ecosystem, majors one by one.
 - **Alternatives considered**: No Dependabot (manual updates); Renovate; Grype or Docker Scout instead of Trivy
 - **Why**: Scheduled scans catch new vulnerabilities in unchanged code. Dependabot only proposes; the CI tests whether our system still works with the new version, so a green PR is worth as much as the tests behind it.
 - **Consequences**: Juan reviews and merges Dependabot PRs. A finding with no fix gets an exception that expires, so it is reviewed again instead of ignored forever. First scan: 13 HIGH findings in Debian base packages, 12 without a fix, 1 fixed in Debian but not yet in the official image (D-038).
@@ -2158,7 +2162,7 @@ Date: 2026-12-01 · Step: 7.2 · Status: Active
 <a id="d-180"></a>
 ### D-180 One region, Ireland (eu-west-1)
 
-Date: 2026-12-01 · Step: 7.2 · Status: Active
+Date: 2026-12-01 · Step: 7.2 · Status: Superseded by D-211 (Stockholm, the region of the account)
 
 - **Context**: everything in AWS lives in a region; prices and services differ between them, and the free plan has no cross-region features. Latency does not matter for a demo.
 - **Decision**: (A) Ireland, `eu-west-1`, for everything.
@@ -2484,3 +2488,47 @@ Date: 2026-12-03 · Step: 7.2 · Status: Active
 - **Alternatives considered**: (B) keep the `ARG` and check the digests with a scheduled job of our own; (C) keep the `ARG` and check by hand each week.
 - **Why**: chosen by Juan. Dependabot already reads `FROM` lines (it does for Grafana, #36), so no code of our own has to be kept; one source per image means one pull request updates every place that uses it.
 - **Consequences**: Dependabot proposes, in its weekly grouped pull request, the patch digests of Python and the new versions of uv and dbmate; Postgres comes in two pull requests (compose and the `Dockerfile`) that are merged together, so T46.5 keeps both on the same major. The exceptions of `.trivyignore.yaml` for the Python image can again rely on Dependabot to bring the fixed digest. Building the images is unchanged (same images, same digests).
+
+<a id="d-210"></a>
+### D-210 The account moves to the paid plan with the advanced features of AWS, and the system lives in its project account
+
+Date: 2026-12-03 · Step: 7.2 · Status: Active
+
+- **Context**: E-087. Juan's account was opened with the new sign-up of AWS, organized in projects: one region given by the country (Stockholm for Spain), and rules of AWS (service control policies) that cannot be changed. On its free plan, the console refuses to add the OpenID Connect provider of GitHub ("activate advanced features"), which the base needs (D-181); AWS asks for the paid plan before the advanced features.
+- **Decision**: (B) the paid plan, then the advanced features, both done by Juan in the console on 2026-12-03. The account becomes an AWS organization: a management account (billing, no workloads), an account AWS creates for the sign-ins of the team, and the project account, where the base and the system live. The provider of GitHub was then created and deleted by hand as a check.
+- **Alternatives considered**: (C) a new account with the classic sign-up ("advanced"), keeping the free plan and the design unchanged, but with another email, another verification, and credits for a second account not assured; asking AWS support first, a day or two later.
+- **Why**: chosen by Juan. The credits stay, no new verification, and the paid plan has no monthly fee: only what is used is paid, the credits first.
+- **Consequences**: the free plan's promise that AWS never charges the card is gone: past the credits, what stays on is charged. What guards against it is ours: the budget with its alerts (D-184), the expiry of each session and the kill switch (D-197). Both steps cannot be undone. The project's spend limit of AWS is not used (it is removed with the advanced features). `bootstrap.sh` runs from CloudShell inside the project account, never the management one. The organization's rules still allow only the region of the project, plus a few global services in us-east-1 (D-211, E-088).
+
+<a id="d-211"></a>
+### D-211 One region, Stockholm (eu-north-1), the region of the account
+
+Date: 2026-12-03 · Step: 7.2 · Status: Active
+
+- **Context**: the rules of the organization (RegionFloor) allow only Stockholm, plus a few global services in us-east-1 (D-210). The code used Ireland (D-180) in about 45 places. Every service the system uses exists in Stockholm, CloudFront's VPC origins included.
+- **Decision**: (1) the whole system moves to Stockholm, `eu-north-1`, zones `eu-north-1a` and `eu-north-1b`.
+- **Alternatives considered**: (2) stay in Ireland and add it by hand to the rule RegionFloor from the management account: no change of code, but a security rule edited by hand, outside the code, without review or test, to be repeated by whoever builds the project again.
+- **Why**: chosen by Juan. No delicate manual step; everything stays code that is reviewed and tested.
+- **Consequences**: measured with the official prices of AWS on 2026-12-03, the system costs about 4 % more an hour (0.014 USD): Fargate is about 10 % dearer (0.0445 USD per vCPU-hour against 0.0405, 0.0049 per GB-hour against 0.0044), while the NAT gateway (0.046 against 0.048), the load balancer (0.0239 against 0.0252) and the database (0.016 against 0.017) are cheaper. A demo of 4 hours costs about 0.05 USD more. The apply role works only in Stockholm (T39.5).
+
+<a id="d-212"></a>
+### D-212 Dependabot sends one pull request a week for every ecosystem together
+
+Date: 2026-12-09 · Step: 7.2 · Status: Superseded by D-213 (it took majors in, and one failing update held back the whole pull request)
+
+- **Context**: Dependabot grouped minor and patch updates only inside each ecosystem (D-029). On 2026-12-08 it opened seven pull requests (#46 to #52): one per ecosystem with changes, one per major version, and loose cases such as a new digest of the Python image and changes of ranges in `pyproject.toml`. The rules of main ask that each pull request be up to date with main before merging, so each merge leaves the others behind, and each needs its CI again (about 40 minutes, by the job `integration`). The repository is public, so the minutes of GitHub Actions are free; the cost is Juan's time.
+- **Decision**: (1) one group across ecosystems (`multi-ecosystem-groups`, group `weekly`, every Monday) holds the updates of uv, the two Dockerfiles, docker compose and GitHub Actions, so a normal week brings one pull request. Majors should still come one by one, because they can change behaviour.
+- **Alternatives considered**: (2) everything in one pull request, majors included: always one, but a major that breaks something holds back every other update. (3) as (1), monthly: fewer pull requests, but ordinary fixes wait up to a month. (4) one group per ecosystem with everything but the majors: documented behaviour, but up to five pull requests a week.
+- **Why**: chosen by Juan. The documentation of GitHub does not say whether a group across ecosystems keeps majors out or takes in new digests of images ([options reference](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference), [discussion #12437](https://github.com/dependabot/dependabot-core/discussions/12437)); Juan chose to try it and look at the first run over the documented (4). The worst case is one week as (2), undone by changing one file.
+- **Consequences**: the first run after the merge and the first Monday are checked: whether majors came apart, and whether digests came in. If not, the file moves to (4) or the rule is adjusted. Security updates are opened when published, outside this schedule. With one pull request, an update that breaks the CI is found in its log, not by the title of the pull request.
+
+<a id="d-213"></a>
+### D-213 Dependabot goes back to one group per ecosystem, majors one by one
+
+Date: 2026-12-09 · Step: 7.2 · Status: Active
+
+- **Context**: the first run of D-212, right after its merge, showed in the logs of Dependabot: the file was accepted; new digests of images came into the group (the Python image); majors came in too (diff-cover 11 to 12, inside the group `weekly`); and no pull request was opened, because the update of the Python packages failed on `boto3` (E-092) and the group across ecosystems is one pull request for all.
+- **Decision**: (1) back to the groups of D-029: minor and patch updates in one pull request per ecosystem, majors one by one. `boto3` is no longer proposed alone (E-092).
+- **Alternatives considered**: (2) keep D-212 and take majors in the weekly pull request: always one pull request, but a major, or any update that fails, holds back every other one.
+- **Why**: chosen by Juan. Majors stay apart, as he asked in D-212; the behaviour is documented; a failure in one ecosystem does not stop the others.
+- **Consequences**: a busy week can bring up to five grouped pull requests plus one per major. New digests of an image may still come in a pull request of their own, as #47 did. The rules of main still ask each pull request to be up to date before merging, so they are merged one by one.

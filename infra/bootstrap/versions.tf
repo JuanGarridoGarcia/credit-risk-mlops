@@ -15,7 +15,7 @@ terraform {
   # The first run of bootstrap.sh starts with a local state and moves it here.
   backend "s3" {
     key          = "bootstrap/terraform.tfstate"
-    region       = "eu-west-1"
+    region       = "eu-north-1"
     encrypt      = true
     use_lockfile = true
   }

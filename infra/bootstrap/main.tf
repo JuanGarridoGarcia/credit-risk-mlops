@@ -1,6 +1,6 @@
 locals {
-  # Ireland (D-180): one region only; the apply role cannot work anywhere else.
-  region = "eu-west-1"
+  # Stockholm (D-180, D-211): one region only; the apply role cannot work anywhere else.
+  region = "eu-north-1"
   # Every name starts with this, so the base and the system are easy to tell apart.
   project = "credit-risk"
 }

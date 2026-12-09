@@ -94,6 +94,12 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-084](#e-084) | 2026-12-02 | 7.2 | Trivy stopped the publication of main: a new vulnerability in the BusyBox of the Grafana image | Minor |
 | [E-085](#e-085) | 2026-12-03 | 7.2 | Dependabot never updates the base images of the main Dockerfile: they are written as `ARG` | Major |
 | [E-086](#e-086) | 2026-12-03 | 7.2 | The unit tests of the test image could not start: a module they import read the Dockerfile, which is not in that image | Minor |
+| [E-087](#e-087) | 2026-12-03 | 7.2 | The AWS account allowed only Stockholm, and no trust in GitHub on its free plan | Blocking |
+| [E-088](#e-088) | 2026-12-03 | 7.2 | The check after a destroy searched by tags in us-east-1, which no rule allows | Major |
+| [E-089](#e-089) | 2026-12-07 | 7.2 | The weekly reproducibility failed: the hash of a parquet file changes with the version of Polars | Minor |
+| [E-090](#e-090) | 2026-12-09 | 7.2 | Trivy stopped the publication of main: a new vulnerability in the glibc of the Python base image | Minor |
+| [E-091](#e-091) | 2026-12-09 | 7.2 | Dependabot refused the grouped configuration: a limit of pull requests set on an ecosystem, not on its group | Minor |
+| [E-092](#e-092) | 2026-12-09 | 7.2 | The weekly update of the Python packages by Dependabot failed every week since 2026-12-01: `boto3` cannot move alone | Minor |
 
 ## Errors
 
@@ -956,3 +962,63 @@ Date: 2026-12-03 · Step: 7.2 · Severity: minor (caught by the CI of the pull r
 - **Cause**: D-209 made `tests/integration/conftest.py` read dbmate's image from the `Dockerfile` when imported. The unit test `test_compose.py` imports `tests.smoke`, which imports that module, and the test image carries only the files its unit tests read (`.dockerignore`), not the `Dockerfile`. Locally the test image was built but its tests were not run.
 - **Fix**: the image is read when dbmate runs (`dbmate_image()`), not at import; only integration tests run dbmate, and they run from the repository.
 - **Prevention**: the job `image` of the CI runs on every pull request and caught it. When a change touches a module the unit tests import, the test image is run locally too (`make test-image`), not only built.
+
+<a id="e-087"></a>
+### E-087 The AWS account allowed only Stockholm, and no trust in GitHub on its free plan
+
+Date: 2026-12-03 · Step: 7.2 · Severity: blocking (nothing could be created; found before any cost)
+
+- **Symptom**: CloudShell in Ireland answered "Your project is assigned to Europe (Stockholm) eu-north-1"; in Stockholm it waited for the verification of the account. Adding the OpenID Connect provider of GitHub in the console of IAM answered "Feature not available. To use this feature, activate advanced features".
+- **Cause**: the account was opened with the new sign-up of AWS (projects, [AWS docs](https://docs.aws.amazon.com/accounts/latest/reference/project-regions.html)). It gives each project one region by the country of its address (Spain: Stockholm), and applies rules (service control policies) that cannot be changed: only that region, a short list of global services in us-east-1, and, on the free and paid plans, no identity providers in IAM (`iam:*Provider*`, [AWS docs](https://docs.aws.amazon.com/accounts/latest/reference/scps-and-rcps-for-projects.html)). D-180 (Ireland) and D-181 (OIDC) assumed a classic account.
+- **Fix**: Juan moved the account to the paid plan and activated the advanced features (D-210); the provider of GitHub was then created and deleted by hand. The system moved to Stockholm (D-211).
+- **Prevention**: the technical document says what kind of account the project needs and how to check it before the base (`bootstrap.sh`): the provider of GitHub can be created, and the region is Stockholm.
+
+<a id="e-088"></a>
+### E-088 The check after a destroy searched by tags in us-east-1, which no rule allows
+
+Date: 2026-12-03 · Step: 7.2 · Severity: major (every destroy would have reported a system left on, every hour; found before the first real run)
+
+- **Symptom**: none yet; found while moving the system to Stockholm (D-211). `ci.aws sweep` asked the search by tags (`tag:GetResources`) in Ireland and in us-east-1.
+- **Cause**: the apply role may act outside its region only on the global services it needs (IAM, STS, budgets, billing, CloudFront, Route 53; T39.5), and the rules of the organization allow even fewer in us-east-1. The search by tags is in neither list, so the check would always fail and open an issue saying the system may still be on. The unit tests simulate AWS without its permissions, so they could not see it.
+- **Fix**: the search by tags runs only in the region of the system; in us-east-1 the check asks CloudFront for its distributions, the one thing the system has there.
+- **Prevention**: T43.4 checks that the sweep opens in us-east-1 no client but CloudFront's.
+
+<a id="e-089"></a>
+### E-089 The weekly reproducibility failed: the hash of a parquet file changes with the version of Polars
+
+Date: 2026-12-07 · Step: 7.2 · Severity: minor (a false alarm of a scheduled check; the system and its results were right)
+
+- **Symptom**: the workflow `reproducibility` (T38.5) failed on main on 2026-12-07. Of its three checks, the champions and every metric of every run were the published ones; in the training set of T0, the version (the hash of its rows) and its sizes were the same, but `features_sha256`, the hash of the file `features.parquet`, was not.
+- **Cause**: Polars writes its own version in the header of every parquet file ("Polars version 2.1.0, build ..."); writing the same frame with 2.1.0 and 2.2.0 gives two different files. Dependabot #37 (merged 2026-12-02) moved Polars to 2.2.0; the last good run was on 2026-11-30. Pull requests do not run this check (D-176), so the first scheduled run after the update found it. T38.5 used the hash of the file as a proof of the same data, which is the job of the version.
+- **Fix**: T38.5 no longer compares the hash of the file; the version, the hash of the rows, proves the same training set (chosen by Juan over writing the reference again, which would fail at the next Polars, and over writing the parquet without the version, which would still depend on the library of zstd). The hash of the file keeps its own job: a training set stored on disk is checked against it before use, so a damaged or changed file is still refused.
+- **Prevention**: the reference of T38.5 holds only what describes the data and the models, nothing that describes the tools that wrote them.
+
+<a id="e-090"></a>
+### E-090 Trivy stopped the publication of main: a new vulnerability in the glibc of the Python base image
+
+Date: 2026-12-09 · Step: 7.2 · Severity: minor (no image was published with it; nothing is deployed)
+
+- **Symptom**: after merging #53, the job `publish (GHCR)` of main failed at Trivy on the images `serve` and `train`: CVE-2026-136270, HIGH, in `libc6` and `libc-bin` 2.41-12+deb13u5. Every test job passed, and the image of Grafana was clean.
+- **Cause**: the vulnerability was published on 2026-12-08, after the last good publication. Debian fixed it in 2.41-12+deb13u6, but the official `python:3.12.16-slim-trixie` image still carries deb13u5, also in its newest digest (Dependabot #47). It lets someone who already runs code in a container, and controls its environment, raise privileges through `OUTPUT_CHARSET` and a program with setuid.
+- **Fix**: an exception in `.trivyignore.yaml` with its reason, until 2026-12-20, short on purpose, as D-038 does with fixes not yet in the official image (Juan chose it on 2026-12-09 over upgrading glibc inside our image, which would make the build depend on the repositories of Debian at that moment). The pull requests of Dependabot wait until main publishes again.
+- **Prevention**: none needed; this is the brake of D-135 doing its job, as in E-054 and E-084. D-038 is reviewed at the first real start of the system in AWS.
+
+<a id="e-091"></a>
+### E-091 Dependabot refused the grouped configuration: a limit of pull requests set on an ecosystem, not on its group
+
+Date: 2026-12-09 · Step: 7.2 · Severity: minor (caught by the check of Dependabot on the pull request, before merging)
+
+- **Symptom**: in the pull request of D-212, the check `.github/dependabot.yml` of Dependabot failed: "open-pull-requests-limit should only be set on the associated multi-ecosystem group, not directly on updates that are part of a multi-ecosystem update group". The tests of the CI passed; they do not read this file.
+- **Cause**: the entry of uv kept its `open-pull-requests-limit: 5` from D-029 when it joined the group. The documentation of the groups across ecosystems does not list which keys move to the group.
+- **Fix**: the limit moved to the group `weekly`.
+- **Prevention**: Dependabot checks its file on every pull request that changes it; the pull request is merged only with that check green.
+
+<a id="e-092"></a>
+### E-092 The weekly update of the Python packages by Dependabot failed every week since 2026-12-01: `boto3` cannot move alone
+
+Date: 2026-12-09 · Step: 7.2 · Severity: minor (no update was lost but `boto3`; the failure hid any other)
+
+- **Symptom**: with D-212, Dependabot opened no pull request. Its log: "Handled error whilst updating boto3: dependency_file_not_resolvable", uv finding no versions that fit. The same error is in every run of the update of the Python packages since 2026-12-01 (six runs), each marked failed; no one saw it because the other pull requests were still opened.
+- **Cause**: `boto3` entered as a direct dependency with the storage in S3 (D-194), next to `s3fs`. Each `boto3` asks for the `botocore` of its own release, and `s3fs`, through `aiobotocore`, allows only a narrow range of `botocore`. So `boto3` can move only when `aiobotocore` moves; Dependabot tries to move it alone and uv finds no solution.
+- **Fix**: Dependabot no longer proposes `boto3` (an `ignore` with its reason in `.github/dependabot.yml`, chosen by Juan). When Dependabot moves `s3fs`, uv moves `boto3` with it in the same lock. pip-audit still checks it every Monday (D-029).
+- **Prevention**: a run of Dependabot that fails is a real failure again, not a constant one. The logs of Dependabot are in the Actions tab of the repository (runs named after each ecosystem).

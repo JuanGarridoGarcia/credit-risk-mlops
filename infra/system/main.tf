@@ -1,7 +1,7 @@
 locals {
-  # Ireland, as the base (D-180); two zones, the fewest a load balancer and RDS accept.
-  region  = "eu-west-1"
-  zones   = ["eu-west-1a", "eu-west-1b"]
+  # Stockholm, as the base (D-180, D-211); two zones, the fewest a load balancer and RDS accept.
+  region  = "eu-north-1"
+  zones   = ["eu-north-1a", "eu-north-1b"]
   project = "credit-risk"
   account = data.aws_caller_identity.current.account_id
 

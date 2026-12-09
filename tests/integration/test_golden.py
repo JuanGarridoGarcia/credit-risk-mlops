@@ -151,7 +151,7 @@ def _tables(conninfo: str) -> dict[str, str]:
 def _files(s3: LocalS3, root: str) -> dict[str, str]:
     """Every file of a session, relative to it, with the hash of its content."""
     prefix = root.removeprefix(f"s3://{s3.bucket}/").rstrip("/") + "/"
-    client = boto3.client("s3", endpoint_url=s3.endpoint, region_name="eu-west-1")
+    client = boto3.client("s3", endpoint_url=s3.endpoint, region_name="eu-north-1")
     found = {}
     for page in client.get_paginator("list_objects_v2").paginate(Bucket=s3.bucket, Prefix=prefix):
         for item in page.get("Contents", []):
@@ -170,7 +170,7 @@ def _golden(side: Side, s3: LocalS3, *args: str) -> subprocess.CompletedProcess[
         "AWS_ENDPOINT_URL_S3": s3.endpoint,
         "AWS_ACCESS_KEY_ID": "testing",
         "AWS_SECRET_ACCESS_KEY": "testing",
-        "AWS_DEFAULT_REGION": "eu-west-1",
+        "AWS_DEFAULT_REGION": "eu-north-1",
         "NO_PROXY": "127.0.0.1,localhost",
     }
     flags = [part for name in env for part in ("-e", name)]

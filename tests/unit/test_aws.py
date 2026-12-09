@@ -246,7 +246,7 @@ def account(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
     with mock_aws():
-        yield boto3.session.Session(region_name="eu-west-1")
+        yield boto3.session.Session(region_name="eu-north-1")
 
 
 def test_after_a_clean_destroy_the_check_finds_nothing(account: Any) -> None:
@@ -288,6 +288,21 @@ def test_the_check_finds_what_a_destroy_left_by_its_tags_and_by_its_kind(account
     assert {"NAT gateway", "elastic address", "database", "log group", "ECS cluster",
             "load balancer"} <= kinds  # fmt: skip
     assert any(item.startswith("tagged: ") for item in left)
+
+
+def test_the_check_asks_us_east_1_only_for_cloudfront(account: Any) -> None:
+    # Outside the region of the system, the apply role and the rules of the account allow
+    # only a few global services; the search by tags is not one of them (E-088).
+    asked: list[tuple[str, str]] = []
+
+    class Recording:
+        def client(self, service: str, region_name: str | None = None) -> Any:
+            asked.append((service, region_name or account.region_name))
+            return account.client(service, region_name=region_name)
+
+    assert aws.sweep(Recording()) == []
+    assert {service for service, region in asked if region == "us-east-1"} == {"cloudfront"}
+    assert {region for _, region in asked} == {"eu-north-1", "us-east-1"}
 
 
 class _Ecs:

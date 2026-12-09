@@ -1,6 +1,6 @@
 locals {
-  # Ireland, as the base (D-180).
-  region  = "eu-west-1"
+  # Stockholm, as the base (D-180, D-211).
+  region  = "eu-north-1"
   project = "credit-risk"
   # How long the files of a session are kept after it is turned off: long enough to look
   # at them the next day, short enough to cost nothing (D-189).
