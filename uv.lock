@@ -784,7 +784,7 @@ requires-dist = [
 dev = [
     { name = "diff-cover", specifier = ">=12.0.0" },
     { name = "httpx", specifier = ">=0.29.0" },
-    { name = "moto", extras = ["server"], specifier = ">=5.2" },
+    { name = "moto", extras = ["server"], specifier = ">=5.2.6" },
     { name = "mypy", specifier = ">=2.4" },
     { name = "pip-audit", specifier = ">=2.9" },
     { name = "pre-commit", specifier = ">=4.7" },
