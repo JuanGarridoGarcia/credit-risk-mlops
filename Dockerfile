@@ -10,7 +10,7 @@
 # reads only FROM lines and proposes their updates (D-209, E-085). Every other place that
 # needs one of them reads it from here (the Makefile and the tests take dbmate's).
 
-FROM astral/uv:0.13.9@sha256:d3b601f0c7b118bc1753febf7c41cc80981df678445e0254284eecf84db79a7d AS uv
+FROM astral/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af AS uv
 # The migrations tool (D-048), also run by `make migrate`; its binary is static.
 FROM amacneil/dbmate:2.38.2@sha256:fb4fe7cabfe98cf864d63ce083867f3c303a8c1a022fcd69081439425706e909 AS dbmate
 # pg_dump and pg_restore of the photo of the system (D-200) come from the Postgres image of
@@ -18,7 +18,7 @@ FROM amacneil/dbmate:2.38.2@sha256:fb4fe7cabfe98cf864d63ce083867f3c303a8c1a022fc
 # the Python image, so the libraries they need are the same packages. Dependabot moves this
 # line and the one of compose in two pull requests of the same week: merge both.
 FROM postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 AS postgres
-FROM python:3.12.16-slim-trixie@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b AS python-base
+FROM python:3.12.16-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS python-base
 
 # ---------------------------------------------------------------- builder (serve)
 FROM python-base AS builder
