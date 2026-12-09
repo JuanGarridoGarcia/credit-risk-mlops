@@ -13,13 +13,14 @@ multi-ecosystem-groups:
     schedule:
       interval: weekly
       day: monday
+    # Set here, not on each ecosystem below: Dependabot refuses it there.
+    open-pull-requests-limit: 5
 
 updates:
   - package-ecosystem: uv
     directory: /
     patterns: ["*"]
     multi-ecosystem-group: weekly
-    open-pull-requests-limit: 5
 
   - package-ecosystem: docker
     directory: /
