@@ -1,31 +1,37 @@
-# Dependabot (D-029, D-212): one pull request a week, on Monday, with the updates of every
-# ecosystem below together (group "weekly"), so the CI runs once for all of them. Major
-# updates can change behaviour and should come one by one; whether Dependabot keeps them out
-# of the group is not documented, so it was checked on the first run (D-212). Security
-# updates are opened as soon as they are published, outside this schedule. Every PR runs
-# the full CI before review. If an update touches the pinned versions of the audit notebook,
-# the notebook is re-run and its numbers compared (decision A6).
+# Dependabot (decision A11, D-029, D-213): opens a weekly pull request when new versions
+# exist. Minor and patch updates are grouped into one PR per ecosystem; major updates come
+# one by one, because they can change behaviour. One group across every ecosystem was tried
+# (D-212) and dropped: it took majors in, and one failing update held back the whole PR.
+# Every PR runs the full CI before review. If an update touches the pinned versions of the
+# audit notebook (group "notebooks"), the notebook is re-run and its numbers compared
+# (decision A6).
 
 version: 2
-
-multi-ecosystem-groups:
-  weekly:
-    schedule:
-      interval: weekly
-      day: monday
-    # Set here, not on each ecosystem below: Dependabot refuses it there.
-    open-pull-requests-limit: 5
-
 updates:
   - package-ecosystem: uv
     directory: /
-    patterns: ["*"]
-    multi-ecosystem-group: weekly
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      python-minor-and-patch:
+        update-types: [minor, patch]
+    open-pull-requests-limit: 5
+    ignore:
+      # Each boto3 asks for the botocore of its own release, and s3fs (through aiobotocore)
+      # allows only a narrow range of botocore, so boto3 can move only when aiobotocore moves;
+      # alone it never resolves (E-092). uv moves it with s3fs. pip-audit still checks it
+      # every week (D-029).
+      - dependency-name: boto3
 
   - package-ecosystem: docker
     directory: /
-    patterns: ["*"]
-    multi-ecosystem-group: weekly
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      docker-minor-and-patch:
+        update-types: [minor, patch]
     ignore:
       # pg_dump and pg_restore of the train image follow the major version of the database
       # (D-200, T46.5), changed on purpose with compose and RDS.
@@ -39,13 +45,15 @@ updates:
   # The base of the Grafana image (D-195).
   - package-ecosystem: docker
     directory: /grafana
-    patterns: ["*"]
-    multi-ecosystem-group: weekly
+    schedule:
+      interval: weekly
+      day: monday
 
   - package-ecosystem: docker-compose
     directory: /
-    patterns: ["*"]
-    multi-ecosystem-group: weekly
+    schedule:
+      interval: weekly
+      day: monday
     ignore:
       # The Postgres major version follows AWS RDS (decision A9) and is changed on purpose.
       - dependency-name: postgres
@@ -53,5 +61,9 @@ updates:
 
   - package-ecosystem: github-actions
     directory: /
-    patterns: ["*"]
-    multi-ecosystem-group: weekly
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions-minor-and-patch:
+        update-types: [minor, patch]

@@ -99,6 +99,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-089](#e-089) | 2026-12-07 | 7.2 | The weekly reproducibility failed: the hash of a parquet file changes with the version of Polars | Minor |
 | [E-090](#e-090) | 2026-12-09 | 7.2 | Trivy stopped the publication of main: a new vulnerability in the glibc of the Python base image | Minor |
 | [E-091](#e-091) | 2026-12-09 | 7.2 | Dependabot refused the grouped configuration: a limit of pull requests set on an ecosystem, not on its group | Minor |
+| [E-092](#e-092) | 2026-12-09 | 7.2 | The weekly update of the Python packages by Dependabot failed every week since 2026-12-01: `boto3` cannot move alone | Minor |
 
 ## Errors
 
@@ -1011,3 +1012,13 @@ Date: 2026-12-09 · Step: 7.2 · Severity: minor (caught by the check of Dependa
 - **Cause**: the entry of uv kept its `open-pull-requests-limit: 5` from D-029 when it joined the group. The documentation of the groups across ecosystems does not list which keys move to the group.
 - **Fix**: the limit moved to the group `weekly`.
 - **Prevention**: Dependabot checks its file on every pull request that changes it; the pull request is merged only with that check green.
+
+<a id="e-092"></a>
+### E-092 The weekly update of the Python packages by Dependabot failed every week since 2026-12-01: `boto3` cannot move alone
+
+Date: 2026-12-09 · Step: 7.2 · Severity: minor (no update was lost but `boto3`; the failure hid any other)
+
+- **Symptom**: with D-212, Dependabot opened no pull request. Its log: "Handled error whilst updating boto3: dependency_file_not_resolvable", uv finding no versions that fit. The same error is in every run of the update of the Python packages since 2026-12-01 (six runs), each marked failed; no one saw it because the other pull requests were still opened.
+- **Cause**: `boto3` entered as a direct dependency with the storage in S3 (D-194), next to `s3fs`. Each `boto3` asks for the `botocore` of its own release, and `s3fs`, through `aiobotocore`, allows only a narrow range of `botocore`. So `boto3` can move only when `aiobotocore` moves; Dependabot tries to move it alone and uv finds no solution.
+- **Fix**: Dependabot no longer proposes `boto3` (an `ignore` with its reason in `.github/dependabot.yml`, chosen by Juan). When Dependabot moves `s3fs`, uv moves `boto3` with it in the same lock. pip-audit still checks it every Monday (D-029).
+- **Prevention**: a run of Dependabot that fails is a real failure again, not a constant one. The logs of Dependabot are in the Actions tab of the repository (runs named after each ecosystem).
