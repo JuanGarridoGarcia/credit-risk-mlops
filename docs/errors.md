@@ -98,6 +98,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-088](#e-088) | 2026-12-03 | 7.2 | The check after a destroy searched by tags in us-east-1, which no rule allows | Major |
 | [E-089](#e-089) | 2026-12-07 | 7.2 | The weekly reproducibility failed: the hash of a parquet file changes with the version of Polars | Minor |
 | [E-090](#e-090) | 2026-12-09 | 7.2 | Trivy stopped the publication of main: a new vulnerability in the glibc of the Python base image | Minor |
+| [E-091](#e-091) | 2026-12-09 | 7.2 | Dependabot refused the grouped configuration: a limit of pull requests set on an ecosystem, not on its group | Minor |
 
 ## Errors
 
@@ -1000,3 +1001,13 @@ Date: 2026-12-09 · Step: 7.2 · Severity: minor (no image was published with it
 - **Cause**: the vulnerability was published on 2026-12-08, after the last good publication. Debian fixed it in 2.41-12+deb13u6, but the official `python:3.12.16-slim-trixie` image still carries deb13u5, also in its newest digest (Dependabot #47). It lets someone who already runs code in a container, and controls its environment, raise privileges through `OUTPUT_CHARSET` and a program with setuid.
 - **Fix**: an exception in `.trivyignore.yaml` with its reason, until 2026-12-20, short on purpose, as D-038 does with fixes not yet in the official image (Juan chose it on 2026-12-09 over upgrading glibc inside our image, which would make the build depend on the repositories of Debian at that moment). The pull requests of Dependabot wait until main publishes again.
 - **Prevention**: none needed; this is the brake of D-135 doing its job, as in E-054 and E-084. D-038 is reviewed at the first real start of the system in AWS.
+
+<a id="e-091"></a>
+### E-091 Dependabot refused the grouped configuration: a limit of pull requests set on an ecosystem, not on its group
+
+Date: 2026-12-09 · Step: 7.2 · Severity: minor (caught by the check of Dependabot on the pull request, before merging)
+
+- **Symptom**: in the pull request of D-212, the check `.github/dependabot.yml` of Dependabot failed: "open-pull-requests-limit should only be set on the associated multi-ecosystem group, not directly on updates that are part of a multi-ecosystem update group". The tests of the CI passed; they do not read this file.
+- **Cause**: the entry of uv kept its `open-pull-requests-limit: 5` from D-029 when it joined the group. The documentation of the groups across ecosystems does not list which keys move to the group.
+- **Fix**: the limit moved to the group `weekly`.
+- **Prevention**: Dependabot checks its file on every pull request that changes it; the pull request is merged only with that check green.

@@ -1,29 +1,31 @@
-# Dependabot (decision A11, D-029): opens a weekly pull request when new versions exist.
-# Minor and patch updates are grouped into one PR per ecosystem; major updates come one
-# by one, because they can change behaviour. Every PR runs the full CI before review.
-# If an update touches the pinned versions of the audit notebook (group "notebooks"),
+# Dependabot (D-029, D-212): one pull request a week, on Monday, with the updates of every
+# ecosystem below together (group "weekly"), so the CI runs once for all of them. Major
+# updates can change behaviour and should come one by one; whether Dependabot keeps them out
+# of the group is not documented, so it was checked on the first run (D-212). Security
+# updates are opened as soon as they are published, outside this schedule. Every PR runs
+# the full CI before review. If an update touches the pinned versions of the audit notebook,
 # the notebook is re-run and its numbers compared (decision A6).
 
 version: 2
+
+multi-ecosystem-groups:
+  weekly:
+    schedule:
+      interval: weekly
+      day: monday
+    # Set here, not on each ecosystem below: Dependabot refuses it there.
+    open-pull-requests-limit: 5
+
 updates:
   - package-ecosystem: uv
     directory: /
-    schedule:
-      interval: weekly
-      day: monday
-    groups:
-      python-minor-and-patch:
-        update-types: [minor, patch]
-    open-pull-requests-limit: 5
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
 
   - package-ecosystem: docker
     directory: /
-    schedule:
-      interval: weekly
-      day: monday
-    groups:
-      docker-minor-and-patch:
-        update-types: [minor, patch]
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
     ignore:
       # pg_dump and pg_restore of the train image follow the major version of the database
       # (D-200, T46.5), changed on purpose with compose and RDS.
@@ -37,15 +39,13 @@ updates:
   # The base of the Grafana image (D-195).
   - package-ecosystem: docker
     directory: /grafana
-    schedule:
-      interval: weekly
-      day: monday
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
 
   - package-ecosystem: docker-compose
     directory: /
-    schedule:
-      interval: weekly
-      day: monday
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
     ignore:
       # The Postgres major version follows AWS RDS (decision A9) and is changed on purpose.
       - dependency-name: postgres
@@ -53,9 +53,5 @@ updates:
 
   - package-ecosystem: github-actions
     directory: /
-    schedule:
-      interval: weekly
-      day: monday
-    groups:
-      actions-minor-and-patch:
-        update-types: [minor, patch]
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
