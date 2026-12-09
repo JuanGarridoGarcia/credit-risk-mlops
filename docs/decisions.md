@@ -219,6 +219,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-209](#d-209) | 2026-12-03 | 7.2 | The base images of the Dockerfile go in FROM lines of their own, and dbmate has one source | Active |
 | [D-210](#d-210) | 2026-12-03 | 7.2 | The account moves to the paid plan with the advanced features of AWS, and the system lives in its project account | Active |
 | [D-211](#d-211) | 2026-12-03 | 7.2 | One region, Stockholm (eu-north-1), the region of the account | Active |
+| [D-212](#d-212) | 2026-12-09 | 7.2 | Dependabot sends one pull request a week for every ecosystem together | Active |
 
 ## Decisions
 
@@ -503,7 +504,7 @@ Date: 2026-11-22 · Step: 1.3 · Status: Active
 Date: 2026-11-22 · Step: 1.3 · Status: Active
 
 - **Context**: Vulnerabilities are published without any change in our code.
-- **Decision**: Workflow `security.yml`: **pip-audit** over every locked dependency (all groups) every Monday and on every PR that changes `uv.lock`; **Trivy** over the image every Monday, failing on HIGH or CRITICAL. Trivy exceptions live in `.trivyignore.yaml`, each with a reason and an expiry date. **Dependabot** weekly for uv, Docker, docker compose and GitHub Actions; minor and patch updates grouped per ecosystem, majors one by one.
+- **Decision** (the grouping of Dependabot changed with D-212): Workflow `security.yml`: **pip-audit** over every locked dependency (all groups) every Monday and on every PR that changes `uv.lock`; **Trivy** over the image every Monday, failing on HIGH or CRITICAL. Trivy exceptions live in `.trivyignore.yaml`, each with a reason and an expiry date. **Dependabot** weekly for uv, Docker, docker compose and GitHub Actions; minor and patch updates grouped per ecosystem, majors one by one.
 - **Alternatives considered**: No Dependabot (manual updates); Renovate; Grype or Docker Scout instead of Trivy
 - **Why**: Scheduled scans catch new vulnerabilities in unchanged code. Dependabot only proposes; the CI tests whether our system still works with the new version, so a green PR is worth as much as the tests behind it.
 - **Consequences**: Juan reviews and merges Dependabot PRs. A finding with no fix gets an exception that expires, so it is reviewed again instead of ignored forever. First scan: 13 HIGH findings in Debian base packages, 12 without a fix, 1 fixed in Debian but not yet in the official image (D-038).
@@ -2508,3 +2509,14 @@ Date: 2026-12-03 · Step: 7.2 · Status: Active
 - **Alternatives considered**: (2) stay in Ireland and add it by hand to the rule RegionFloor from the management account: no change of code, but a security rule edited by hand, outside the code, without review or test, to be repeated by whoever builds the project again.
 - **Why**: chosen by Juan. No delicate manual step; everything stays code that is reviewed and tested.
 - **Consequences**: measured with the official prices of AWS on 2026-12-03, the system costs about 4 % more an hour (0.014 USD): Fargate is about 10 % dearer (0.0445 USD per vCPU-hour against 0.0405, 0.0049 per GB-hour against 0.0044), while the NAT gateway (0.046 against 0.048), the load balancer (0.0239 against 0.0252) and the database (0.016 against 0.017) are cheaper. A demo of 4 hours costs about 0.05 USD more. The apply role works only in Stockholm (T39.5).
+
+<a id="d-212"></a>
+### D-212 Dependabot sends one pull request a week for every ecosystem together
+
+Date: 2026-12-09 · Step: 7.2 · Status: Active
+
+- **Context**: Dependabot grouped minor and patch updates only inside each ecosystem (D-029). On 2026-12-08 it opened seven pull requests (#46 to #52): one per ecosystem with changes, one per major version, and loose cases such as a new digest of the Python image and changes of ranges in `pyproject.toml`. The rules of main ask that each pull request be up to date with main before merging, so each merge leaves the others behind, and each needs its CI again (about 40 minutes, by the job `integration`). The repository is public, so the minutes of GitHub Actions are free; the cost is Juan's time.
+- **Decision**: (1) one group across ecosystems (`multi-ecosystem-groups`, group `weekly`, every Monday) holds the updates of uv, the two Dockerfiles, docker compose and GitHub Actions, so a normal week brings one pull request. Majors should still come one by one, because they can change behaviour.
+- **Alternatives considered**: (2) everything in one pull request, majors included: always one, but a major that breaks something holds back every other update. (3) as (1), monthly: fewer pull requests, but ordinary fixes wait up to a month. (4) one group per ecosystem with everything but the majors: documented behaviour, but up to five pull requests a week.
+- **Why**: chosen by Juan. The documentation of GitHub does not say whether a group across ecosystems keeps majors out or takes in new digests of images ([options reference](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference), [discussion #12437](https://github.com/dependabot/dependabot-core/discussions/12437)); Juan chose to try it and look at the first run over the documented (4). The worst case is one week as (2), undone by changing one file.
+- **Consequences**: the first run after the merge and the first Monday are checked: whether majors came apart, and whether digests came in. If not, the file moves to (4) or the rule is adjusted. Security updates are opened when published, outside this schedule. With one pull request, an update that breaks the CI is found in its log, not by the title of the pull request.
