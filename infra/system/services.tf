@@ -359,6 +359,11 @@ resource "aws_ecs_service" "service" {
     }
   }
 
+  # Behind the load balancer, a new task has 5 minutes to start before a failed health
+  # check counts against it: without it, the API was killed while it still loaded its
+  # models, again and again (E-101).
+  health_check_grace_period_seconds = contains(keys(local.web), each.key) ? 300 : null
+
   # A task that keeps failing stops the deployment instead of restarting for ever: every
   # restart pulls its image again through the NAT (D-197).
   deployment_circuit_breaker {

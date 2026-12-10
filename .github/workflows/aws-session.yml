@@ -54,7 +54,7 @@ jobs:
     if: github.ref == 'refs/heads/main' && vars.AWS_ACCOUNT_ID != ''
     runs-on: ubuntu-24.04
     # A chunk: up to 6 hours, all GitHub allows; a demo: a little over 3 (T46.7).
-    timeout-minutes: ${{ inputs.save_version != '' && 360 || 210 }}
+    timeout-minutes: ${{ inputs.save_version != '' && 360 || 215 }}
     permissions:
       contents: read
       id-token: write
@@ -176,6 +176,17 @@ jobs:
             echo
             echo "MLflow, Prefect and Grafana ask for the user \`$(jq -r .web_user.value infra/system/outputs.json)\` and the password in Parameter Store, \`/credit-risk/web-password\`."
           } >> "$GITHUB_STEP_SUMMARY"
+      # The destroy deletes the logs and the tasks: what they say about a failure is written
+      # here first (E-101). It never stops the destroy.
+      - name: What the services said before the failure
+        if: (failure() || cancelled()) && steps.marker.outcome != 'skipped'
+        continue-on-error: true
+        # A few calls to AWS: one minute is plenty, and a build has no minute more (T46.7).
+        timeout-minutes: 1
+        run: |
+          if [ -f infra/system/outputs.json ]; then
+            . ci/aws-token.sh && uv run --frozen python -m ci.aws diagnose --outputs infra/system/outputs.json
+          fi
       # A chunk ends here whatever happened; a demo only if something failed or the run
       # was cancelled (E-078). Before the end was written, nothing was created.
       - name: Destroy everything this run made
