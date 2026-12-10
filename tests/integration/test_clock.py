@@ -248,7 +248,8 @@ def test_monitor_runs_every_month_after_load_and_before_training(story: Story) -
                 ((n, r[0].start_time) for n, r in tasks.items()), key=lambda item: item[1]
             )
         ]
-        assert order[:3] == ["load", "monitor", "version"], (period, order)
+        # The business value of the month comes right after the monitoring (D-311).
+        assert order[:4] == ["load", "monitor", "business", "version"], (period, order)
     # T0 has no predictions yet (the investor starts the month after): noted, not failed.
     first = story.summaries["2012-01"]["monitoring"]
     assert first["drift"] == 0
