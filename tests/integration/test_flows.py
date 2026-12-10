@@ -210,8 +210,8 @@ def test_a_critical_validation_failure_stops_the_flow(
     assert [t.state.type.value for t in tasks["load"]] == ["FAILED"]
     assert tasks["load"][0].run_count == 1, "a failed validation is never retried"
     assert "ValidationFailed" in (tasks["load"][0].state.message or "")
-    for later in ("monitor", "trigger", "version", "train-pd", "level", "train-lgd", "buy-rule",
-                  "reference", "reload"):  # fmt: skip
+    for later in ("monitor", "business", "trigger", "version", "train-pd", "level", "train-lgd",
+                  "buy-rule", "reference", "reload", "thresholds"):  # fmt: skip
         assert later not in tasks, f"{later} ran after a failed validation"
     after = _footprint(scenario)
     # Raw keeps the delivery as it came, by design (D-044): validation stops it at clean.

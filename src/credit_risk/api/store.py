@@ -119,6 +119,10 @@ class Saver(Protocol):
 
     def record(self, row: RequestRow) -> bool: ...
 
+    def threshold(
+        self, month: date, pd_version: str, lgd_version: str, rule_version: str
+    ) -> float | None: ...
+
     def purchase(
         self, row: RequestRow, orders: Sequence[Order], describe: Describe
     ) -> list[Outcome]: ...
@@ -132,6 +136,8 @@ class Store:
             conninfo, min_size=1, max_size=size, open=False, timeout=5.0,
             kwargs={"connect_timeout": 3},
         )  # fmt: skip
+        # Thresholds found are kept: a row of serving.thresholds never changes (D-312).
+        self._thresholds: dict[tuple[date, str, str, str], float] = {}
 
     def open(self) -> None:
         self.pool.open(wait=False)
@@ -185,6 +191,25 @@ class Store:
                 (row.loans, row.rejected, _json(row.body), _json(row.errors), row.request_id),
             )
         return outcomes
+
+    def threshold(
+        self, month: date, pd_version: str, lgd_version: str, rule_version: str
+    ) -> float | None:
+        """The threshold of the model for loans listed in ``month`` under this pair and rule
+        (D-304, D-312), or None while the flow has not computed it."""
+        key = (month, pd_version, lgd_version, rule_version)
+        if key in self._thresholds:
+            return self._thresholds[key]
+        with self.pool.connection() as conn:
+            found = conn.execute(
+                "SELECT threshold FROM serving.thresholds WHERE month = %s AND investor = 'model'"
+                " AND pd_version = %s AND lgd_version = %s AND rule_version = %s",
+                key,
+            ).fetchone()
+        if found is None:
+            return None
+        self._thresholds[key] = float(found[0])
+        return self._thresholds[key]
 
     def record(self, row: RequestRow) -> bool:
         """Write a request with no prediction (rejected, refused, failed); best effort."""

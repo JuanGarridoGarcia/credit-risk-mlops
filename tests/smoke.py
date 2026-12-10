@@ -137,7 +137,7 @@ def _champions(mlflow_port: str) -> None:
     pd_model, lgd_model = toy_models()
     _register("pd", pd_model)
     _register("lgd", lgd_model)
-    _register(RULE, rule(0.05, "1", "1"))
+    _register(RULE, rule("1", "1"))
 
 
 def _answers(api_port: str, timeout: float) -> dict[str, Any]:

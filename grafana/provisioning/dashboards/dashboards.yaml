@@ -1,4 +1,4 @@
-# The three dashboards of D-152, as code (D-153): read from the JSON files of
+# The dashboards of D-152 and D-314, as code (D-153): read from the JSON files of
 # grafana/dashboards when Grafana starts; changes made in the interface are not kept.
 apiVersion: 1
 

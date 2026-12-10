@@ -3,25 +3,31 @@
 The same functions as everywhere else: :func:`credit_risk.cleaning.convert` with the
 rules of the delivery contract (D-045, D-116), :func:`credit_risk.features.build_features`,
 the models' own ``predict_pd`` and ``predict_lgd``, the explanations of D-083 and the
-expected return of the buy rule (D-084). Each loan is scored on its own row, so a loan
-gets exactly the same answer alone or inside a batch (D-086, T18.4).
+corrected expected return of the buy rule (D-303, D-309). Each loan is scored on its own
+row, so a loan gets exactly the same answer alone or inside a batch (D-086, T18.4). The
+threshold a loan is held against is that of the month it was listed (D-304, D-312), read
+by the caller.
 """
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Any
+from typing import Any, Final
 
 import numpy as np
 import polars as pl
 
-from credit_risk.business import expected_return, scheduled_interest
 from credit_risk.buy_rule import BuyRule
 from credit_risk.cleaning import LISTING_RULES, convert
 from credit_risk.contracts import LISTING_COLUMNS
 from credit_risk.explain import explain, reasons
 from credit_risk.features import FEATURES, build_features
 from credit_risk.model import LGDModel, PDModel
+from credit_risk.value import Corrections
+
+#: No table of corrections: ``a = 1``, ``c = 0``, the expected return of D-084.
+NO_CORRECTION: Final = Corrections({}, {}, {}, {})
 
 #: Answer of a loan whose term has no model (D-070).
 NOT_COVERED = "not covered: no model for this term (D-070)"
@@ -40,7 +46,7 @@ class Champions:
 
     @property
     def threshold(self) -> BuyRule | None:
-        """The buy rule, only when it was chosen with this very pair (T18.10)."""
+        """The buy rule, only when it was fitted with this very pair (T18.10)."""
         if self.rule is not None and self.rule.matches(self.pd_version, self.lgd_version):
             return self.rule
         return None
@@ -105,23 +111,52 @@ def _number(value: float) -> float | None:
     return None if value is None or math.isnan(value) else float(value)
 
 
-def score(champions: Champions, typed: pl.DataFrame, raw: pl.DataFrame) -> list[Scored]:
-    """Score cleaned listings ``typed`` (``raw`` is what was delivered, stored as is)."""
+#: The threshold of a listing month for the pair in use, or None when there is none yet.
+Cut = Callable[[date], float | None]
+
+
+def risk(
+    champions: Champions, features: pl.DataFrame, x: np.ndarray | None = None
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """PD, LGD and corrected expected return of each loan; NaN where the term is not covered
+    (D-070).
+
+    The correction comes from the table of the rule loaded (D-309), which depends only on
+    the training set; with no rule at all the table is empty, ``a = 1`` and ``c = 0``,
+    the expected return of D-084. The threshold, unlike the return, is only given with
+    the rule of this very pair (T18.10).
+    """
+    pd_ = champions.pd.predict_pd(features, x).to_numpy().astype(np.float64)
+    lgd = champions.lgd.predict_lgd(features).to_numpy().astype(np.float64)
+    pd_ = np.where(np.isnan(lgd), np.nan, pd_)
+    lgd = np.where(np.isnan(pd_), np.nan, lgd)
+    table = champions.rule.corrections if champions.rule is not None else NO_CORRECTION
+    returns = table.expected_return(
+        pd_,
+        lgd,
+        features["int_rate"].cast(pl.Float64).to_numpy(),
+        features["term"].to_numpy(),
+        [str(g) for g in features["grade"].to_list()],
+    )
+    return pd_, lgd, returns
+
+
+def _no_cut(_month: date) -> float | None:
+    return None
+
+
+def score(
+    champions: Champions, typed: pl.DataFrame, raw: pl.DataFrame, cut: Cut = _no_cut
+) -> list[Scored]:
+    """Score cleaned listings ``typed`` (``raw`` is what was delivered, stored as is);
+    ``cut`` gives the threshold of a listing month (D-304)."""
     if typed.height == 0:
         return []
     features = build_features(typed)
     # The PD's model matrix once, for the PD and its explanation.
     x = champions.pd.prepare.transform(features)
-    pd_ = champions.pd.predict_pd(features, x).to_numpy().astype(np.float64)
-    lgd = champions.lgd.predict_lgd(features).to_numpy().astype(np.float64)
-    pd_ = np.where(np.isnan(lgd), np.nan, pd_)
-    lgd = np.where(np.isnan(pd_), np.nan, lgd)
+    pd_, lgd, returns = risk(champions, features, x)
     ead = features["loan_amnt"].cast(pl.Float64).to_numpy()
-    interest = scheduled_interest(
-        features["int_rate"].cast(pl.Float64).to_numpy(), features["term"].to_numpy()
-    )
-    returns = expected_return(pd_, lgd, interest)
-    rule = champions.threshold
     explanation = explain(champions.pd, features, x)
     main = reasons(explanation, features)
     listed = typed["issue_d"].to_list()
@@ -132,10 +167,12 @@ def score(champions: Champions, typed: pl.DataFrame, raw: pl.DataFrame) -> list[
         covered = not (math.isnan(pd_[i]) or math.isnan(lgd[i]))
         contributions = explanation.contributions[i]
         er = _number(returns[i]) if covered else None
+        month = listed[i].replace(day=1) if listed[i] is not None else None
+        threshold = cut(month) if covered and er is not None and month is not None else None
         out.append(
             Scored(
                 loan_id=int(row["id"]),
-                listed=listed[i].replace(day=1) if listed[i] is not None else None,
+                listed=month,
                 covered=covered,
                 pd=_number(pd_[i]) if covered else None,
                 lgd=_number(lgd[i]) if covered else None,
@@ -143,10 +180,8 @@ def score(champions: Champions, typed: pl.DataFrame, raw: pl.DataFrame) -> list[
                 expected_loss=_number(pd_[i] * lgd[i] * ead[i]) if covered else None,
                 el_rate=_number(pd_[i] * lgd[i]) if covered else None,
                 expected_return=er,
-                minimum=rule.minimum if rule is not None and covered else None,
-                passes=(er is not None and er >= rule.minimum)
-                if rule is not None and covered
-                else None,
+                minimum=threshold,
+                passes=(er is not None and er >= threshold) if threshold is not None else None,
                 base_value=explanation.base if covered else None,
                 contributions=dict(zip(FEATURES, map(float, contributions), strict=True))
                 if covered

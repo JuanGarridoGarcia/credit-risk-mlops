@@ -126,6 +126,10 @@ COPY docker-compose.yml ./
 COPY Makefile ./
 # Read by a unit test (T38.4) in the test stage only (E-073).
 COPY README.md ./
+# The dashboards, read by T65.5, and the result of the business value, read by T66.5
+# (E-200); never shipped.
+COPY grafana/dashboards ./grafana/dashboards
+COPY reports/business_value ./reports/business_value
 # The Terraform, read by T39.2 (as E-071 and E-073); never shipped.
 COPY infra ./infra
 # Prefect writes its settings folder at import; the test user has no home (E-041).

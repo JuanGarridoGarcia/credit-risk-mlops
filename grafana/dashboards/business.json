@@ -1,0 +1,258 @@
+{
+  "uid": "credit-risk-business",
+  "title": "Credit risk: Business",
+  "description": "How much the models earn against simple investors, as the system knows it at its date (D-300, D-311, D-314).",
+  "tags": [
+    "credit-risk"
+  ],
+  "editable": false,
+  "graphTooltip": 1,
+  "schemaVersion": 41,
+  "version": 1,
+  "time": {
+    "from": "2013-06-01T00:00:00.000Z",
+    "to": "2019-01-31T00:00:00.000Z"
+  },
+  "timepicker": {},
+  "timezone": "utc",
+  "refresh": "1m",
+  "links": [
+    {
+      "title": "System",
+      "url": "/d/credit-risk-system",
+      "type": "link",
+      "icon": "dashboard"
+    },
+    {
+      "title": "Data",
+      "url": "/d/credit-risk-data",
+      "type": "link",
+      "icon": "dashboard"
+    },
+    {
+      "title": "Model",
+      "url": "/d/credit-risk-model",
+      "type": "link",
+      "icon": "dashboard"
+    },
+    {
+      "title": "Business",
+      "url": "/d/credit-risk-business",
+      "type": "link",
+      "icon": "dashboard"
+    }
+  ],
+  "annotations": {
+    "list": []
+  },
+  "templating": {
+    "list": []
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "Business value as the system knows it at its own date (D-311, D-314)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "panels": []
+    },
+    {
+      "id": 2,
+      "title": "Annual return of each matured cohort, by investor",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "credit-risk-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 1
+      },
+      "description": "Notes of 25 dollars, K a month for every investor, idle money at zero (D-301, D-302). Only cohorts already matured at the date of the system (term + 5 months, D-040). The headline of the business value is measured once on 2015-02 to 2015-10 and is in the README (D-305).",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "credit-risk-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT cohort::timestamptz AS time, investor AS metric, 100 * annual_return AS value\nFROM monitoring.business\nWHERE matured AND $__timeFilter(cohort)\nORDER BY cohort, investor"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 3,
+      "title": "Model minus grade, annual return of each matured cohort",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "credit-risk-postgres"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 1
+      },
+      "description": "Positive: the model's notes earned more than those of the investor by grade (D-300). One cohort alone says little; the verdict uses the bootstrap of D-306.",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "credit-risk-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT m.cohort::timestamptz AS time, 100 * (m.annual_return - g.annual_return) AS \"model - grade\"\nFROM monitoring.business AS m\nJOIN monitoring.business AS g ON g.cohort = m.cohort AND g.investor = 'grade'\nWHERE m.investor = 'model' AND m.matured AND $__timeFilter(m.cohort)\nORDER BY m.cohort"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 4,
+      "title": "Shortfall of K, by investor",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "credit-risk-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 10
+      },
+      "description": "Share of the K notes of the month not bought because fewer loans reached the threshold of the month before (D-304). Limit 5% on average (D-310).",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "credit-risk-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT cohort::timestamptz AS time, investor AS metric, 100 * shortfall AS value\nFROM monitoring.business\nWHERE investor <> 'oracle' AND $__timeFilter(cohort)\nORDER BY cohort, investor"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 5,
+      "title": "Notes bought each month, by investor",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "credit-risk-postgres"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 10
+      },
+      "description": "K is 10% of the loans listed the month before (D-085, D-302).",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "credit-risk-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT cohort::timestamptz AS time, investor AS metric, notes::double precision AS value\nFROM monitoring.business\nWHERE investor <> 'oracle' AND $__timeFilter(cohort)\nORDER BY cohort, investor"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "credit-risk-postgres"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "SELECT cohort::timestamptz AS time, k::double precision AS \"K\"\nFROM monitoring.business\nWHERE investor = 'model' AND $__timeFilter(cohort)\nORDER BY cohort"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 6,
+      "title": "Cohorts",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "credit-risk-postgres"
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 18
+      },
+      "description": "Every cohort and investor; the annual return appears once the cohort has matured.",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "credit-risk-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT cohort, investor, k, notes, invested, round((100 * shortfall)::numeric, 2) AS shortfall_pct,\n       matured, round((100 * annual_return)::numeric, 2) AS annual_return_pct, pd_version, lgd_version, rule_version\nFROM monitoring.business\nWHERE $__timeFilter(cohort)\nORDER BY cohort DESC, investor"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    }
+  ]
+}

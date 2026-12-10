@@ -8,14 +8,18 @@ already stored:
 1. ``load``: every delivery that has arrived up to the month is loaded and validated
    (Postgres, D-104);
 2. ``monitor``: every month, the drift, early warning and real performance of the
-   models in service (Postgres, D-145), before any training;
+   models in service (Postgres, D-145), before any training; then ``business``, the
+   month's purchases of each investor of the business value and the returns of the
+   cohorts that matured (D-311);
 3. ``version``: the training set at the month (object storage and manifest);
 4. ``train-pd``: PD trained, registered and judged for promotion (MLflow);
 5. ``train-lgd``: the same for the LGD, on the terms the PD covers (MLflow);
 6. ``buy-rule``: the buy rule of the champion pair, chosen again when the pair changed
    (MLflow, D-120);
 7. ``reference``: the monitoring reference of the champion pair, built once (D-142);
-8. ``reload``: when any champion changed, tell the API to load it now (D-111).
+8. ``reload``: when any champion changed, tell the API to load it now (D-111);
+9. ``thresholds``: every month, the threshold of the next month for each investor of the
+   business value, from this month's listings and the champions now (D-312).
 
 The flow starts from the deliveries in the landing folder, as it would with a real
 provider. Publishing them belongs to the simulated world, never to the system (D-043,
@@ -55,10 +59,10 @@ from psycopg import sql
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from credit_risk import alerts, buy_rule, files, level, pipeline, registry
+from credit_risk import alerts, buy_rule, files, level, pipeline, registry, thresholds
 from credit_risk.files import Mirror
 from credit_risk.ingest import catch_up
-from credit_risk.monitoring import alerting
+from credit_risk.monitoring import alerting, ladder
 from credit_risk.monitoring import store as monitoring
 from credit_risk.settings import Settings
 from credit_risk.snapshot import ROOT, SPLIT, build, git_commit, read_evaluation, read_features
@@ -422,7 +426,6 @@ def buy_rule_task(period: str, version: str, paths: Paths, prefix: str) -> bool:
             version,
             read_features(conn, store, version),
             read_evaluation(conn, store, version),
-            buy_rule.listed(conn),
             prefix=prefix,
             commit=git_commit(),
         )
@@ -438,6 +441,23 @@ def buy_rule_task(period: str, version: str, paths: Paths, prefix: str) -> bool:
             )
         )
     return moved
+
+
+@task(name="business", **RETRY)
+@recorded("business")
+def business_task(period: str, prefix: str) -> dict[str, Any]:
+    """The business value of the month as the system knows it (D-311, D-314)."""
+    with _connect() as conn:
+        return ladder.record(conn, _month(period), prefix)
+
+
+@task(name="thresholds", **RETRY)
+@recorded("thresholds")
+def thresholds_task(period: str, prefix: str) -> int:
+    """The thresholds of the next month for the champions now (D-304, D-312); return how
+    many investors have one."""
+    with _connect() as conn:
+        return len(thresholds.ensure(conn, _month(period), prefix))
 
 
 class ReloadSettings(BaseSettings):
@@ -582,11 +602,15 @@ def monthly(
     run = str(flow_run.id)
     months = load_task(period, paths)
     monitored = monitor_task(period, prefix)
+    # Before any training: the month is judged by the champions that served it (D-311).
+    valued = business_task(period, prefix)
     # Out of the cadence, an outcome alert the champion still deserves retrains (D-165).
     triggered = None if due else trigger_task(period, prefix)
     if triggered is not None and not triggered["fires"]:
         log.info("monthly %s: loaded; no retraining this month (%s)", period, cadence)
         return {
+            "business": valued,
+            "thresholds": thresholds_task(period, prefix),
             "period": period,
             "months_loaded": months,
             "monitoring": monitored,
@@ -602,7 +626,11 @@ def monthly(
     referenced = reference_task(period, prefix)
     changed = pd_.changed or levelled.changed or lgd.changed or rule_moved
     reloaded = reload_task(period) if changed else None
+    # After the reload: the API serves the new pair when the next month arrives (D-312).
+    cut = thresholds_task(period, prefix)
     summary = {
+        "business": valued,
+        "thresholds": cut,
         "period": period,
         "months_loaded": months,
         "monitoring": monitored,

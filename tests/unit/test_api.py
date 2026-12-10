@@ -10,8 +10,10 @@ import logging
 import threading
 import time
 from collections.abc import Iterator
+from datetime import date
 from typing import Any
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
@@ -21,9 +23,12 @@ from credit_risk.api.app import create_app
 from credit_risk.api.champions import Holder
 from credit_risk.api.scoring import NOT_COVERED, cleaning_errors, score
 from credit_risk.api.settings import ApiSettings
+from credit_risk.business import expected_return, scheduled_interest
+from credit_risk.features import build_features
 from credit_risk.model import LGDModel, PDModel
 from tests.api_support import (
     ADMIN_KEY,
+    MONTH,
     NEXT_PREDICT_KEY,
     PREDICT_KEY,
     FakeRegistry,
@@ -61,6 +66,8 @@ class Api:
             self.registry.put("lgd", "1", models[1])
             self.registry.put("buy_rule", "1", rule())
         self.store = MemoryStore()
+        # The threshold the flow computed for the month the listings come from (D-312).
+        self.store.thresholds[(MONTH, "1", "1", "1")] = 0.05
         self.alerts: list[Alert] = []
         self.holder = Holder(self.registry, self.alerts.append)
         self.app = create_app(config, self.holder, self.store, polling=polling)
@@ -97,9 +104,21 @@ def test_one_listing_gets_its_full_answer(
     assert body["ead"] == 10_000.0
     assert body["expected_loss"] == body["pd"] * body["lgd"] * body["ead"]
     assert body["el_rate"] == body["pd"] * body["lgd"]
+    # The corrected expected return of the rule's table (D-303, D-309), not that of D-084.
+    features = build_features(typed)
+    rule_ = a.holder.current.rule
+    assert rule_ is not None
+    corrected = rule_.score(np.array([body["pd"]]), np.array([body["lgd"]]), features)[0]
+    assert body["expected_return"] == pytest.approx(corrected, rel=1e-12)
+    interest = scheduled_interest(features["int_rate"].to_numpy(), features["term"].to_numpy())
+    assert body["expected_return"] != pytest.approx(
+        expected_return(np.array([body["pd"]]), np.array([body["lgd"]]), interest)[0]
+    )
+    # Held against the threshold of its listing month (D-304).
     assert body["threshold"] == {
         "available": True,
         "minimum": 0.05,
+        "month": MONTH.isoformat(),
         "passes": body["expected_return"] >= 0.05,
     }
     assert len(body["reasons"]) == 4
@@ -302,7 +321,8 @@ def test_a_new_champion_is_served_at_once_after_the_notice(
     a, client = api
     a.registry.put("pd", "2", models[0])
     a.registry.put("lgd", "2", models[1])
-    a.registry.put("buy_rule", "2", rule(0.07, "2", "2"))
+    a.registry.put("buy_rule", "2", rule("2", "2"))
+    a.store.thresholds[(MONTH, "2", "2", "2")] = 0.07
     assert client.post("/predict", json=loan(700), headers=PREDICT).json()["versions"]["pd"] == "1"
     reload = client.post("/admin/reload", headers=ADMIN).json()
     assert reload == {"changed": True, "versions": {"pd": "2", "lgd": "2", "buy_rule": "2"}}
@@ -415,12 +435,23 @@ def test_a_rule_of_another_pair_gives_no_threshold(
     models: tuple[PDModel, LGDModel],
 ) -> None:
     a = Api(models, settings())
-    a.registry.put("buy_rule", "2", rule(0.05, pd_version="9"))
+    a.registry.put("buy_rule", "2", rule(pd_version="9"))
+    a.store.thresholds[(MONTH, "1", "1", "2")] = 0.05
     with TestClient(a.app) as client:
         body = client.post("/predict", json=loan(900), headers=PREDICT).json()
     assert body["pd"] is not None
     assert body["expected_return"] is not None
-    assert body["threshold"] == {"available": False, "minimum": None, "passes": None}
+    assert body["threshold"] == {"available": False, "minimum": None, "month": None, "passes": None}
+
+
+def test_a_month_with_no_threshold_yet_gives_no_threshold(
+    api: tuple[Api, TestClient],
+) -> None:
+    _, client = api
+    later = date(2015, 4, 1)  # the flow has not computed the threshold of this month
+    body = client.post("/predict", json=loan(902, later), headers=PREDICT).json()
+    assert body["expected_return"] is not None
+    assert body["threshold"] == {"available": False, "minimum": None, "month": None, "passes": None}
 
 
 def test_no_rule_yet_gives_no_threshold(models: tuple[PDModel, LGDModel]) -> None:

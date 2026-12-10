@@ -1,5 +1,6 @@
 """T19.1 and T19.2: the buy rule in the monthly flow and the reload notice to the API
-(D-111, D-120), approved by Juan on 2026-11-24.
+(D-111, D-120), approved by Juan on 2026-11-24; T19.1 changed for the rule of F7b (D-309,
+D-313), approved by Juan on 2026-12-10.
 
 The flow runs in this process against a database of its own and the MLflow server, on
 the small made-up source of ``src/credit_risk/simulator/synthetic.py``, as in ``test_flows.py``. The
@@ -24,7 +25,7 @@ from mlflow import MlflowClient
 from psycopg.rows import dict_row
 
 from credit_risk import buy_rule, flows, registry
-from credit_risk.business import GRID
+from credit_risk.features import build_features
 from credit_risk.flows import Paths, monthly
 from credit_risk.settings import Settings
 from credit_risk.simulator.synthetic import CUTOFF
@@ -139,26 +140,35 @@ def test_the_flow_registers_the_rule_of_the_champion_pair(
     rule = buy_rule.load(name, version)
     assert rule.matches(pd_v, lgd_v)
     assert rule.training_set == first["training_set"]
-    assert rule.minimum in GRID
-    # The minimum is the one D-084 chooses on validation with this very pair.
+    # The table of a and c and the grade baseline, fitted on this very training set
+    # (D-309, D-313): fitting again gives the same.
     store = LocalStore(Path(scenario.paths.training_sets))
     with psycopg.connect(scenario.conninfo) as conn:
         features = read_features(conn, store, rule.training_set)
         evaluation = read_evaluation(conn, store, rule.training_set)
-        listed = buy_rule.listed(conn)
-    again = buy_rule.choose(
-        registry.load(f"{scenario.prefix}pd", pd_v),
-        registry.load(f"{scenario.prefix}lgd", lgd_v),
-        features,
-        evaluation,
-        listed,
+    pd_model = registry.load(f"{scenario.prefix}pd", pd_v)
+    again = buy_rule.fit(features, evaluation, pd_model.covered_terms)
+    assert again.corrections == rule.corrections
+    assert rule.corrections.paid
+    assert rule.corrections.defaulted
+    for share in (*rule.corrections.paid.values(), *rule.corrections.defaulted.values()):
+        assert share.low <= share.value <= share.high
+        assert share.loans > 0
+    frame = build_features(features)
+    assert rule.grade_score(frame).tolist() == pytest.approx(
+        buy_rule.BuyRule(
+            again.corrections, again.grade_pd, again.grade_lgd, pd_v, lgd_v, rule.training_set
+        )
+        .grade_score(frame)
+        .tolist(),
+        nan_ok=True,
     )
-    assert again.minimum == rule.minimum
-    # Its run carries every required field (D-079).
+    # Its run carries every required field (D-079), each share with its interval (T63.6).
     run = MlflowClient().get_run(str(MlflowClient().get_model_version(name, version).run_id))
     assert run.data.tags["snapshot"] == rule.training_set
     assert run.data.tags["commit"] == "d" * 40
-    assert {"net_return", "net_return.low", "net_return.high"} <= set(run.data.metrics)
+    assert {"a.36.all", "a.36.all.low", "a.36.all.high", "c.36.all"} <= set(run.data.metrics)
+    assert any(p.startswith("loans.a.36.") for p in run.data.params)
     with psycopg.connect(scenario.conninfo, row_factory=dict_row) as conn:
         promoted = conn.execute(
             "SELECT * FROM ops.alerts WHERE kind = 'promoted' AND model = %s", (name,)
@@ -178,16 +188,15 @@ def test_the_flow_registers_the_rule_of_the_champion_pair(
     MlflowClient().set_registered_model_alias(pd_name, registry.CHAMPION, new_pd)
     try:
         moved, changed = buy_rule.update(
-            rule.training_set, features, evaluation, listed,
-            prefix=scenario.prefix, commit="d" * 40,
-        )  # fmt: skip
+            rule.training_set, features, evaluation, prefix=scenario.prefix, commit="d" * 40
+        )
         assert changed
         assert moved not in before
         assert buy_rule.load(name, str(moved)).matches(new_pd, lgd_v)
     finally:
         MlflowClient().set_registered_model_alias(pd_name, registry.CHAMPION, pd_v)
     back, changed = buy_rule.update(
-        rule.training_set, features, evaluation, listed, prefix=scenario.prefix, commit="d" * 40
+        rule.training_set, features, evaluation, prefix=scenario.prefix, commit="d" * 40
     )
     assert (back, changed) == (version, True)
     assert len(_versions(name)) == len(before) + 1

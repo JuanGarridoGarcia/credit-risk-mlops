@@ -106,6 +106,9 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-096](#e-096) | 2026-12-10 | 7.2 | The destroy of a system never created failed: without a state file, `terraform state list` is an error, not an empty list | Major |
 | [E-097](#e-097) | 2026-12-10 | 7.2 | AWS refused to reserve a run of Lambda for the kill switch: a new account has 10 in all and keeps them unreserved | Blocking |
 | [E-098](#e-098) | 2026-12-10 | 7.2 | The check after a destroy listed resources already deleted: the search by tags of AWS lags behind deletes | Major |
+| [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
+| [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
+| [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
 
 ## Errors
 
@@ -1088,3 +1091,33 @@ Date: 2026-12-10 · Step: 7.2 · Severity: major (no cost, but every turn off wo
 - **Cause**: the log of Terraform shows each of them destroyed, and the VPC with them. The check searches by tags through the Resource Groups Tagging API, which is eventually consistent: it keeps listing a deleted resource for a while (minutes or more; AWS gives no bound), and an ECS cluster or a task definition that is INACTIVE keeps its tags. The test with moto could not see it, as moto answers the search from what exists.
 - **Fix**: each resource the search finds is asked again to its own service (EC2 for the network, ECS, the load balancer, Lambda, Parameter Store), and dropped only when that service says it is gone or INACTIVE. A kind the check does not know how to ask, or an answer that is not "not found", still counts as left, so nothing real is ever dropped (chosen by Juan).
 - **Prevention**: T43.4 runs the check with a search that still lists deleted resources: those its service has deleted are dropped, what still exists and what cannot be asked stays.
+
+<a id="e-200"></a>
+### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it
+
+Date: 2026-12-10 · Step: F7b (PR #60) · Severity: minor
+
+- **Symptom**: the job `image (unit tests on the installed package)` of PR #60 failed: T65.5 reads `grafana/dashboards/business.json`, and in the test image there was no such folder. In the cloud machine it passed, because there the tests run from the repository.
+- **Cause**: the same family as E-063, E-069, E-071 and E-073: a new unit test reads a file of the repository that the test stage does not copy. T66.5 would have met the same with `reports/business_value/result.json` once the result exists.
+- **Fix**: `.dockerignore` lets in `grafana/dashboards/` and `reports/business_value/` (kept in git by an empty `.gitkeep` until the result exists), and the test stage copies both, with a comment naming the tests that read them. They never reach the images that are shipped.
+- **Prevention**: the job `image` caught it before the merge, as designed (D-174). The rule of E-073 stands: a new unit test that reads a file of the repository must add it to the test stage.
+
+<a id="e-201"></a>
+### E-201 With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving
+
+Date: 2026-12-10 · Step: F7b (PR #60) · Severity: major (a client would see an internal error instead of "try again later")
+
+- **Symptom**: in CI, T18.6 (`test_with_postgres_down_nothing_is_predicted`) got 500 instead of 503.
+- **Cause**: since D-312 the API reads the threshold of the listing month from `serving.thresholds` while scoring, before saving. With no database that read raised `PoolTimeout`, which only the save step turned into a 503.
+- **Fix**: the read of the threshold turns a lost database into the same 503 as the save, "nothing was predicted". Nothing is stored, as before.
+- **Prevention**: T18.6 caught it. Any new read of the database on the path of a prediction must answer 503 when the database is down.
+
+<a id="e-202"></a>
+### E-202 The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought
+
+Date: 2026-12-10 · Step: F7b (PR #60) · Severity: major (it would have changed the result of the single measurement)
+
+- **Symptom**: in CI, T66.6 failed with "the thresholds of the system do not give back what it bought".
+- **Cause**: the measurement (and the monthly table, `monitoring/ladder.py`) built its set of loans only from those with a known outcome, and then bought in id order up to K inside that set. A loan bought that month but still without an outcome was missing, so the next loans in id order took its place: the investors bought loans they never bought.
+- **Fix**: each investor decides on every eligible loan of the month, exactly as the system did; only then are the notes whose outcome is not known set aside, counted as idle money (D-314). The interval of the headline still comes from the bootstrap of the loans with a known outcome (0.1% are missing in the holdout).
+- **Prevention**: the integrity check that raised it stays inside the measurement: the threshold of the system must give back exactly its purchases, or nothing is measured.
