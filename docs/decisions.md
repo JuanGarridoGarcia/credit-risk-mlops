@@ -91,8 +91,8 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-081](#d-081) | 2026-11-23 | 3.3 | Key segments: grade, covered term and listing quarter; a new model fails if it is clearly worse in any of them | Active |
 | [D-082](#d-082) | 2026-11-23 | 3.4 | Automatic promotion when every rule passes, with evidence, an alert and a tested rollback | Active |
 | [D-083](#d-083) | 2026-11-23 | 3.5 | The API returns the four main reasons of each prediction; the full SHAP vector is stored with it | Active |
-| [D-084](#d-084) | 2026-11-24 | 3.x (buy rule, open since problem.md) | Buy rule: buy when the expected return beats a minimum chosen on validation | Active |
-| [D-085](#d-085) | 2026-11-24 | 3.x (buy rule) | Budget: one 25 dollar note per loan, a monthly cap of 10% of last month's listings, idle cash earns nothing | Active |
+| [D-084](#d-084) | 2026-11-24 | 3.x (buy rule, open since problem.md) | Buy rule: buy when the expected return beats a minimum chosen on validation | Superseded by D-303, D-304 (in force until F7b PR 2) |
+| [D-085](#d-085) | 2026-11-24 | 3.x (buy rule) | Budget: one 25 dollar note per loan, a monthly cap of 10% of last month's listings, idle cash earns nothing | Partly superseded by D-302 (in force until F7b PR 2) |
 | [D-086](#d-086) | 2026-11-24 | 3.3 | Behavioural model tests: invariance, direction, minimum cases, prediction time, and bad models that must fail | Active |
 | [D-087](#d-087) | 2026-11-24 | 3.2 | LGD candidates: regularised linear regression and LightGBM against the mean by grade, with the PD machinery | Active |
 | [D-088](#d-088) | 2026-11-24 | 3.2 (changes step 2.3) | The LGD label is a column of the training file, computed when the snapshot is built | Active |
@@ -127,7 +127,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-117](#d-117) | 2026-11-24 | 5.1 | A batch answers each loan on its own; only a malformed batch is refused whole | Active |
 | [D-118](#d-118) | 2026-11-24 | 5.1 | API keys, one list per permission, several valid at once for rotation | Active (its rotation in AWS superseded by D-190) |
 | [D-119](#d-119) | 2026-11-24 | 5.1 | FastAPI and uvicorn in the main dependencies, at the version Prefect allows | Active |
-| [D-120](#d-120) | 2026-11-24 | 5.1 | The buy rule is registered in MLflow like a model, and chosen again when the champion pair changes | Active |
+| [D-120](#d-120) | 2026-11-24 | 5.1 | The buy rule is registered in MLflow like a model, and chosen again when the champion pair changes | Partly superseded by D-304 (in force until F7b PR 2) |
 | [D-121](#d-121) | 2026-11-24 | 5.1 | A prediction is written before it is answered, in the same transaction | Active |
 | [D-122](#d-122) | 2026-11-24 | 5.1 (changes T18.13) | Latency is measured under an open load of 20 requests a second; capacity is measured apart | Active |
 | [D-123](#d-123) | 2026-11-25 | 4.2 (in F5) | The replayer is the simulated investor: a step of `advance`, after publishing a month and before the system's flow | Active |
@@ -221,6 +221,15 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-211](#d-211) | 2026-12-03 | 7.2 | One region, Stockholm (eu-north-1), the region of the account | Active |
 | [D-212](#d-212) | 2026-12-09 | 7.2 | Dependabot sends one pull request a week for every ecosystem together | Superseded by D-213 |
 | [D-213](#d-213) | 2026-12-09 | 7.2 | Dependabot goes back to one group per ecosystem, majors one by one | Active |
+| [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
+| [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
+| [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
+| [D-303](#d-303) | 2026-12-10 | F7b | Loans are ranked by an expected return corrected for payments before default and prepayments | Active |
+| [D-304](#d-304) | 2026-12-10 | F7b | The cap is filled with a threshold taken from the month before, loan by loan | Active |
+| [D-305](#d-305) | 2026-12-10 | F7b | The result is measured once on the loans listed from 2015-02 to 2015-10 | Active |
+| [D-306](#d-306) | 2026-12-10 | F7b | Bootstrap within months, months won, and one criterion to win fixed in advance | Active |
+| [D-307](#d-307) | 2026-12-10 | F7b | The business value is shown in the README, in Grafana and in the F8 demo, from one source | Active |
+| [D-308](#d-308) | 2026-12-10 | F7b | Phase F7b Business value: pre-registered design, then three pull requests before the golden photo | Active |
 
 ## Decisions
 
@@ -1105,7 +1114,7 @@ Date: 2026-11-23 · Step: 3.5 · Status: Active
 <a id="d-084"></a>
 ### D-084 Buy rule: buy when the expected return beats a minimum chosen on validation
 
-Date: 2026-11-24 · Step: buy rule (left open in `problem.md` section 2 until F3) · Status: Active (implemented after the LGD model)
+Date: 2026-11-24 · Step: buy rule (left open in `problem.md` section 2 until F3) · Status: Superseded by D-303 (the score) and D-304 (how the cap is filled); in force until F7b PR 2 is merged
 
 - **Context**: the buy rule turns PD and LGD into "buy / do not buy", and the business metric (D-007) is measured on what it buys. Each loan is decided when it is listed (D-008), so the rule must be a threshold, not "the best of the month".
 - **Decision**: buy a loan when its **expected return** is at least a minimum: `expected return = (1 - PD) x scheduled interest - PD x LGD`, where scheduled interest is the total interest of the loan as a share of its amount, from `int_rate` and `term` with the amortisation formula. The minimum is chosen on the validation set. The baseline uses the same rule with its own PD and LGD by grade (D-004, D-005).
@@ -1116,7 +1125,7 @@ Date: 2026-11-24 · Step: buy rule (left open in `problem.md` section 2 until F3
 <a id="d-085"></a>
 ### D-085 Budget: one 25 dollar note per loan, a monthly cap of 10% of last month's listings, idle cash earns nothing
 
-Date: 2026-11-24 · Step: buy rule · Status: Active
+Date: 2026-11-24 · Step: buy rule · Status: Partly superseded by D-302 (every investor buys K notes; the rest of the decision stays); in force until F7b PR 2 is merged
 
 - **Context**: D-007 compares portfolios "with the same budget" but does not say how much it is or how it is spent. On Lending Club an investor bought 25 dollar notes of each loan (a share of it), not whole loans. Loans are decided one by one as they are listed (D-008).
 - **Decision**: one **25 dollar note** per loan bought. Each month the investor can buy at most **K notes**, with K equal to 10% of the loans listed the month before (known at the time). Loans that pass the buy rule (D-084) are bought in listing order until K is reached. Money not invested counts with a return of zero. Our model and the baseline play by exactly the same rules.
@@ -1501,7 +1510,7 @@ Date: 2026-11-24 · Step: 5.1 · Status: Active
 <a id="d-120"></a>
 ### D-120 The buy rule is registered in MLflow like a model, and chosen again when the champion pair changes
 
-Date: 2026-11-24 · Step: 5.1 (consequence of D-112) · Status: Active
+Date: 2026-11-24 · Step: 5.1 (consequence of D-112) · Status: Partly superseded by D-304 (no minimum chosen on validation; the rule stays a registered, versioned artefact); in force until F7b PR 2 is merged
 
 - **Context**: the minimum of the buy rule is chosen on validation with one pair of models (D-084, D-096); until now only the business report of F3 computed it. PD and LGD are promoted apart, so a change of either invalidates it.
 - **Decision**: a registered "model" `buy_rule` with its own alias `champion`: a small object with the minimum, the PD and LGD versions it was chosen with and the training set version, logged as a run with every required field (D-079; metric: realised net return on validation at that minimum, with its bootstrap interval). A flow task `buy-rule` chooses it again whenever the champion PD or LGD changed (a pair that already has a rule reuses it, D-101) and records a `promoted` alert. The API serves the threshold only when the rule matches the pair it uses; otherwise "threshold not available", with the risk still served.
@@ -2532,3 +2541,102 @@ Date: 2026-12-09 · Step: 7.2 · Status: Active
 - **Alternatives considered**: (2) keep D-212 and take majors in the weekly pull request: always one pull request, but a major, or any update that fails, holds back every other one.
 - **Why**: chosen by Juan. Majors stay apart, as he asked in D-212; the behaviour is documented; a failure in one ecosystem does not stop the others.
 - **Consequences**: a busy week can bring up to five grouped pull requests plus one per major. New digests of an image may still come in a pull request of their own, as #47 did. The rules of main still ask each pull request to be up to date before merging, so they are merged one by one.
+
+<a id="d-300"></a>
+### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle
+
+Date: 2026-12-10 · Step: F7b (design, [business_value.md](business_value.md)) · Status: Active (extends D-007)
+
+- **Context**: the project shows the engineering well but not "how much the model earns against not using it", which is what a business reader asks first. F3 compared our investor with the grade baseline only, and lost (D-097).
+- **Decision**: (C) four investors with the same money and rules: random (a seeded random score, no model), grade (the baseline PD and LGD with the same formula as ours), our model, and an oracle that knows the realised return (a ceiling, never a rival). The headline is model against grade; model against random is context; the share of the ceiling captured is reported.
+- **Alternatives considered**: (A) grade only, as now: the most demanding claim, but no context number; (B) random only: answers "with or without a model" literally, with large numbers, but the grade is free and public, so the comparison is weak.
+- **Why**: chosen by Juan. It is honest and readable at once: what a model adds over nothing, over a simple public rule, and how far it is from the best possible.
+- **Consequences**: two new investors to implement and test (random, oracle). If the model does not beat the grade, the ladder still shows a measured result.
+
+<a id="d-301"></a>
+### D-301 The business value is given in dollars on 100,000 $ and as an annual return
+
+Date: 2026-12-10 · Step: F7b · Status: Active (changes how D-007 is reported)
+
+- **Context**: the F3 figure is the total return over the life of the loans, about three years, and a reader takes it as yearly. The data is from the United States.
+- **Decision**: (C) the headline in dollars on a reference portfolio of 100,000 $ ("the model earns X $ a year more than the grade rule"), plus the annual return of each portfolio: the IRR of its monthly cash flows, annualised. The cash flows of each note are reconstructed from `int_rate`, `term`, `last_pymnt_d` and the totals received, since the data has no payment history; recoveries go to the estimated charge-off month.
+- **Alternatives considered**: (A) total return in %, as now: implemented and tested, but read as annual and not comparable across terms; (B) dollars on 100,000 $ only: the same computation as A, presented in money, but still without time.
+- **Why**: chosen by Juan. Money reads at once; the annual figure avoids taking three years for one, and rewards money returned earlier.
+- **Consequences**: an approximation of the payment calendar, documented and tested by hand on known cases (paid on schedule, prepaid, defaulted with recoveries).
+
+<a id="d-302"></a>
+### D-302 Every investor buys exactly K notes a month
+
+Date: 2026-12-10 · Step: F7b · Status: Active (supersedes the idle money part of D-085)
+
+- **Context**: under D-085 a selective investor left money idle, counted at zero. In F3 this mixed two things in one number: choosing loans well, and how much money the investor decided to put to work.
+- **Decision**: (C) every investor of the ladder buys K notes of 25 $ a month (K = 10% of the loans listed the month before, as in D-085), the ones it scores best. A month with fewer eligible loans than K leaves the rest idle, at zero, for all alike. Only covered loans (D-070) are eligible, the same for all.
+- **Alternatives considered**: (A) keep D-085: punishes idle money, but does not separate selection from deployment and rewards being unselective; (B) idle money earns the 3-month US Treasury rate (FRED): realistic, but the result still mixes the investor's appetite for risk with the model, as Juan pointed out, and adds an external data source.
+- **Why**: chosen by Juan. With the same money working, the difference between the four investors is only which loans they choose.
+- **Consequences**: the buy rule becomes "rank and fill the cap" (D-303, D-304). How much to invest is a portfolio question, outside the metric.
+
+<a id="d-303"></a>
+### D-303 Loans are ranked by an expected return corrected for payments before default and prepayments
+
+Date: 2026-12-10 · Step: F7b · Status: Active (supersedes the formula of D-084)
+
+- **Context**: the expected return of D-084 assumes a defaulted loan paid nothing before default and a paying loan runs to the end. Both overstate the return of risky loans and push the rule towards the loans that default most; in F3 our investor's notes defaulted more (18.6% against 17.7% at a cap of 10%).
+- **Decision**: (C) the same idea as D-084 (PD, LGD and the interest rate), with two corrections estimated only on the training data of each champion: interest paid before default, and interest lost to prepayment. The grade investor uses the same formula and corrections with its own PD and LGD. Ranking by the PD alone is reported as a diagnostic.
+- **Alternatives considered**: (A) the D-084 formula: implemented, but with the bias above; (B) the PD alone: measures cleanly whether risk is ranked better, but ignores the price and would buy mostly low-interest grade A loans.
+- **Why**: chosen by Juan. It addresses the likely cause of the F3 result and still weighs risk against price.
+- **Consequences**: more parameters, estimated without leakage at each training and versioned with the rule. Their exact form is a detail decided before the implementation.
+
+<a id="d-304"></a>
+### D-304 The cap is filled with a threshold taken from the month before, loan by loan
+
+Date: 2026-12-10 · Step: F7b · Status: Active (supersedes the minimum chosen on validation of D-084 and D-120)
+
+- **Context**: "the K best of the month" needs the whole month, but each loan is decided when listed (D-008), as the API and the simulated investor do. The data has only the month of issue.
+- **Decision**: (B) the threshold of a month is the score that would have let exactly K loans through in the month before; in the month, loans at or above it are bought in listing order (ids) until K. The same for random, grade and model; the oracle, a ceiling, takes the K best of the month. The deviation from K is measured for every investor every month, with a limit (5% proposed) that sends the mechanism to review before any result is read.
+- **Alternatives considered**: (A) the K best at the end of the month: exact K, but unrealistic (loans were funded within days), breaks D-008, and would not measure the deployed system; (C) A for the metric and B for the system: the published number would not be the system's.
+- **Why**: chosen by Juan. Realistic, keeps D-008, and the number measures the system that runs.
+- **Consequences**: the buy rule registered in MLflow (D-120) no longer holds a minimum chosen on validation; it holds the corrections of D-303 and the threshold comes from the month before. Some months an investor buys a little under K or fills K early.
+
+<a id="d-305"></a>
+### D-305 The result is measured once on the loans listed from 2015-02 to 2015-10
+
+Date: 2026-12-10 · Step: F7b · Status: Active (follows D-096, D-097)
+
+- **Context**: this design comes from looking at the F3 failure on 2014-02 to 2015-01, so measuring there again would be optimistic. At the snapshot of March 2019, 36-month loans listed up to 2015-10 are matured by the rule of the project (term + 5 months, D-040).
+- **Decision**: (C) the headline is measured on the 36-month loans listed from 2015-02 to 2015-10, final outcomes, each month decided by the champion the system had then; the rule, its parameters, the tests and the criterion (D-306) are frozen and merged before, and the measurement runs once. Loans from 2015-11 to 2018 form a secondary curve, "observed so far". The F3 year is shown only as context, marked as seen.
+- **Alternatives considered**: (A) repeat 2014-02 to 2015-01: comparable with F3, but contaminated; (B) the clean window alone, without the secondary curve.
+- **Why**: chosen by Juan. A clean, defensible headline, and a view over time for Grafana and the demo.
+- **Consequences**: about 200,000 loans in nine months (to confirm). Known limit: in F6 Grafana already showed the realised return of the old rule's cohorts up to 2015-06. The golden photo built with the new rule replays 2015, so it is part of this single measurement (D-308). The data audit shows 99.9% of all 2015 36-month loans resolved; the window still ends at 2015-10 to keep the rule of D-040.
+
+<a id="d-306"></a>
+### D-306 Bootstrap within months, months won, and one criterion to win fixed in advance
+
+Date: 2026-12-10 · Step: F7b · Status: Active
+
+- **Context**: loans of the same month share its economy, so treating them as independent narrows the interval; many comparisons make one look good by chance.
+- **Decision**: (C) a paired bootstrap of 1,000 seeded resamples of the listed loans within each month, making the purchases of every investor again in each (thresholds and K fixed), for the 95% interval of the annual return of the model minus the grade; and the number of the 9 months in which the model earns more than the grade. The model wins only if the interval is above zero and it wins at least 5 of the 9 months; otherwise "no evidence of improvement". Everything else is descriptive.
+- **Alternatives considered**: (A) a bootstrap of loans without months: ignores the correlation within a month, so the interval is optimistic; (B) a bootstrap of whole months: respects it, but with 9 months the interval is huge and unreliable.
+- **Why**: chosen by Juan. One headline decided in advance, looked at from two angles.
+- **Consequences**: the purchases are made again 1,000 times per investor, which is fast on the loans of nine months.
+
+<a id="d-307"></a>
+### D-307 The business value is shown in the README, in Grafana and in the F8 demo, from one source
+
+Date: 2026-12-10 · Step: F7b · Status: Active
+
+- **Context**: the recruiter reads the README, the technical reader opens Grafana, the interviewer sees the demo. Numbers copied by hand in three places drift apart.
+- **Decision**: (C) the result is computed once by the pipeline and stored in an MLflow run and a table of the database; the README (headline in dollars, ladder table), a Grafana "Business" panel (ladder by month, money accumulated, secondary curve marked "observed so far") and the F8 demo read it from there. A test checks the README against the stored result.
+- **Alternatives considered**: (A) the README only; (B) the README and Grafana.
+- **Why**: chosen by Juan. Each reader sees it where they look, and it is the same number everywhere.
+- **Consequences**: one more Grafana panel with its query test (as in F6). The look of the F8 page is decided in F8.
+
+<a id="d-308"></a>
+### D-308 Phase F7b Business value: pre-registered design, then three pull requests before the golden photo
+
+Date: 2026-12-10 · Step: F7b · Status: Active
+
+- **Context**: the golden photo of 2014 to 2018-10 (D-199 to D-206), built in AWS by F7, holds the purchases of the rule in force; built with the old rule, it would have to be built again.
+- **Decision**: (A) this design is merged first, documentation only, as a pre-registration: its merge date shows that the rule, the window and the criterion were fixed before the result. Then three pull requests, in parallel with F7: (1) metric and ladder, (2) the new rule in the system, (3) the single measurement, README and Grafana. F7 builds the golden photo only after (2) is merged, once, with the new rule. This phase numbers decisions from D-300, errors from E-200 and tests from T60.
+- **Alternatives considered**: (B) keep the design in the project files and put it in the repository with the first code pull request: less movement while F7 is open, but no proof that the criterion came first.
+- **Why**: chosen by Juan (with the order agreed with F7 on 2026-12-10). The photo is built once and right; the pre-registration is evidence of an honest measurement.
+- **Consequences**: F7 keeps working on what does not depend on the rule. The detail decisions of the implementation (the form of the corrections of D-303, the limit of D-304, where the result is stored) come one by one before the pull request that needs them, and every test is approved before it is written.

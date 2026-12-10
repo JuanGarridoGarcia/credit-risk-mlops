@@ -53,6 +53,8 @@ Status of every step of the playbook. Updated in every pull request.
 | | 7.2 Cloud and infrastructure as code: deployed system, on and off from T0 | Done | #35 | D-186 to D-198; the system in ECS Fargate, RDS and CloudFront, the data bucket, the workflows of on, off and expiry, the kill switch |
 | | 7.2 Cloud and infrastructure as code: deployed system, golden state | In review | PR after #35 | D-191, D-193, D-199 to D-207; E-078 to E-081; the photo of 2014 to 2018 built in five chunks, restored at each start |
 | | 7.3 Final documentation | Pending | | |
+| F7b Business value | Design (pre-registration) | In review | PR 0 of F7b | D-300 to D-308 ([business_value.md](business_value.md)); four investors, dollars and annual return, same money for all, a new buy rule, a single measurement on 2015-02 to 2015-10 with a criterion fixed in advance |
+| | Metric and ladder; new rule in the system; single measurement | Pending | PRs 1 to 3 of F7b | Before the golden photo of F7 is built |
 
 ---
 
