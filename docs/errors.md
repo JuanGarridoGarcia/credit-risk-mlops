@@ -107,6 +107,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-097](#e-097) | 2026-12-10 | 7.2 | AWS refused to reserve a run of Lambda for the kill switch: a new account has 10 in all and keeps them unreserved | Blocking |
 | [E-098](#e-098) | 2026-12-10 | 7.2 | The check after a destroy listed resources already deleted: the search by tags of AWS lags behind deletes | Major |
 | [E-099](#e-099) | 2026-12-10 | 7.2 | The hourly turn-off of GitHub runs only two or three times a day | Major |
+| [E-100](#e-100) | 2026-12-10 | 7.2 | The token of GitHub expired in the middle of a step: it lasts minutes, and each new process that talks to AWS trades it again | Blocking |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1102,6 +1103,16 @@ Date: 2026-12-10 · Step: 7.2 · Severity: major (a session could cost up to an 
 - **Cause**: GitHub runs scheduled workflows on a best-effort basis: under load it delays them, and drops the runs it cannot fit; its documentation gives no bound. D-184 took the hourly turn-off as the main way to end a session, and the kill switch (D-197) waited an hour after the end to give GitHub its chance. With GitHub this late, the kill switch was in fact the turn-off, an hour late.
 - **Fix**: the kill switch runs when the session ends, not an hour later (chosen by Juan). It stops on time everything that costs by the hour; `aws-ttl` removes what is left, which costs nothing at rest, whenever GitHub runs it. A chunk of the photo ends by its own job before its 6 hours, so the kill switch never meets a running build.
 - **Prevention**: T45.1 checks the schedule runs at the end itself. A schedule of GitHub is never the only guard of money: what must happen on time runs inside AWS.
+
+<a id="e-100"></a>
+### E-100 The token of GitHub expired in the middle of a step: it lasts minutes, and each new process that talks to AWS trades it again
+
+Date: 2026-12-10 · Step: 7.2 · Severity: blocking (no system could finish starting, and a chunk of the photo would have failed after an hour; this run cost about 0.15 USD)
+
+- **Symptom**: the third real `aws-up` (2 hours from T0, with the new buy rule of F7b) created all 113 resources of the system in 15 minutes, with no error from AWS. The next command of the same step, `terraform output`, failed: "ExpiredTokenException: Token expired". The destroy removed all 113 in 13 minutes and the check found nothing left.
+- **Cause**: `ci/aws-token.sh` asked GitHub for its token once, at the start of each step, and its comment said it was valid for an hour. The hour is that of the role AWS gives in exchange; the token of GitHub itself expires about 10 minutes after it is signed. Every new process that talks to AWS trades the token again: the second Terraform command of the step, after an apply of 15 minutes, found it expired. A long Python step would fail the same way when it renews its hour of AWS, so a chunk of the photo (6 hours) could never have finished.
+- **Fix**: `ci/aws-token.sh` writes the first token, fails the step if GitHub refuses it, and leaves a process in the background that asks for a new one every 4 minutes while the step runs (chosen by Juan). Each new token replaces the last whole, by a rename, in a folder of its own; Terraform mounts that folder, since a file mounted in Docker keeps showing its first copy (checked by hand with Docker). A new step stops the renewal of the last.
+- **Prevention**: T43.11 runs the script against a fake GitHub: the token is renewed, whole, after the command that sourced it; one renewal at a time; a refusal fails the step; Terraform mounts the folder.
 
 <a id="e-200"></a>
 ### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it

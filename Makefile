@@ -176,8 +176,11 @@ infra-drift: ## Drift of the base (T39.4): read-only plan with the role of GitHu
 
 # The system in AWS (step 7.2): Terraform with the role the workflow took through OIDC
 # (D-181), never a stored key. Run by the workflows aws-up, aws-down, aws-ttl and aws-data;
-# they set AWS_ACCOUNT_ID, AWS_ROLE_ARN and AWS_WEB_IDENTITY_TOKEN_FILE.
-TF_AWS = $(TF_RUN) -v "$$AWS_WEB_IDENTITY_TOKEN_FILE:/token:ro" -e AWS_WEB_IDENTITY_TOKEN_FILE=/token \
+# they set AWS_ACCOUNT_ID, AWS_ROLE_ARN and AWS_WEB_IDENTITY_TOKEN_FILE. The folder of the
+# token is mounted, not the file: ci/aws-token.sh renews it by renaming (E-100), and a file
+# mount would keep showing the first token, which expires in minutes.
+TF_AWS = $(TF_RUN) -v "$$(dirname "$$AWS_WEB_IDENTITY_TOKEN_FILE"):/aws-token:ro" \
+	-e AWS_WEB_IDENTITY_TOKEN_FILE="/aws-token/$$(basename "$$AWS_WEB_IDENTITY_TOKEN_FILE")" \
 	-e AWS_ROLE_ARN -e AWS_REGION=eu-north-1 -e TF_IN_AUTOMATION=1 \
 	-e TF_VAR_session -e TF_VAR_expires_at -e TF_VAR_image_tag -e TF_VAR_services_running $(TERRAFORM_IMAGE)
 TF_INIT_AWS = init -input=false -backend-config=bucket=credit-risk-tfstate-$$AWS_ACCOUNT_ID

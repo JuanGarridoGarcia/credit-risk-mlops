@@ -10,7 +10,7 @@ import json
 import re
 import subprocess
 import tomllib
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -595,3 +595,75 @@ def test_the_destroy_finds_nothing_to_do_only_without_a_state_file(
         assert "nothing to destroy" in result.stdout
     if ends:
         assert "AccessDenied" in result.stdout, "the failure to read the state is shown"
+
+
+def _running(pid: int) -> bool:
+    """Whether a process runs; one that ended but was not reaped (a zombie) does not."""
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(") ", 1)[1].split()[0] != "Z"
+    except (FileNotFoundError, IndexError):
+        return False
+
+
+# T43.11 (E-100): the token of GitHub expires in minutes, and a step can last hours.
+def test_the_token_of_github_is_renewed_in_place_while_the_step_runs(tmp_path: Path) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    counter = tmp_path / "count"
+    counter.write_text("0")
+    # A GitHub that signs a new token at each call; it can be told to refuse.
+    curl = bin_dir / "curl"
+    curl.write_text(
+        "#!/bin/sh\n"
+        f'[ -f "{tmp_path}/refuse" ] && exit 22\n'
+        f'n=$(( $(cat "{counter}") + 1 )); echo $n > "{counter}"\n'
+        'printf \'{"value": "token-%s"}\\n\' "$n"\n'
+    )
+    curl.chmod(0o755)
+    env = {
+        "PATH": f"{bin_dir}:/usr/local/bin:/usr/bin:/bin",
+        "RUNNER_TEMP": str(tmp_path),
+        "AWS_ACCOUNT_ID": "123456789012",
+        "GITHUB_RUN_ID": "1",
+        "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "t",
+        "ACTIONS_ID_TOKEN_REQUEST_URL": "https://example.invalid/?a=1",
+        "AWS_TOKEN_EVERY": "0.2",
+    }
+    script = ROOT / "ci" / "aws-token.sh"
+    folder = tmp_path / "aws-token"
+
+    def source(then: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["/bin/bash", "-c", f'. "{script}" && {then}'],
+            env=env, capture_output=True, text=True, timeout=30,
+        )  # fmt: skip
+
+    def until(condition: Callable[[], bool], what: str) -> None:
+        deadline = datetime.now(UTC) + timedelta(seconds=10)
+        while not condition():
+            assert datetime.now(UTC) < deadline, what
+
+    try:
+        first = source('echo "$AWS_WEB_IDENTITY_TOKEN_FILE"; cat "$AWS_WEB_IDENTITY_TOKEN_FILE"')
+        assert first.returncode == 0, first.stderr
+        assert first.stdout.split() == [str(folder / "token"), "token-1"]
+        # The renewal goes on after the command that sourced it, and replaces the token whole.
+        until(lambda: (folder / "token").read_text().strip() != "token-1", "never renewed")
+        assert (folder / "token").read_text().startswith("token-")
+        # A new step replaces the renewal of the last: one at a time.
+        old = int((folder / "renewal.pid").read_text())
+        assert _running(old)
+        assert source("true").returncode == 0
+        assert int((folder / "renewal.pid").read_text()) != old
+        until(lambda: not _running(old), "the renewal of the last step still runs")
+        # A token GitHub refuses at the start fails the step.
+        (tmp_path / "refuse").touch()
+        assert source("true").returncode != 0
+    finally:
+        pid = folder / "renewal.pid"
+        if pid.exists() and _running(int(pid.read_text())):
+            subprocess.run(["kill", pid.read_text().strip()], check=False)
+    # Terraform sees the folder, not the file: a file mounted in Docker keeps its first copy.
+    tf_aws = (ROOT / "Makefile").read_text().split("\nTF_AWS = ")[1].split("$(TERRAFORM_IMAGE)")[0]
+    assert '"$$(dirname "$$AWS_WEB_IDENTITY_TOKEN_FILE"):/aws-token:ro"' in tf_aws
+    assert '"$$AWS_WEB_IDENTITY_TOKEN_FILE:' not in tf_aws
