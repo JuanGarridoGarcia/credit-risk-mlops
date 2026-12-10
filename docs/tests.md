@@ -47,6 +47,9 @@ Every test of the project, what it checks, where it lives and where it runs. Jua
 - [T37 Continuous integration](#t37-continuous-integration)
 - [T38 End to end and reproducibility](#t38-end-to-end-and-reproducibility)
 - [T39 Base of the AWS account](#t39-base-of-the-aws-account)
+- [T60 Cash flows and annual return](#t60-cash-flows-and-annual-return)
+- [T61 The four investors and the cap](#t61-the-four-investors-and-the-cap)
+- [T62 Uncertainty and the criterion to win](#t62-uncertainty-and-the-criterion-to-win)
 - [Change history](#change-history)
 
 ## How tests are organised
@@ -124,6 +127,9 @@ Changing what an approved test checks needs Juan's approval again. B6 fails if a
 | T43 Turning the system on and off | F7, step 7.2, PR 2a (T43.8 in PR 2b) | 8 | 2026-12-01 | [technical.md, step 7.2](technical.md#step-72-cloud-and-infrastructure-as-code-the-system) |
 | T45 The kill switch | F7, step 7.2, PR 2a | 2 | 2026-12-01 (T44.1 to T44.5 and T45.3 too, to run in AWS) | [technical.md, step 7.2](technical.md#step-72-cloud-and-infrastructure-as-code-the-system) |
 | T46 The photo of the system | F7, step 7.2, PR 2b | 11 | 2026-12-01 (T47.1 to T47.3 too, to run in AWS) | [technical.md, step 7.2](technical.md#step-72-the-photo-of-the-system) |
+| T60 Cash flows and annual return | F7b, pull request 1 | 7 | 2026-12-10 | [business_value.md](business_value.md) |
+| T61 The four investors and the cap | F7b, pull request 1 | 7 | 2026-12-10 | [business_value.md](business_value.md) |
+| T62 Uncertainty and the criterion to win | F7b, pull request 1 | 6 | 2026-12-10 | [business_value.md](business_value.md) |
 | **Total** | | **299** | | |
 
 ## B Foundations
@@ -762,6 +768,47 @@ These are approved (2026-12-01) and run by hand or by workflow against the real 
 - **T47.2** `aws-up` with `golden` leaves the system healthy at 2018-10, with the champions and the alerts of the photo; the time of the restore is measured (above 30 minutes, D-200 is discussed again).
 - **T47.3** Advancing 2018-11 live works, and its time is measured; the aim is 5 to 10 minutes (with the clock of a demo, 1 vCPU, D-205).
 
+## T60 Cash flows and annual return
+
+F7b, pull request 1 of the business value (D-301; cash flows of each note reconstructed from its totals and the date of its last payment). Unit tests on made-up loans, in `credit_risk.value`.
+
+| ID | What it checks | Functions | Kind | Runs in |
+|---|---|---|---|---|
+| T60.1 | A loan paid on schedule, by hand: 36 equal instalments that add up to what it received; the monthly rate of return is exactly the interest rate over 12 | `tests/unit/test_value.py::test_a_loan_paid_on_schedule_returns_its_rate` | Unit | CI, image |
+| T60.2 | A prepaid loan: instalments up to `last_pymnt_d`, the rest in that month; they add up to what it received; paying off exactly what was owed earns the loan's rate | `tests/unit/test_value.py::test_a_prepaid_loan` | Unit | CI, image |
+| T60.3 | A defaulted loan with recoveries and collection fee: instalments up to the last payment, recoveries less the fee in `last_pymnt_d` + 5; the totals add up; the rate of return by hand | `tests/unit/test_value.py::test_a_defaulted_loan_with_recoveries` | Unit | CI, image |
+| T60.4 | A loan that never paid: recoveries in the month of issue + 5 (the rule of the data audit); with no recoveries, a return of -100% without error | `tests/unit/test_value.py::test_a_loan_that_never_paid` | Unit | CI, image |
+| T60.5 | A portfolio: the flows of several notes are added by month; money left idle by a shortfall of K goes out in its month and comes back unchanged at the end, so it earns zero (D-302) | `tests/unit/test_value.py::test_a_portfolio_adds_notes_by_month_and_idle_money_earns_zero` | Unit | CI, image |
+| T60.6 | Dollars by hand: 100,000 x annual return, and the headline = 100,000 x (annual return of the model - annual return of the grade) | `tests/unit/test_value.py::test_dollars_on_the_reference_portfolio` | Unit | CI, image |
+| T60.7 | Consistency with F3: on made-up loans, the reconstructed flows of every note add up to what `business.received` computes, so the total return of F3 is unchanged | `tests/unit/test_value.py::test_the_reconstructed_flows_add_up_to_what_f3_received` | Unit | CI, image |
+
+## T61 The four investors and the cap
+
+F7b, pull request 1 of the business value (D-300, D-302, D-304, D-310). Unit tests on made-up loans, in `credit_risk.value`.
+
+| ID | What it checks | Functions | Kind | Runs in |
+|---|---|---|---|---|
+| T61.1 | The threshold of a month, by hand: the score of the K-th (this month's K) eligible loan of the month before; with fewer than K, everything passes | `tests/unit/test_value.py::test_the_threshold_comes_from_the_month_before` | Unit | CI, image |
+| T61.2 | Buying: loans at or above the threshold in id order up to K, never more; changing the scores or outcomes of later months changes no purchase of the month (no look ahead) | `tests/unit/test_value.py::test_buying_in_listing_order_up_to_k_and_never_looking_ahead` | Unit | CI, image |
+| T61.3 | The random investor: the same seed buys the same, another seed something else; where the PD is informative, its default rate is within tolerance of the whole population's | `tests/unit/test_value.py::test_the_random_investor` | Unit | CI, image |
+| T61.4 | The oracle takes the K loans of the month with the highest realised return; on made-up loans it earns at least as much as any other investor every month | `tests/unit/test_value.py::test_the_oracle_is_a_ceiling` | Unit | CI, image |
+| T61.5 | Same rules: grade and model go through the same functions of buying, only their scores differ; the four investors buy only from one set of eligible loans (covered, D-070) | `tests/unit/test_value.py::test_grade_and_model_play_by_the_same_rules` | Unit | CI, image |
+| T61.6 | Shortfall of K (D-310) by hand: computed from counts only (the function takes no outcomes); flags a mean shortfall above 5% and a gap of money invested between model and grade above 2%; the fallback aims at 1.1 x K and still stops at K | `tests/unit/test_value.py::test_the_shortfall_of_k_uses_counts_only` | Unit | CI, image |
+| T61.7 | The ladder on made-up loans where the PD is informative: oracle above model, model above random; the share of the ceiling captured, (model - random) / (oracle - random), by hand | `tests/unit/test_value.py::test_the_ladder_on_made_up_loans` | Unit | CI, image |
+
+## T62 Uncertainty and the criterion to win
+
+F7b, pull request 1 of the business value (D-306). Unit tests on made-up loans, in `credit_risk.value`.
+
+| ID | What it checks | Functions | Kind | Runs in |
+|---|---|---|---|---|
+| T62.1 | The bootstrap draws loans only within each month (each resample keeps the count of every month); seeded, two runs give the same; 1,000 resamples | `tests/unit/test_value.py::test_the_bootstrap_resamples_within_each_month` | Unit | CI, image |
+| T62.2 | In every resample the purchases are made again with the thresholds and K fixed (not computed again from the resample) | `tests/unit/test_value.py::test_thresholds_and_k_stay_fixed_in_every_resample` | Unit | CI, image |
+| T62.3 | When model and grade score alike, the interval of the annual difference contains zero; when the model is clearly better, it is above zero | `tests/unit/test_value.py::test_the_interval_of_the_difference` | Unit | CI, image |
+| T62.4 | Months won by hand: a month counts when the annual return of the model's purchases beats the grade's; a tie does not count | `tests/unit/test_value.py::test_months_won_by_hand` | Unit | CI, image |
+| T62.5 | The verdict by hand: interval above zero and 5 of 9 months is "wins"; interval above zero with 4 months, an interval touching zero with 9 months, and neither, are "no evidence of improvement" | `tests/unit/test_value.py::test_the_verdict_by_hand` | Unit | CI, image |
+| T62.6 | Only the model against the grade has a verdict; random, oracle, the caps of 5% and 20% and the ranking by PD give numbers without one | `tests/unit/test_value.py::test_only_model_against_grade_has_a_verdict` | Unit | CI, image |
+
 ## Change history
 
 | Date | Test | Change | Why |
@@ -832,3 +879,4 @@ These are approved (2026-12-01) and run by hand or by workflow against the real 
 | 2026-12-07 | T38.5 | It no longer compares the hash of the file `features.parquet`, which holds the version of Polars that wrote it and changed with Polars 2.2.0 while the data stayed the same; the version, which is the hash of the rows, still proves the training set is the same | [E-089](errors.md#e-089). Approved by Juan |
 | 2026-12-10 | T39.2 | The plan role and the apply role trust the subject of the tokens of GitHub with the fixed numbers of the owner and of the repository (`repo:JuanGarridoGarcia@93251195/credit-risk-mlops@1465395100:...`), as GitHub writes it; the two checks of the conditions ask for that text. What they check is otherwise unchanged | [E-093](errors.md#e-093). Approved by Juan |
 | 2026-12-10 | T43.9 | Written. `aws-data` failed on its first real run: `make data` calls `kaggle`, which is only in the group `notebooks`, and the workflow installed the default groups (E-094). Fails on the workflow before the fix, passes after | [E-094](errors.md#e-094). Approved by Juan |
+| 2026-12-10 | T60.1 to T62.6 | Written (F7b, business value: cash flows and annual return, the four investors and the cap, uncertainty and the criterion to win) | [D-300](decisions.md#d-300) to [D-311](decisions.md#d-311). Approved by Juan |

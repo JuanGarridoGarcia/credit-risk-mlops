@@ -109,8 +109,8 @@ Choosing this window is not looking ahead. The simulated investor decides each m
 
 | PR | Content |
 |---|---|
-| 0 | This design, documentation only (pre-registration) |
-| 1 | The metric and the ladder: dollars and IRR, the random and oracle investors, the bootstrap and the criterion, on the old rule first |
+| 0 | This design (pre-registration), with pull request 1 in the same pull request at Juan's request |
+| 1 | The metric and the ladder in `credit_risk.value`: dollars and IRR, the four investors and the monthly threshold, the shortfall of K, the bootstrap and the criterion (tests T60 to T62) |
 | 2 | The new rule in the system: corrected expected return estimated at each training, the monthly threshold, the API, the simulated investor, the buy rule in MLflow |
 | 3 | The single measurement on 2015-02 to 2015-10, the README, the Grafana panel |
 
@@ -134,4 +134,4 @@ Decided by Juan on 2026-12-10, one at a time, after the nine above:
 - [D-310](decisions.md#d-310), the shortfall of K: the mean monthly shortfall of each investor at most 5%, and the money invested by model and grade within 2%. If either fails, the threshold aims at 1.1 x K (buying still stops at K) and the check is made again. Both checks use scores and counts only, never returns.
 - [D-311](decisions.md#d-311), where the result lives: a table `monitoring.business` filled by the monthly flow (purchases, money, return observed so far and shortfall, by cohort and investor) for Grafana; a single command `make business-value` for the final measurement with the final outcomes, writing an MLflow run and `reports/business_value/result.json`, versioned in the repository, which the README and the F8 demo read (a test checks they match).
 
-The tests come next, block T60 onwards, each approved by Juan before it is written.
+The tests of pull request 1, T60 to T62, were approved by Juan on 2026-12-10 before being written ([tests.md](tests.md)).

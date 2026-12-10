@@ -54,7 +54,8 @@ Status of every step of the playbook. Updated in every pull request.
 | | 7.2 Cloud and infrastructure as code: deployed system, golden state | In review | PR after #35 | D-191, D-193, D-199 to D-207; E-078 to E-081; the photo of 2014 to 2018 built in five chunks, restored at each start |
 | | 7.3 Final documentation | Pending | | |
 | F7b Business value | Design (pre-registration) | In review | PR 0 of F7b | D-300 to D-311 ([business_value.md](business_value.md)); four investors, dollars and annual return, same money for all, a new buy rule, a single measurement on 2015-02 to 2015-10 with a criterion fixed in advance |
-| | Metric and ladder; new rule in the system; single measurement | Pending | PRs 1 to 3 of F7b | Before the golden photo of F7 is built |
+| | Metric and ladder | In review | PR 0 of F7b, with the design | `credit_risk.value`, tests T60 to T62 |
+| | New rule in the system; single measurement | Pending | PRs 2 and 3 of F7b | Before the golden photo of F7 is built |
 
 ---
 
@@ -609,6 +610,7 @@ promote: noise, segments (with margins, D-093), signs, battery (PD only)
 | `explain.py` | The explanation of each PD: base value, one contribution per feature, the four main reasons (D-083); global importance |
 | `card.py` | The model card of every registered version (D-095) |
 | `business.py` | Buy rule, budget, choice of the minimum and realised return (D-084, D-085, D-096) |
+| `value.py` | F7b business value: reconstructed cash flows of each note and annual return, the four investors and the monthly threshold, the shortfall of K, the paired bootstrap within months and the verdict (D-300 to D-311) |
 | `tracking.py` | Run records and their check (D-079); the MLflow server of compose |
 | `registry.py` | Storing, registering, promotion, alert and rollback (D-082, D-090) |
 | `pipeline.py` | `make train T=YYYY-MM`: the newest training set version at T, both targets, register and promote |
