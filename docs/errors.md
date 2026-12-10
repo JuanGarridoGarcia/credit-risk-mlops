@@ -101,6 +101,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-091](#e-091) | 2026-12-09 | 7.2 | Dependabot refused the grouped configuration: a limit of pull requests set on an ecosystem, not on its group | Minor |
 | [E-092](#e-092) | 2026-12-09 | 7.2 | The weekly update of the Python packages by Dependabot failed every week since 2026-12-01: `boto3` cannot move alone | Minor |
 | [E-093](#e-093) | 2026-12-10 | 7.2 | GitHub could not enter AWS: its tokens name the owner and the repository with their numbers, and the roles expected the names alone | Blocking |
+| [E-094](#e-094) | 2026-12-10 | 7.2 | `aws-data` could not download the source: the command line of Kaggle is not in the default dependency groups | Minor |
 
 ## Errors
 
@@ -1033,3 +1034,13 @@ Date: 2026-12-10 · Step: 7.2 · Severity: blocking (no workflow could reach AWS
 - **Cause**: CloudTrail of the account showed the subject of the token: `repo:JuanGarridoGarcia@93251195/credit-risk-mlops@1465395100:ref:refs/heads/main`. GitHub writes the fixed number of the owner and of the repository after each name; the roles asked for `repo:JuanGarridoGarcia/credit-risk-mlops:...` (D-181), so the condition never matched. The tests of T39.2 simulate AWS and checked the condition against the same text, so they could not see it.
 - **Fix**: both roles ask for the subject with the numbers (chosen by Juan over accepting both forms, which would let a repository created later with the same name enter). The numbers never change nor are reused. T39.2 checks the new text. `bootstrap.sh` runs again from CloudShell to change the two roles.
 - **Prevention**: `infra-drift` is the real check of the entry of GitHub and runs every Monday. When a role of GitHub is refused, CloudTrail (`lookup-events` with `AssumeRoleWithWebIdentity`) shows the subject the token brought.
+
+<a id="e-094"></a>
+### E-094 `aws-data` could not download the source: the command line of Kaggle is not in the default dependency groups
+
+Date: 2026-12-10 · Step: 7.2 · Severity: minor (no cost: only the data bucket was created, which costs nothing by the hour)
+
+- **Symptom**: the first run of `aws-data` (started by Claude with Juan's approval) created the data bucket and then stopped at `make data`: "Failed to spawn: kaggle". Its alert opened issue #58 with the generic text of the workflows of the system ("the system may still be on"); nothing was on.
+- **Cause**: `make data` runs `kaggle` through uv, and `kaggle` is only in the dependency group `notebooks` (D-024). The workflow installed the default groups (`uv sync --frozen`). Locally and in the reproducibility check `make install` installs every group, so it always worked there; `aws-data` had never run, as the AWS account did not exist yet, and T43.7 reads what the workflow does with the file, not what it installs.
+- **Fix**: `aws-data` installs the group `notebooks` too (`uv sync --frozen --group notebooks`), as the workflow of the notebooks does.
+- **Prevention**: T43.9 checks that every workflow that runs `make data` first installs a group that holds `kaggle`, read from `pyproject.toml`.
