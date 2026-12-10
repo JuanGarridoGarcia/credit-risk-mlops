@@ -104,6 +104,8 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-094](#e-094) | 2026-12-10 | 7.2 | `aws-data` could not download the source: the command line of Kaggle is not in the default dependency groups | Minor |
 | [E-095](#e-095) | 2026-12-10 | 7.2 | The plan of the system could not read the boundary of the base: by its name Terraform lists every policy, which the apply role may not do | Blocking |
 | [E-096](#e-096) | 2026-12-10 | 7.2 | The destroy of a system never created failed: without a state file, `terraform state list` is an error, not an empty list | Major |
+| [E-097](#e-097) | 2026-12-10 | 7.2 | AWS refused to reserve a run of Lambda for the kill switch: a new account has 10 in all and keeps them unreserved | Blocking |
+| [E-098](#e-098) | 2026-12-10 | 7.2 | The check after a destroy listed resources already deleted: the search by tags of AWS lags behind deletes | Major |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1070,6 +1072,26 @@ Date: 2026-12-10 · Step: 7.2 · Severity: major (nothing was on, but the hourly
 - **Fix**: only the message "No state file was found" means "nothing to destroy"; any other failure to read the state (no access, no network, a lock) still stops the recipe with its message, so a system that is on is never taken for off. Checked by hand with the four cases: no state, empty state, state with resources, access denied.
 - **Prevention**: T43.10 runs the text of the recipe with Terraform replaced, in the four cases above. The check after every destroy (T43.4) still looks for anything left, by its tags, whatever the state says.
 
+<a id="e-097"></a>
+### E-097 AWS refused to reserve a run of Lambda for the kill switch: a new account has 10 in all and keeps them unreserved
+
+Date: 2026-12-10 · Step: 7.2 · Severity: blocking (no system could start; the run destroyed what it had created, at a cost of cents)
+
+- **Symptom**: the second real `aws-up` (2 hours from T0, started by Claude with Juan's approval) created 63 of its 113 resources in a minute and stopped: "Specified ReservedConcurrentExecutions for function decreases account's UnreservedConcurrentExecution below its minimum value of [10]". Its destroy on failure removed all 63.
+- **Cause**: the kill switch (D-197) reserved one concurrent run of Lambda, so that two copies never ran at once. AWS gives a new account 10 concurrent runs of Lambda in all, not the 1,000 of the documentation, and always keeps 10 of them unreserved, so nothing can be reserved. The tests of Terraform simulate AWS and cannot see the limits of an account.
+- **Fix**: the kill switch reserves nothing (chosen by Juan). Two runs at once are harmless: each one only stops or deletes what is still there, and a resource already gone does not stop the rest (T45.2).
+- **Prevention**: T42.8 checks the function reserves no concurrency. The limits of a real account are seen only by the first real runs (T44, T47), each new one documented here.
+
+<a id="e-098"></a>
+### E-098 The check after a destroy listed resources already deleted: the search by tags of AWS lags behind deletes
+
+Date: 2026-12-10 · Step: 7.2 · Severity: major (no cost, but every turn off would end in a false alarm, and a real one could be missed among them)
+
+- **Symptom**: after the destroy of E-097 ("63 destroyed"), the check that nothing is left (T43.4) listed 14 rules of security groups, one security group and the ECS cluster, all with the tags of the system, and opened the alert. `aws-down`, run 3 minutes later, listed the same. The checks by kind (NAT, address, database, load balancer, active cluster) found nothing.
+- **Cause**: the log of Terraform shows each of them destroyed, and the VPC with them. The check searches by tags through the Resource Groups Tagging API, which is eventually consistent: it keeps listing a deleted resource for a while (minutes or more; AWS gives no bound), and an ECS cluster or a task definition that is INACTIVE keeps its tags. The test with moto could not see it, as moto answers the search from what exists.
+- **Fix**: each resource the search finds is asked again to its own service (EC2 for the network, ECS, the load balancer, Lambda, Parameter Store), and dropped only when that service says it is gone or INACTIVE. A kind the check does not know how to ask, or an answer that is not "not found", still counts as left, so nothing real is ever dropped (chosen by Juan).
+- **Prevention**: T43.4 runs the check with a search that still lists deleted resources: those its service has deleted are dropped, what still exists and what cannot be asked stays.
+
 <a id="e-200"></a>
 ### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it
 
@@ -1099,4 +1121,3 @@ Date: 2026-12-10 · Step: F7b (PR #60) · Severity: major (it would have changed
 - **Cause**: the measurement (and the monthly table, `monitoring/ladder.py`) built its set of loans only from those with a known outcome, and then bought in id order up to K inside that set. A loan bought that month but still without an outcome was missing, so the next loans in id order took its place: the investors bought loans they never bought.
 - **Fix**: each investor decides on every eligible loan of the month, exactly as the system did; only then are the notes whose outcome is not known set aside, counted as idle money (D-314). The interval of the headline still comes from the bootstrap of the loans with a known outcome (0.1% are missing in the holdout).
 - **Prevention**: the integrity check that raised it stays inside the measurement: the threshold of the system must give back exactly its purchases, or nothing is measured.
-
