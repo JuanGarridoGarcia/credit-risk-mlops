@@ -27,6 +27,7 @@ import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from datetime import date
 from typing import Annotated, Any, Final
 
 import psycopg
@@ -308,7 +309,16 @@ def create_app(
         if champions.threshold is None or champions.rule_version is None:
             return lambda _month: None
         versions = (champions.pd_version, champions.lgd_version, champions.rule_version)
-        return lambda month: store.threshold(month, *versions)
+
+        def cut(month: date) -> float | None:
+            try:
+                return store.threshold(month, *versions)
+            except (psycopg.OperationalError, PoolTimeout) as error:
+                # As when saving (T18.6): with no database, nothing is predicted.
+                log.error("database unavailable: %r", error)
+                raise HTTPException(503, "database unavailable: nothing was predicted") from error
+
+        return cut
 
     def save(request: Request, row: RequestRow, scored: list[Any]) -> list[Answer]:
         row.latency_ms = (time.perf_counter() - request.state.started) * 1000

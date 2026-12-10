@@ -210,11 +210,14 @@ def returns(
     )
     market = Market(frame, flows, [cohort], {cohort: k})
     cuts = _cuts(conn, cohort, versions)
-    bought = {name: market.bought(name, {cohort: cuts[name][0]}) for name in COUNTERFACTUAL}
-    mine = set(purchased(conn, cohort))
-    bought[MODEL] = market.loans.filter(pl.col("id").is_in(list(mine))).select(
-        "id", "issue_d", "row", pl.col(MODEL).alias("score")
-    )
+    # Each investor decides on every eligible loan, as it did that month; only then are the
+    # notes whose outcome is not known left out (counted as idle money).
+    bought = {}
+    for name in COUNTERFACTUAL:
+        month = loans.select("id", pl.col(name).alias("score"))
+        decided = fill(month, cuts[name][0], k)["id"].to_list()
+        bought[name] = market.holding(decided, name)
+    bought[MODEL] = market.holding(purchased(conn, cohort), MODEL)
     bought[ORACLE] = oracle(market.scored(ORACLE), [cohort], {cohort: k})
     rates = {name: float(market.rate(b)) for name, b in bought.items()}
     if any(np.isnan(v) for v in rates.values()):

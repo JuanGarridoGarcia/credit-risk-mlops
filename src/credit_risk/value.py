@@ -378,6 +378,12 @@ class Market:
     def bought(self, name: str, cuts: Mapping[date, float]) -> pl.DataFrame:
         return buy_by_threshold(self.scored(name), cuts, self.k)
 
+    def holding(self, ids: Sequence[int], name: str = MODEL) -> pl.DataFrame:
+        """The loans of the market among ``ids``, as :meth:`bought` gives them: the notes
+        bought that the market knows the outcome of. A note bought whose outcome is not
+        known counts as idle money (D-314)."""
+        return self.scored(name).filter(pl.col("id").is_in(list(ids)))
+
     def rate(self, bought: pl.DataFrame, months: Sequence[date] | None = None) -> float:
         """Annual return of ``bought`` with the idle money of ``months`` (all by default)."""
         months = self.months if months is None else months

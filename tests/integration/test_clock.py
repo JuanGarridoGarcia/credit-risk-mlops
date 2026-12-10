@@ -747,8 +747,11 @@ def test_the_command_line_writes_the_summary_the_exam_and_only_the_tables(
 
 
 def _invested(story: Story) -> list[date]:
+    """The months the story itself invested (other tests of the module replay more)."""
+    lived = {_month(p) for p in story.summaries}
     with psycopg.connect(story.conninfo) as conn:
-        return [r[0] for r in conn.execute("SELECT month FROM sim.invested ORDER BY month")]
+        rows = conn.execute("SELECT month FROM sim.invested ORDER BY month").fetchall()
+    return [r[0] for r in rows if r[0] in lived]
 
 
 def _served(conn: psycopg.Connection[Any], month: date) -> tuple[str, str, str]:
@@ -811,37 +814,35 @@ def test_every_month_after_t0_is_held_against_the_threshold_of_the_month_before(
 # T64.2
 def test_a_new_pair_gets_thresholds_of_its_own_and_the_old_ones_stay(story: Story) -> None:
     last = _invested(story)[-1]
+    query = "SELECT * FROM serving.thresholds ORDER BY 1, 2, 3, 4, 5"
+    pd_name, rule_name = f"{story.prefix}pd", f"{story.prefix}{buy_rule.NAME}"
     with psycopg.connect(story.conninfo, autocommit=True) as conn:
-        before = conn.execute("SELECT * FROM serving.thresholds ORDER BY 1, 2, 3, 4, 5").fetchall()
-        # The same month again with the same champions: nothing new, nothing changed.
+        # The champions now (other tests of the module may have retrained), then the same
+        # month again with the same champions: nothing new, nothing changed.
         thresholds.ensure(conn, last, story.prefix)
-        assert (
-            conn.execute("SELECT * FROM serving.thresholds ORDER BY 1, 2, 3, 4, 5").fetchall()
-            == before
-        )
-        versions = _served(conn, last)
-        pd_name = f"{story.prefix}pd"
-        source = MlflowClient().get_model_version(pd_name, versions[0])
+        before = conn.execute(query).fetchall()
+        thresholds.ensure(conn, last, story.prefix)
+        assert conn.execute(query).fetchall() == before
+        pd_now, rule_now = registry.champion(pd_name), registry.champion(rule_name)
+        assert pd_now is not None
+        assert rule_now is not None
+        source = MlflowClient().get_model_version(pd_name, pd_now)
         new_pd = registry.register(pd_name, str(source.run_id), str(source.source))
-        rule_name = f"{story.prefix}{buy_rule.NAME}"
-        rule_before = registry.champion(rule_name)
         MlflowClient().set_registered_model_alias(pd_name, registry.CHAMPION, new_pd)
         try:
-            old = buy_rule.load(rule_name, versions[2])
+            old = buy_rule.load(rule_name, rule_now)
             new_rule = buy_rule.register(
                 replace(old, pd_version=new_pd), prefix=story.prefix, commit="e" * 40, seed=0
             )
             MlflowClient().set_registered_model_alias(rule_name, registry.CHAMPION, new_rule)
             made = thresholds.ensure(conn, last, story.prefix)
             assert {(r.pd_version, r.rule_version) for r in made} == {(new_pd, new_rule)}
-            after = conn.execute("SELECT * FROM serving.thresholds ORDER BY 1, 2, 3, 4, 5")
-            rows = after.fetchall()
+            rows = conn.execute(query).fetchall()
             assert [r for r in rows if r[2] != new_pd] == before
             assert len(rows) == len(before) + 3
         finally:
-            MlflowClient().set_registered_model_alias(pd_name, registry.CHAMPION, versions[0])
-            assert rule_before is not None
-            MlflowClient().set_registered_model_alias(rule_name, registry.CHAMPION, rule_before)
+            MlflowClient().set_registered_model_alias(pd_name, registry.CHAMPION, pd_now)
+            MlflowClient().set_registered_model_alias(rule_name, registry.CHAMPION, rule_now)
 
 
 # T65.2
@@ -927,9 +928,10 @@ def test_a_matured_cohort_gets_the_returns_of_the_four_with_what_was_known_then(
 
 
 def _measured_months(story: Story) -> list[date]:
+    lived = set(_invested(story))
     with psycopg.connect(story.conninfo) as conn:
         rows = conn.execute("SELECT DISTINCT month FROM monitoring.business_scores ORDER BY 1")
-        return [r[0] for r in rows]
+        return [r[0] for r in rows if r[0] in lived]
 
 
 def _prepared(story: Story) -> Any:

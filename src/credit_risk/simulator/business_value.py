@@ -32,6 +32,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Final
 
+import numpy as np
 import polars as pl
 import psycopg
 from psycopg import Connection
@@ -48,10 +49,13 @@ from credit_risk.value import (
     RANDOM,
     REFERENCE,
     RESAMPLES,
+    Comparison,
     Market,
     annual,
     buy_by_threshold,
+    headline,
     monthly_irr,
+    months_won,
     note_flows,
     oracle,
     portfolio_flows,
@@ -148,6 +152,37 @@ def counts(loans: pl.DataFrame, cut: Mapping[str, Mapping[date, float]],
     return out
 
 
+def decide(
+    loans: pl.DataFrame, cut: Mapping[str, Mapping[date, float]], k: Mapping[date, int]
+) -> dict[str, list[int]]:
+    """The loans each investor bought, decided on every eligible loan as the system did; the
+    model's are its purchases, and its threshold must give them back (T66.2)."""
+    out = {}
+    for name in (MODEL, GRADE, RANDOM):
+        scored = loans.select("id", "issue_d", pl.col(name).alias("score"))
+        out[name] = buy_by_threshold(scored, cut[name], k)["id"].to_list()
+    mine = loans.filter(pl.col("bought"))["id"].to_list()
+    if sorted(out[MODEL]) != sorted(mine):
+        raise ValueError("the thresholds of the system do not give back what it bought")
+    return out
+
+
+def compare(
+    market: Market,
+    bought: Mapping[str, pl.DataFrame],
+    cut: Mapping[str, Mapping[date, float]],
+    resamples: int,
+    seed: int,
+) -> Comparison:
+    """The headline (D-306): the difference of what model and grade bought, its interval by
+    the bootstrap of the loans whose outcome is known, and the months won."""
+    difference = market.rate(bought[MODEL]) - market.rate(bought[GRADE])
+    draws = market.bootstrap(cut, resamples, seed)
+    low, high = (float(q) for q in np.percentile(draws, [2.5, 97.5]))
+    won = months_won(market.by_month(bought[MODEL]), market.by_month(bought[GRADE]))
+    return Comparison(difference, low, high, won, len(market.months), headline(difference, 0.0))
+
+
 # ---------------------------------------------------------------- the final outcomes
 
 
@@ -216,13 +251,11 @@ def measure(
     unresolved = loans.height - known.height
     market = Market(known.select("id", "issue_d", MODEL, GRADE, RANDOM, ORACLE), flows,
                     window, k)  # fmt: skip
-    bought = {name: market.bought(name, cut[name]) for name in (MODEL, GRADE, RANDOM)}
-    mine = set(known.filter(pl.col("bought"))["id"].to_list())
-    if set(bought[MODEL]["id"].to_list()) != mine:
-        raise ValueError("the thresholds of the system do not give back what it bought")
+    decided = decide(loans, cut, k)
+    bought = {name: market.holding(ids, name) for name, ids in decided.items()}
     bought[ORACLE] = oracle(market.scored(ORACLE), window, k)
     investors = {name: asdict(market.investor(name, b)) for name, b in bought.items()}
-    comparison = market.compare(cut, resamples, seed)
+    comparison = compare(market, bought, cut, resamples, seed)
     by_month = {name: market.by_month(bought[name]) for name in (MODEL, GRADE)}
     return {
         **result,
@@ -265,9 +298,9 @@ def observed(
     found = [m for m in months if m in k]
     market = Market(known.select("id", "issue_d", MODEL, GRADE, RANDOM, ORACLE), flows,
                     found, k)  # fmt: skip
-    out = {}
-    for name in (MODEL, GRADE, RANDOM):
-        rates = market.by_month(market.bought(name, cut[name]))
+    out: dict[str, Any] = {}
+    for name, ids in decide(loans, cut, k).items():
+        rates = market.by_month(market.holding(ids, name))
         out[name] = {m.isoformat(): v for m, v in rates.items()}
     left = loans.group_by("issue_d").len().join(known.group_by("issue_d").len(), on="issue_d",
                                                  how="left", suffix="_known")  # fmt: skip
