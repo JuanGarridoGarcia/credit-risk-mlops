@@ -104,6 +104,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-094](#e-094) | 2026-12-10 | 7.2 | `aws-data` could not download the source: the command line of Kaggle is not in the default dependency groups | Minor |
 | [E-095](#e-095) | 2026-12-10 | 7.2 | The plan of the system could not read the boundary of the base: by its name Terraform lists every policy, which the apply role may not do | Blocking |
 | [E-096](#e-096) | 2026-12-10 | 7.2 | The destroy of a system never created failed: without a state file, `terraform state list` is an error, not an empty list | Major |
+| [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 
 ## Errors
 
@@ -1066,3 +1067,14 @@ Date: 2026-12-10 · Step: 7.2 · Severity: major (nothing was on, but the hourly
 - **Cause**: `make aws-system-destroy` first asks Terraform which resources the state holds, and destroys only if there are any. A system whose plan failed never wrote its state, and for a missing state file `terraform state list` ends with an error, not with an empty list. The recipe treated every error as a failure. Every earlier test of the recipe had a state to read. And `aws-up` writes the end of the session before the plan (T43.3, D-184), so `aws-ttl` would try to turn off that session every hour after its end and fail the same way.
 - **Fix**: only the message "No state file was found" means "nothing to destroy"; any other failure to read the state (no access, no network, a lock) still stops the recipe with its message, so a system that is on is never taken for off. Checked by hand with the four cases: no state, empty state, state with resources, access denied.
 - **Prevention**: T43.10 runs the text of the recipe with Terraform replaced, in the four cases above. The check after every destroy (T43.4) still looks for anything left, by its tags, whatever the state says.
+
+<a id="e-200"></a>
+### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it
+
+Date: 2026-12-10 · Step: F7b (PR #60) · Severity: minor
+
+- **Symptom**: the job `image (unit tests on the installed package)` of PR #60 failed: T65.5 reads `grafana/dashboards/business.json`, and in the test image there was no such folder. In the cloud machine it passed, because there the tests run from the repository.
+- **Cause**: the same family as E-063, E-069, E-071 and E-073: a new unit test reads a file of the repository that the test stage does not copy. T66.5 would have met the same with `reports/business_value/result.json` once the result exists.
+- **Fix**: `.dockerignore` lets in `grafana/dashboards/` and `reports/business_value/` (kept in git by an empty `.gitkeep` until the result exists), and the test stage copies both, with a comment naming the tests that read them. They never reach the images that are shipped.
+- **Prevention**: the job `image` caught it before the merge, as designed (D-174). The rule of E-073 stands: a new unit test that reads a file of the repository must add it to the test stage.
+
