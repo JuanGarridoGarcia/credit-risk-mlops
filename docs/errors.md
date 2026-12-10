@@ -100,6 +100,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-090](#e-090) | 2026-12-09 | 7.2 | Trivy stopped the publication of main: a new vulnerability in the glibc of the Python base image | Minor |
 | [E-091](#e-091) | 2026-12-09 | 7.2 | Dependabot refused the grouped configuration: a limit of pull requests set on an ecosystem, not on its group | Minor |
 | [E-092](#e-092) | 2026-12-09 | 7.2 | The weekly update of the Python packages by Dependabot failed every week since 2026-12-01: `boto3` cannot move alone | Minor |
+| [E-093](#e-093) | 2026-12-10 | 7.2 | GitHub could not enter AWS: its tokens name the owner and the repository with their numbers, and the roles expected the names alone | Blocking |
 
 ## Errors
 
@@ -1022,3 +1023,13 @@ Date: 2026-12-09 · Step: 7.2 · Severity: minor (no update was lost but `boto3`
 - **Cause**: `boto3` entered as a direct dependency with the storage in S3 (D-194), next to `s3fs`. Each `boto3` asks for the `botocore` of its own release, and `s3fs`, through `aiobotocore`, allows only a narrow range of `botocore`. So `boto3` can move only when `aiobotocore` moves; Dependabot tries to move it alone and uv finds no solution.
 - **Fix**: Dependabot no longer proposes `boto3` (an `ignore` with its reason in `.github/dependabot.yml`, chosen by Juan). When Dependabot moves `s3fs`, uv moves `boto3` with it in the same lock. pip-audit still checks it every Monday (D-029).
 - **Prevention**: a run of Dependabot that fails is a real failure again, not a constant one. The logs of Dependabot are in the Actions tab of the repository (runs named after each ecosystem).
+
+<a id="e-093"></a>
+### E-093 GitHub could not enter AWS: its tokens name the owner and the repository with their numbers, and the roles expected the names alone
+
+Date: 2026-12-10 · Step: 7.2 · Severity: blocking (no workflow could reach AWS; found by the first real run, before anything was created by GitHub)
+
+- **Symptom**: after `bootstrap.sh` ran in the project account, the first run of `infra-drift` (T39.4) failed: "Not authorized to perform sts:AssumeRoleWithWebIdentity". The identity provider and the role existed, with the expected conditions.
+- **Cause**: CloudTrail of the account showed the subject of the token: `repo:JuanGarridoGarcia@93251195/credit-risk-mlops@1465395100:ref:refs/heads/main`. GitHub writes the fixed number of the owner and of the repository after each name; the roles asked for `repo:JuanGarridoGarcia/credit-risk-mlops:...` (D-181), so the condition never matched. The tests of T39.2 simulate AWS and checked the condition against the same text, so they could not see it.
+- **Fix**: both roles ask for the subject with the numbers (chosen by Juan over accepting both forms, which would let a repository created later with the same name enter). The numbers never change nor are reused. T39.2 checks the new text. `bootstrap.sh` runs again from CloudShell to change the two roles.
+- **Prevention**: `infra-drift` is the real check of the entry of GitHub and runs every Monday. When a role of GitHub is refused, CloudTrail (`lookup-events` with `AssumeRoleWithWebIdentity`) shows the subject the token brought.

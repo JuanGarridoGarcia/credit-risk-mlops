@@ -10,9 +10,9 @@ variable "alert_email" {
 }
 
 variable "github_repository" {
-  description = "The only repository whose workflows may enter the account (D-181)."
+  description = "The only repository whose workflows may enter the account (D-181), as the subject of GitHub's tokens names it: owner@id/repository@id. The numbers never change nor are reused, so a repository created later with the same name cannot enter (E-093)."
   type        = string
-  default     = "JuanGarridoGarcia/credit-risk-mlops"
+  default     = "JuanGarridoGarcia@93251195/credit-risk-mlops@1465395100"
 }
 
 variable "monthly_budget_usd" {

@@ -1,5 +1,7 @@
 # GitHub enters the account with OpenID Connect (D-181): each workflow run gets a signed
 # token naming its repository and branch, and AWS trades it for credentials of one hour.
+# The token names the owner and the repository with their fixed numbers too
+# ("repo:owner@id/repository@id:..."), and the roles ask for them (E-093).
 # No access key exists anywhere.
 resource "aws_iam_openid_connect_provider" "github" {
   url            = "https://token.actions.githubusercontent.com"
