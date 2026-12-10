@@ -230,6 +230,9 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-306](#d-306) | 2026-12-10 | F7b | Bootstrap within months, months won, and one criterion to win fixed in advance | Active |
 | [D-307](#d-307) | 2026-12-10 | F7b | The business value is shown in the README, in Grafana and in the F8 demo, from one source | Active |
 | [D-308](#d-308) | 2026-12-10 | F7b | Phase F7b Business value: pre-registered design, then three pull requests before the golden photo | Active |
+| [D-309](#d-309) | 2026-12-10 | F7b | The corrections of the score are two shares of the scheduled interest, by grade and term | Active |
+| [D-310](#d-310) | 2026-12-10 | F7b | Shortfall of K: at most 5% for each investor, model and grade within 2%, a fallback fixed in advance | Active |
+| [D-311](#d-311) | 2026-12-10 | F7b | A monthly table for the live view, and a single command for the final result, kept in the repository | Active |
 
 ## Decisions
 
@@ -2640,3 +2643,36 @@ Date: 2026-12-10 · Step: F7b · Status: Active
 - **Alternatives considered**: (B) keep the design in the project files and put it in the repository with the first code pull request: less movement while F7 is open, but no proof that the criterion came first.
 - **Why**: chosen by Juan (with the order agreed with F7 on 2026-12-10). The photo is built once and right; the pre-registration is evidence of an honest measurement.
 - **Consequences**: F7 keeps working on what does not depend on the rule. The detail decisions of the implementation (the form of the corrections of D-303, the limit of D-304, where the result is stored) come one by one before the pull request that needs them, and every test is approved before it is written.
+
+<a id="d-309"></a>
+### D-309 The corrections of the score are two shares of the scheduled interest, by grade and term
+
+Date: 2026-12-10 · Step: F7b (detail of D-303) · Status: Active
+
+- **Context**: D-303 corrects the expected return for interest paid before default and interest lost to prepayment, without fixing how. With the LGD of the project (principal lost net of recoveries, over the funded amount, D-088), a paid loan earns the interest it really collected, and a defaulted one the interest it collected before default minus the LGD.
+- **Decision**: (B) `expected return = I x [(1 - PD) x a + PD x c] - PD x LGD`, with `I` the scheduled interest, `a` the share of it collected on average by loans that paid, and `c` the share collected by loans that defaulted, before defaulting. `a` and `c` are estimated by grade and term, with F and G together (few loans, as the segments of D-081), on the closed loans of each champion's training set, and stored with the buy rule. The grade investor uses the same table. D-084 is the case `a = 1`, `c = 0`.
+- **Alternatives considered**: (A) one `a` and one `c` per term: very stable, but a grade A loan and a grade G loan prepay and default at different times; (C) small models for `a` and `c` from the loan's features: most precise, but two more models with their validation and tests, outside the scope of F0 (D-084 had left a prepayment model out).
+- **Why**: chosen by Juan. It is the correction that changes the order between safe and risky loans, which is what failed in F3, without a new modelling front.
+- **Consequences**: a small table per training, read and tested by hand; `c` of a grade with few defaults is noisy, so its interval is reported.
+
+<a id="d-310"></a>
+### D-310 Shortfall of K: at most 5% for each investor, model and grade within 2%, a fallback fixed in advance
+
+Date: 2026-12-10 · Step: F7b (detail of D-304) · Status: Active
+
+- **Context**: with the threshold of the month before (D-304) an investor never buys more than K, but may buy fewer. The shortfall `(K - bought) / K` is idle money and breaks "the same money for all" (D-302). It is computed from scores and counts only, without any outcome, so it can be checked before any return is read.
+- **Decision**: (B) on the window of D-305, the mean monthly shortfall of each investor is at most 5%, and the money invested by the model and by the grade differ by at most 2%. If either fails, the fallback is: the threshold aims at 1.1 x K instead of K (buying still stops at K), and the check is made again, still without reading any return.
+- **Alternatives considered**: (A) the 5% per investor only: two investors short by 4% and 0% would still bias the comparison; (C) report only: a failure would be found after reading the result.
+- **Why**: chosen by Juan. It protects the comparison of the headline and fixes what to do on failure before knowing anything.
+- **Consequences**: the check runs first in the single measurement and in the monthly table (D-311).
+
+<a id="d-311"></a>
+### D-311 A monthly table for the live view, and a single command for the final result, kept in the repository
+
+Date: 2026-12-10 · Step: F7b (detail of D-307) · Status: Active
+
+- **Context**: in the system only one investor exists, the simulated one, buying with the model; random, grade and oracle are counterfactual. Within the simulated world outcomes arrive month by month, while the headline needs the final outcomes of the file (March 2019), which the simulated world does not have in 2018, as T15.7 did in F3.
+- **Decision**: (A) two pieces. A table `monitoring.business`, filled by the monthly flow as `monitoring.performance` is: by cohort and investor, purchases, money, return observed so far and shortfall of K; Grafana reads it. A single command, `make business-value`, makes the final measurement with the final outcomes and the decisions the system took each month, and writes an MLflow run and `reports/business_value/result.json`, versioned in the repository; the README and the F8 demo read that file, and a test checks they match.
+- **Alternatives considered**: (B) the command only: fewer pieces, but Grafana could not show the ladder over time (D-307); (C) everything in the table: the table lives in each session's database and in the golden photo, the README cannot read it, and the headline would stay outside the repository.
+- **Why**: chosen by Juan. Each number lives where its reader can read it, and the headline is frozen in git next to its pre-registration.
+- **Consequences**: a migration, a monthly task and its Grafana query test; the command is a local data test, as T15.7.

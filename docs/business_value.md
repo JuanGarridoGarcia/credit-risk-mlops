@@ -1,6 +1,6 @@
 # Business value: how much the models earn against not using them
 
-Phase F7b, between F7 (cloud) and F8 (public demo). Designed by Juan on 2026-12-10, one decision at a time ([D-300](decisions.md#d-300) to [D-308](decisions.md#d-308)). This file is the **pre-registration** of the measurement: the investors, the buy rule, the window, the uncertainty and the criterion for "the model wins" are fixed here, merged into main with a date, **before** the result is computed. The result will be reported as measured, whatever it is.
+Phase F7b, between F7 (cloud) and F8 (public demo). Designed by Juan on 2026-12-10, one decision at a time ([D-300](decisions.md#d-300) to [D-311](decisions.md#d-311)). This file is the **pre-registration** of the measurement: the investors, the buy rule, the window, the uncertainty and the criterion for "the model wins" are fixed here, merged into main with a date, **before** the result is computed. The result will be reported as measured, whatever it is.
 
 ## Contents
 
@@ -14,7 +14,7 @@ Phase F7b, between F7 (cloud) and F8 (public demo). Designed by Juan on 2026-12-
 8. [Where it is shown](#8-where-it-is-shown)
 9. [Plan and order with F7](#9-plan-and-order-with-f7)
 10. [Known limits](#10-known-limits)
-11. [Open details for the implementation](#11-open-details-for-the-implementation)
+11. [Details decided for the implementation](#11-details-decided-for-the-implementation)
 
 ## 1. Why this phase
 
@@ -66,14 +66,14 @@ Why not let idle money earn the risk-free rate: the result would mix the choice 
 - a loan that defaults paid instalments, so interest, before defaulting;
 - a loan that pays is often prepaid, so it pays less interest than scheduled.
 
-The grade investor uses the same formula and the same corrections with its own PD and LGD, so the comparison stays fair. The exact form of the corrections is an open detail (section 11). Ranking by the PD alone is reported as a diagnostic ("does it rank risk better?"), not as a buy rule: it ignores the price.
+The grade investor uses the same formula and the same corrections with its own PD and LGD, so the comparison stays fair. The exact form of the corrections is in section 11 ([D-309](decisions.md#d-309)). Ranking by the PD alone is reported as a diagnostic ("does it rank risk better?"), not as a buy rule: it ignores the price.
 
 ### 5.2 Filling K each month
 
 [D-304](decisions.md#d-304) (supersedes the minimum chosen on validation of [D-084](decisions.md#d-084) and [D-120](decisions.md#d-120); keeps the listing order of [D-085](decisions.md#d-085)). Each loan is still decided when it is listed ([D-008](decisions.md#d-008)), as the API and the simulated investor do. The threshold of a month is the score that, **in the month before**, would have let exactly K loans through. In the month, loans whose score reaches the threshold are bought in listing order (the order of their ids, since the data has only the month of issue) until K.
 
 - The four investors use the same mechanism. The oracle is the exception: as a ceiling it takes the K best of the month directly.
-- Some months an investor buys fewer than K (the rest is idle at zero) or fills K before the month ends. The deviation from K is measured for every investor every month. If the mean deviation passes a limit (5% proposed, section 11), the mechanism is reviewed before any result is read.
+- Some months an investor buys fewer than K (the rest is idle at zero) or fills K before the month ends. The deviation from K is measured for every investor every month. Its limits and the fallback are fixed in section 11 ([D-310](decisions.md#d-310)), checked before any result is read.
 - Rejected: buying the K best at the end of the month (exact K, but unrealistic, since loans were funded within days, and it would not measure the deployed system); using one rule for the metric and another for the system (the published number would not be the system's).
 
 ## 6. Where it is measured, once
@@ -126,11 +126,12 @@ Numbering of this phase: decisions from D-300, errors from E-200, tests from T60
 - **36-month loans only** in the headline: 60-month loans of 2015 are not matured at the snapshot.
 - **No reinvestment.** Money returned by a note is not reinvested; the IRR measures the notes bought, not a fund.
 
-## 11. Open details for the implementation
+## 11. Details decided for the implementation
 
-Each will be presented to Juan as a decision, one at a time, before the pull request that needs it:
+Decided by Juan on 2026-12-10, one at a time, after the nine above:
 
-1. The exact form of the two corrections of the score (section 5.1) and how they are estimated from training data (for example, by term and grade, or as functions of the PD).
-2. The limit of the deviation from K (5% proposed).
-3. Where the stored result lives (table and MLflow run fields) and the README check.
-4. The tests, block T60 onwards.
+- [D-309](decisions.md#d-309), the score: `expected return = I x [(1 - PD) x a + PD x c] - PD x LGD`, with `I` the scheduled interest, `a` the share of it collected on average by loans that paid (prepayments cut it) and `c` the share collected by loans that defaulted, before defaulting. `a` and `c` by grade and term, F and G together, estimated on the closed loans of each champion's training set and stored with the buy rule. D-084 was the case `a = 1`, `c = 0`.
+- [D-310](decisions.md#d-310), the shortfall of K: the mean monthly shortfall of each investor at most 5%, and the money invested by model and grade within 2%. If either fails, the threshold aims at 1.1 x K (buying still stops at K) and the check is made again. Both checks use scores and counts only, never returns.
+- [D-311](decisions.md#d-311), where the result lives: a table `monitoring.business` filled by the monthly flow (purchases, money, return observed so far and shortfall, by cohort and investor) for Grafana; a single command `make business-value` for the final measurement with the final outcomes, writing an MLflow run and `reports/business_value/result.json`, versioned in the repository, which the README and the F8 demo read (a test checks they match).
+
+The tests come next, block T60 onwards, each approved by Juan before it is written.
