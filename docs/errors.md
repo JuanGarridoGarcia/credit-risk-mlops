@@ -102,6 +102,8 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-092](#e-092) | 2026-12-09 | 7.2 | The weekly update of the Python packages by Dependabot failed every week since 2026-12-01: `boto3` cannot move alone | Minor |
 | [E-093](#e-093) | 2026-12-10 | 7.2 | GitHub could not enter AWS: its tokens name the owner and the repository with their numbers, and the roles expected the names alone | Blocking |
 | [E-094](#e-094) | 2026-12-10 | 7.2 | `aws-data` could not download the source: the command line of Kaggle is not in the default dependency groups | Minor |
+| [E-095](#e-095) | 2026-12-10 | 7.2 | The plan of the system could not read the boundary of the base: by its name Terraform lists every policy, which the apply role may not do | Blocking |
+| [E-096](#e-096) | 2026-12-10 | 7.2 | The destroy of a system never created failed: without a state file, `terraform state list` is an error, not an empty list | Major |
 
 ## Errors
 
@@ -1044,3 +1046,23 @@ Date: 2026-12-10 · Step: 7.2 · Severity: minor (no cost: only the data bucket 
 - **Cause**: `make data` runs `kaggle` through uv, and `kaggle` is only in the dependency group `notebooks` (D-024). The workflow installed the default groups (`uv sync --frozen`). Locally and in the reproducibility check `make install` installs every group, so it always worked there; `aws-data` had never run, as the AWS account did not exist yet, and T43.7 reads what the workflow does with the file, not what it installs.
 - **Fix**: `aws-data` installs the group `notebooks` too (`uv sync --frozen --group notebooks`), as the workflow of the notebooks does.
 - **Prevention**: T43.9 checks that every workflow that runs `make data` first installs a group that holds `kaggle`, read from `pyproject.toml`.
+
+<a id="e-095"></a>
+### E-095 The plan of the system could not read the boundary of the base: by its name Terraform lists every policy, which the apply role may not do
+
+Date: 2026-12-10 · Step: 7.2 · Severity: blocking (no system could start; found by the first real `aws-up`, before anything was created)
+
+- **Symptom**: the first `aws-up` (started by Claude with Juan's approval, 2 hours from T0) stopped at `terraform plan`: "not authorized to perform: iam:ListPolicies" on `data.aws_iam_policy.boundary`. Nothing was created and nothing cost money.
+- **Cause**: the system reads the boundary policy of the base (D-181), which every role of the system must carry, through a data source looked up by its name and path. To find a policy by name, the AWS provider of Terraform lists every policy of the account (`iam:ListPolicies`) and filters them. The apply role may only get a policy it names (`iam:GetPolicy`), on purpose: it does not need to see the rest of the account. The tests of Terraform simulate AWS, so a missing permission cannot show there.
+- **Fix**: the data source reads the policy by its ARN, built from the account and the fixed path and name the base gives it. By ARN the provider only calls `iam:GetPolicy`, which the apply role has. The base does not change, so `bootstrap.sh` does not run again.
+- **Prevention**: a test checks that the system reads the boundary by its ARN and never by name, if Juan approves it. The first real `aws-up` is the check of the rest of the permissions; each new one it finds gets its entry here.
+
+<a id="e-096"></a>
+### E-096 The destroy of a system never created failed: without a state file, `terraform state list` is an error, not an empty list
+
+Date: 2026-12-10 · Step: 7.2 · Severity: major (nothing was on, but the hourly turn off would fail and alert every hour from the end of the session until the fix)
+
+- **Symptom**: after E-095, `aws-up` ran its destroy on failure, as it must. The destroy failed: "No state file was found!". The alert of the workflow reopened issue #58 ("the system may still be on"); nothing was on.
+- **Cause**: `make aws-system-destroy` first asks Terraform which resources the state holds, and destroys only if there are any. A system whose plan failed never wrote its state, and for a missing state file `terraform state list` ends with an error, not with an empty list. The recipe treated every error as a failure. Every earlier test of the recipe had a state to read. And `aws-up` writes the end of the session before the plan (T43.3, D-184), so `aws-ttl` would try to turn off that session every hour after its end and fail the same way.
+- **Fix**: only the message "No state file was found" means "nothing to destroy"; any other failure to read the state (no access, no network, a lock) still stops the recipe with its message, so a system that is on is never taken for off. Checked by hand with the four cases: no state, empty state, state with resources, access denied.
+- **Prevention**: a test checks how the recipe reads the state, if Juan approves it. The check after every destroy (T43.4) still looks for anything left, by its tags, whatever the state says.
