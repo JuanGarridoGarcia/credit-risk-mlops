@@ -292,6 +292,67 @@ def test_the_check_finds_what_a_destroy_left_by_its_tags_and_by_its_kind(account
     assert any(item.startswith("tagged: ") for item in left)
 
 
+def test_what_the_search_by_tags_still_lists_after_a_delete_is_asked_to_its_service(
+    account: Any,
+) -> None:
+    # The search by tags lags behind deletes (E-098): it still lists what is gone. Each ARN
+    # is asked to its own service; only what that service says is gone is dropped.
+    ec2 = account.client("ec2")
+    vpc = ec2.create_vpc(CidrBlock="10.41.0.0/16")["Vpc"]["VpcId"]
+    kept = ec2.create_security_group(GroupName="kept", Description="d", VpcId=vpc)["GroupId"]
+    gone = ec2.create_security_group(GroupName="gone", Description="d", VpcId=vpc)["GroupId"]
+    ec2.delete_security_group(GroupId=gone)
+    ecs = account.client("ecs")
+    cluster = ecs.create_cluster(clusterName="credit-risk")["cluster"]["clusterArn"]
+    ecs.delete_cluster(cluster=cluster)
+    definition = ecs.register_task_definition(
+        family="credit-risk-api",
+        containerDefinitions=[{"name": "api", "image": "x", "memory": 512}],
+    )["taskDefinition"]["taskDefinitionArn"]
+    ecs.deregister_task_definition(taskDefinition=definition)
+    elbv2 = account.client("elbv2")
+    group = elbv2.create_target_group(Name="credit-risk-api", Protocol="HTTP", Port=80,
+                                      VpcId=vpc)["TargetGroups"][0]["TargetGroupArn"]  # fmt: skip
+    elbv2.delete_target_group(TargetGroupArn=group)
+    balancing = "arn:aws:elasticloadbalancing:eu-north-1:123456789012:"
+    prefix = "arn:aws:ec2:eu-north-1:123456789012:"
+    stale = [
+        f"{prefix}security-group/{kept}",
+        f"{prefix}security-group/{gone}",
+        f"{prefix}vpc/vpc-0000000000000000a",
+        f"{prefix}natgateway/nat-0000000000000000a",
+        cluster,
+        "arn:aws:ecs:eu-north-1:123456789012:service/credit-risk/api",
+        definition,
+        group,
+        f"{balancing}loadbalancer/app/credit-risk/0000000000000000",
+        f"{balancing}listener/app/credit-risk/0000000000000000/0000000000000000",
+        "arn:aws:lambda:eu-north-1:123456789012:function:credit-risk-killswitch",
+        "arn:aws:ssm:eu-north-1:123456789012:parameter/credit-risk/web-password",
+        # A kind it does not know how to ask stays: nothing is dropped without an answer.
+        "arn:aws:scheduler:eu-north-1:123456789012:schedule/default/credit-risk-killswitch",
+        "not-an-arn",
+    ]
+
+    class Lagging:
+        def get_paginator(self, _: str) -> Any:
+            class Pages:
+                def paginate(self, **_: Any) -> list[dict[str, Any]]:
+                    return [{"ResourceTagMappingList": [{"ResourceARN": a} for a in stale]}]
+
+            return Pages()
+
+    class Session:
+        def client(self, name: str, **kwargs: Any) -> Any:
+            if name == "resourcegroupstaggingapi":
+                return Lagging()
+            return account.client(name, **kwargs)
+
+    left = [item for item in aws.sweep(Session()) if item.startswith("tagged: ")]
+
+    assert left == sorted([f"tagged: {stale[0]}", f"tagged: {stale[-2]}", f"tagged: {stale[-1]}"])
+
+
 def test_the_check_asks_us_east_1_only_for_cloudfront(account: Any) -> None:
     # Outside the region of the system, the apply role and the rules of the account allow
     # only a few global services; the search by tags is not one of them (E-088).
