@@ -16,6 +16,10 @@ photo that reached the last month, and only when the whole build ended well (D-2
 ``restore`` runs as a one-off task at the start of a session (D-204). Both run inside AWS
 next to the database, since nothing else can reach it; the files never leave S3 (the
 copies are made by S3 itself). The credentials come from the role of the task.
+
+``download`` is the one exception, for the single measurement of the business value
+(D-315): a runner of GitHub, with the read-only role, takes only the dump of the system's
+own database of the current photo, to restore it into a Postgres of its own.
 """
 
 import argparse
@@ -474,6 +478,32 @@ def prune(s3: Any, bucket: str, keep: int = KEEP, final: str = FINAL_MONTH) -> l
     return gone
 
 
+def download_system(
+    s3: Any, bucket: str, workdir: Path, final: str = FINAL_MONTH
+) -> tuple[Manifest, str, Path]:
+    """The dump of the system's own database in the current photo, and nothing else, for
+    the single measurement of the business value (D-315, T67.3): only from a whole photo
+    that reached ``final``, and only once its hash is the manifest's. The databases of
+    MLflow and Prefect, and the files of the photo, are never downloaded."""
+    version = current(s3, bucket)
+    if version is None:
+        raise GoldenError("there is no photo yet: build one first")
+    manifest = complete(s3, bucket, version)
+    if manifest.month != final:
+        raise GoldenError(f"the photo {version} reaches {manifest.month}, not {final}")
+    own = sorted(set(manifest.databases) - set(OTHER_DATABASES))
+    if len(own) != 1:
+        raise GoldenError(f"the photo {version} has no single database of the system: {own}")
+    name, dump = own[0], manifest.databases[own[0]]
+    workdir.mkdir(parents=True, exist_ok=True)
+    path = workdir / f"{name}.dump"
+    s3.download_file(bucket, f"{version_prefix(version)}/{dump['file']}", str(path))
+    if _sha256(path) != dump["sha256"]:
+        path.unlink()
+        raise GoldenError(f"the dump of {name} does not match its manifest")
+    return manifest, name, path
+
+
 # ---------------------------------------------------------------- command line
 
 
@@ -483,7 +513,8 @@ def _databases(settings: Settings) -> list[str]:  # pragma: no cover - inside th
 
 
 def main(argv: list[str] | None = None) -> int:  # pragma: no cover - tasks and runs (T46)
-    """``python -m credit_risk.simulator.golden save|restore|check|promote|prune|pointer``."""
+    """``python -m credit_risk.simulator.golden
+    save|restore|check|promote|prune|pointer|download``."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("save", "restore"):
@@ -494,6 +525,9 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - tasks and 
         command.add_argument("--version", required=True, help="a version, or 'current'")
     commands.add_parser("prune").add_argument("--bucket", required=True)
     commands.add_parser("pointer").add_argument("--bucket", required=True)
+    fetch = commands.add_parser("download")
+    fetch.add_argument("--bucket", required=True)
+    fetch.add_argument("--to", type=Path, required=True)
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     s3 = _client()
@@ -519,6 +553,12 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - tasks and 
             manifest = complete(s3, args.bucket, version)
         elif args.command == "promote":
             manifest = promote(s3, args.bucket, args.version)
+        elif args.command == "download":
+            manifest, name, path = download_system(s3, args.bucket, args.to)
+            found = {"version": manifest.version, "commit": manifest.commit,
+                     "month": manifest.month, "database": name, "dump": str(path)}  # fmt: skip
+            print(json.dumps(found))
+            return 0
         elif args.command == "pointer":
             # The pointer as it is, or nothing before the first photo (T46.9).
             print(_read(s3, args.bucket, CURRENT) or "")

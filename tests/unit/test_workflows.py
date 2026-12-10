@@ -187,7 +187,8 @@ def test_the_infra_check_runs_on_every_pull_request_and_blocks_on_every_finding(
 
 #: The jobs that may ask GitHub for a token for AWS, and all they may ask for. The drift
 #: check takes the read-only role (T39.4); those of the system take the apply role, which
-#: trusts only main (D-181, T43.6). A job that calls aws-session grants it its own.
+#: trusts only main (D-181, T43.6); the single measurement takes the read-only role too
+#: (D-315). A job that calls aws-session grants it its own.
 AWS_JOBS = {
     ("infra-drift.yml", "drift"): {"contents": "read", "id-token": "write"},
     ("aws-up.yml", "up"): {
@@ -207,6 +208,8 @@ AWS_JOBS = {
     ("aws-down.yml", "down"): {"contents": "read", "id-token": "write", "issues": "write"},
     ("aws-ttl.yml", "ttl"): {"contents": "read", "id-token": "write", "issues": "write"},
     ("aws-data.yml", "data"): {"contents": "read", "id-token": "write", "issues": "write"},
+    # Read-only role (D-315, T67.2): counts its own runs that ended well (T67.1).
+    ("business-value.yml", "measure"): {"contents": "read", "id-token": "write", "actions": "read"},
 }  # fmt: skip
 
 

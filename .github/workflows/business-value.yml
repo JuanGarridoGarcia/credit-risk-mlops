@@ -1,0 +1,155 @@
+# The single measurement of the business value (F7b, D-305, D-315): by hand, from main
+# only, once, after the photo of 2018-10 has been built with the new buy rule.
+#
+# A runner of GitHub, with the read-only role (it can create nothing in AWS, so nothing is
+# left on and nothing costs but the download), takes only the dump of the system's own
+# database of the current photo, checks its hash, restores it into a Postgres of its own
+# and measures there, reading the prepared copy of the source from the data bucket. Only
+# result.json and the log leave the runner, as the artifact of the run: never the dump,
+# never the source, since the repository is public. The result then goes into the
+# repository in a pull request of its own.
+#
+# It asks for the word "measure" and refuses once a result is in the repository or a run
+# of this workflow ended well (T67.1). A failed check of the shortfall of K (D-310) fails
+# the run, writes no result and shows its numbers in the summary: the fallback is applied,
+# the photo built again, and the workflow may run again.
+
+name: Business value
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Write measure: it runs once and its result is final"
+        required: true
+        default: ""
+
+permissions:
+  contents: read
+
+# Never while a build prunes the photos it reads (T67.2): the group of the system.
+concurrency:
+  group: aws-system
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: "0.13.9"
+  AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+
+jobs:
+  measure:
+    name: measure (once, on the photo of 2018-10)
+    if: github.ref == 'refs/heads/main' && vars.AWS_ACCOUNT_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
+      actions: read
+    env:
+      CONFIRM: ${{ inputs.confirm }}
+      # Read-only (D-181): ci/aws-token.sh asks for this role instead of the apply role.
+      AWS_ROLE_NAME: credit-risk-github-plan
+      BUCKET: credit-risk-data-${{ vars.AWS_ACCOUNT_ID }}
+      SOURCE: accepted_2007_to_2018Q4.csv.gz
+      # A Postgres that lives only on this runner and listens only on it.
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: measure
+      POSTGRES_PASSWORD: unused
+    services:
+      postgres:
+        # The same as compose, the train image and RDS (T67.3).
+        image: postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+        env:
+          POSTGRES_USER: measure
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U measure" --health-interval 5s --health-timeout 5s
+          --health-retries 20
+    steps:
+      # The whole history: the commit of the photo must come after the new rule (T67.3).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 3
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        timeout-minutes: 3
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --frozen
+        timeout-minutes: 5
+      - name: Asked for with the word measure, and only once, before anything is asked of AWS
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          successes="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/business-value.yml/runs?status=success&per_page=1" --jq .total_count)"
+          uv run --frozen python -m ci.aws may-measure --confirm "$CONFIRM" \
+            --result reports/business_value/result.json --successes "$successes"
+      - name: Only the system's database of the photo of 2018-10, with its hash
+        timeout-minutes: 10
+        run: |
+          . ci/aws-token.sh
+          uv run --frozen python -m credit_risk.simulator.golden download --bucket "$BUCKET" \
+            --to "$RUNNER_TEMP/photo" > "$RUNNER_TEMP/photo.json"
+          cat "$RUNNER_TEMP/photo.json"
+      - name: The photo was built with the new buy rule
+        timeout-minutes: 2
+        run: |
+          PHOTO_COMMIT="$(jq -r .commit "$RUNNER_TEMP/photo.json")" uv run --frozen python -c \
+            'import os; from credit_risk.simulator.business_value import built_with_rule; built_with_rule(os.environ["PHOTO_COMMIT"])'
+      - name: Restored into the Postgres of this runner, with the tools of its own version
+        timeout-minutes: 15
+        env:
+          PG: ${{ job.services.postgres.id }}
+        run: |
+          database="$(jq -r .database "$RUNNER_TEMP/photo.json")"
+          docker cp "$(jq -r .dump "$RUNNER_TEMP/photo.json")" "$PG:/tmp/system.dump"
+          docker exec "$PG" createdb --username=measure "$database"
+          docker exec "$PG" pg_restore --no-owner --no-privileges --exit-on-error \
+            --username=measure --dbname="$database" /tmp/system.dump
+          docker exec "$PG" rm /tmp/system.dump
+          rm -r "$RUNNER_TEMP/photo"
+      - name: Measure, once
+        timeout-minutes: 35
+        run: |
+          . ci/aws-token.sh
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/result"
+          # Its MLflow is thrown away with the runner: result.json is the source (D-315).
+          POSTGRES_DB="$(jq -r .database "$RUNNER_TEMP/photo.json")" \
+          SIM_SOURCE="s3://$BUCKET/raw/$SOURCE" SIM_CACHE="s3://$BUCKET/simulator" \
+          MIRROR_DIR="$RUNNER_TEMP/mirror" MLFLOW_TRACKING_URI="sqlite:///$RUNNER_TEMP/mlflow.db" \
+            uv run --frozen python -m credit_risk.simulator.business_value \
+              --out "$RUNNER_TEMP/result/result.json" \
+              --photo-version "$(jq -r .version "$RUNNER_TEMP/photo.json")" \
+              --photo-commit "$(jq -r .commit "$RUNNER_TEMP/photo.json")" \
+              2>&1 | tee "$RUNNER_TEMP/result/measure.log"
+      # Also when it failed: a failed shortfall check shows its numbers here (D-310).
+      - name: What it found, in the summary
+        if: always()
+        timeout-minutes: 1
+        run: |
+          {
+            echo "### Business value"
+            echo '```'
+            cat "$RUNNER_TEMP/photo.json" 2>/dev/null || echo "no photo read"
+            grep "business value:" "$RUNNER_TEMP/result/measure.log" 2>/dev/null || echo "no measurement"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      # Only the result and its log: never the dump nor the source.
+      - name: The result and its log
+        if: always()
+        timeout-minutes: 3
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: business-value
+          path: |
+            ${{ runner.temp }}/result/result.json
+            ${{ runner.temp }}/result/measure.log
+          if-no-files-found: warn
+          retention-days: 90

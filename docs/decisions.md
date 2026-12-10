@@ -232,10 +232,11 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-308](#d-308) | 2026-12-10 | F7b | Phase F7b Business value: pre-registered design, then three pull requests before the golden photo | Active |
 | [D-309](#d-309) | 2026-12-10 | F7b | The corrections of the score are two shares of the scheduled interest, by grade and term | Active |
 | [D-310](#d-310) | 2026-12-10 | F7b | Shortfall of K: at most 5% for each investor, model and grade within 2%, a fallback fixed in advance | Active |
-| [D-311](#d-311) | 2026-12-10 | F7b | A monthly table for the live view, and a single command for the final result, kept in the repository | Active |
+| [D-311](#d-311) | 2026-12-10 | F7b | A monthly table for the live view, and a single command for the final result, kept in the repository | Active (its MLflow run is not kept: D-315) |
 | [D-312](#d-312) | 2026-12-10 | F7b | The threshold of each month is computed by the monthly flow and stored | Active |
 | [D-313](#d-313) | 2026-12-10 | F7b | The grade baseline of the investor by grade is fitted inside each buy rule | Active |
 | [D-314](#d-314) | 2026-12-10 | F7b | Grafana shows only what the system knows at its date | Active |
+| [D-315](#d-315) | 2026-12-10 | F7b | The single measurement runs in a GitHub workflow that reads the photo with the read-only role | Active |
 
 ## Decisions
 
@@ -2672,7 +2673,7 @@ Date: 2026-12-10 · Step: F7b (detail of D-304) · Status: Active
 <a id="d-311"></a>
 ### D-311 A monthly table for the live view, and a single command for the final result, kept in the repository
 
-Date: 2026-12-10 · Step: F7b (detail of D-307) · Status: Active
+Date: 2026-12-10 · Step: F7b (detail of D-307) · Status: Active (its MLflow run is not kept, D-315)
 
 - **Context**: in the system only one investor exists, the simulated one, buying with the model; random, grade and oracle are counterfactual. Within the simulated world outcomes arrive month by month, while the headline needs the final outcomes of the file (March 2019), which the simulated world does not have in 2018, as T15.7 did in F3.
 - **Decision**: (A) two pieces. A table `monitoring.business`, filled by the monthly flow as `monitoring.performance` is: by cohort and investor, purchases, money, return observed so far and shortfall of K; Grafana reads it. A single command, `make business-value`, makes the final measurement with the final outcomes and the decisions the system took each month, and writes an MLflow run and `reports/business_value/result.json`, versioned in the repository; the README and the F8 demo read that file, and a test checks they match.
@@ -2712,3 +2713,14 @@ Date: 2026-12-10 · Step: F7b (adjusts D-307) · Status: Active
 - **Alternatives considered**: (B) load `result.json` into the table, so Grafana would show what the system cannot know; (C) a partial curve with returns of running cohorts, biased towards early defaults (D-040).
 - **Why**: chosen by Juan. The demo tells two stories without mixing them: Grafana is the system in 2018, what it knows; the README is the analyst in 2019.
 - **Consequences**: in the measurement, a loan whose outcome has not arrived when its cohort matures is left out of every investor, its note counted as idle money; the audit found 0.1% of the 36 month loans of 2015 in that state. The single measurement lives with the simulator, since only it may read the final file (T1.11).
+
+<a id="d-315"></a>
+### D-315 The single measurement runs in a GitHub workflow that reads the photo with the read-only role
+
+Date: 2026-12-10 · Step: F7b (adjusts D-311) · Status: Active
+
+- **Context**: the measurement needs what the system decided each month (its database) and the final file. Both are in the data bucket only once the golden photo of 2018-10 is built with the new rule; the machine where the code is written has no access to AWS, and only GitHub enters it, through OIDC (D-181).
+- **Decision**: (B) a workflow `business-value`, by hand, from main only, with the word `measure`. With the read-only role it downloads only the dump of the system's own database of the current photo, checks its hash against the manifest, checks that the photo was built by the merge of the new rule or a later commit, restores it into a Postgres of the same version on the runner and runs `make business-value` there, reading the prepared copy of the source from the bucket. Only `result.json` and the log leave the runner, as the artifact of the run; the result then goes into the repository in a pull request of its own. It refuses once a result is in the repository or a run of the workflow ended well; a failed shortfall check fails the run and shows its numbers. The MLflow run of D-311 is made in an MLflow thrown away with the runner: `result.json` in the repository is the single source of the numbers.
+- **Alternatives considered**: (A) one more step in the last chunk of `aws-golden`, before the photo is saved: the data never leaves AWS and the MLflow run stays in the photo, but it changes a workflow where money is at stake, delays the photo and mixes building with measuring; (C) a one-off task in a demo session started from the photo: about 0.50 dollars, and the MLflow run is lost at the destroy.
+- **Why**: chosen by Juan. It cannot create anything in AWS, so nothing is left on and nothing is paid but the download, a few GB within the 100 GB a month AWS does not charge; it changes no workflow that costs money and does not delay the photo.
+- **Consequences**: `ci/aws-token.sh` takes the role named in `AWS_ROLE_NAME`, the apply role when none is; only this workflow names one. The photo reaches 2018-10, so the curve "observed so far" of D-305 ends at 2018-10, not 2018-12; the headline (2015-02 to 2015-10) does not change. The job may last 90 minutes: GitHub does not charge them for a public repository.

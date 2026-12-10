@@ -29,6 +29,8 @@ _aws_token || return 1
 echo $! > "$AWS_TOKEN_DIR/renewal.pid"
 
 export AWS_WEB_IDENTITY_TOKEN_FILE="$AWS_TOKEN_DIR/token"
-export AWS_ROLE_ARN="arn:aws:iam::$AWS_ACCOUNT_ID:role/credit-risk-bootstrap/credit-risk-github-apply"
+# The apply role, unless the step names another: the single measurement only reads, so it
+# asks for the read-only role (D-315, T67.2).
+export AWS_ROLE_ARN="arn:aws:iam::$AWS_ACCOUNT_ID:role/credit-risk-bootstrap/${AWS_ROLE_NAME:-credit-risk-github-apply}"
 export AWS_ROLE_SESSION_NAME="github-$GITHUB_RUN_ID"
 export AWS_REGION=eu-north-1 AWS_DEFAULT_REGION=eu-north-1

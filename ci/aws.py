@@ -10,6 +10,7 @@ the Makefile; this module holds the rest, so it can be tested without AWS:
   wait for a healthy system, both with a time limit (T43.3).
 - ``quota``: whether the account may run the tasks of a session on Fargate (T46.11).
 - ``may-build``: whether a build of the photo may start (T46.9).
+- ``may-measure``: whether the single measurement of the business value may run (T67.1).
 - ``stop-tasks``: before every destroy, the one-off tasks still running are stopped,
   since ECS cannot delete a cluster that runs one (E-081).
 - ``sweep``: after every destroy, what of the system is left in AWS, by its tags and by
@@ -27,6 +28,7 @@ Usage (from the root of the repository)::
     python -m ci.aws quota --kind build           # before anything is created
     python -m ci.aws stop-tasks                   # before a destroy
     python -m ci.aws may-build --confirm build --force false --pointer current.json --commit abc1234
+    python -m ci.aws may-measure --confirm measure --result result.json --successes 0
     python -m ci.aws sweep                        # exit 0: nothing left, 1: something
 """
 
@@ -158,6 +160,24 @@ def may_build(confirm: str, force: bool, pointer: str | None, commit: str) -> No
     if built and (built.startswith(commit) or commit.startswith(built)):
         raise SessionError(
             f"the current photo was already built with {built}: force to build it again"
+        )
+
+
+# ---------------------------------------------------------------- the single measurement
+
+
+def may_measure(confirm: str, result_exists: bool, successes: int) -> None:
+    """Whether the workflow ``business-value`` may measure (T67.1, D-305, D-315): only when
+    asked with the word ``measure``, only once. A result already in the repository, or a
+    run of the workflow that already ended well, means it was measured: never again. A run
+    that failed (a failed check of the shortfall, D-310) does not count."""
+    if confirm.strip() != "measure":
+        raise SessionError(f"write measure to confirm the single measurement, not {confirm!r}")
+    if result_exists:
+        raise SessionError("the business value was already measured: its result is in the repo")
+    if successes != 0:
+        raise SessionError(
+            f"the business value was already measured: {successes} run(s) ended well"
         )
 
 
@@ -479,6 +499,10 @@ def main(argv: list[str] | None = None) -> int:
     build.add_argument("--force", choices=["true", "false"], required=True)
     build.add_argument("--pointer", type=Path, required=True, help="empty: no photo yet")
     build.add_argument("--commit", required=True)
+    measure = commands.add_parser("may-measure")
+    measure.add_argument("--confirm", required=True)
+    measure.add_argument("--result", type=Path, required=True)
+    measure.add_argument("--successes", type=int, required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "hours":
@@ -494,6 +518,9 @@ def main(argv: list[str] | None = None) -> int:
             text = args.pointer.read_text().strip() if args.pointer.is_file() else ""
             may_build(args.confirm, args.force == "true", text or None, args.commit)
             print("a build may start")
+        elif args.command == "may-measure":
+            may_measure(args.confirm, args.result.exists(), args.successes)
+            print("the measurement may run")
         elif args.command == "quota":  # pragma: no cover - AWS (T47)
             quota = fargate_quota(_session().client("service-quotas"))
             enough_fargate(quota, args.kind)
