@@ -58,6 +58,10 @@ Business result: an investor using the T0 models for the next 12 months (loans l
 
 Our investor is more selective, so more money stays idle, and the notes it buys do not default less. Better ranking did not become better choices under this buy rule; the result is reported as measured and the rule will be reviewed in a later step ([D-097](docs/decisions.md#d-097)). That review is now designed and pre-registered, before any new result exists: four investors (random, grade, our model, an oracle as ceiling), dollars and annual return, a new rule, and a single measurement on loans nobody has looked at ([business value](docs/business_value.md)). Details in the [technical document](docs/technical.md#5-f3-model).
 
+<!-- business-value:begin -->
+Result: pending. It is measured once, after the golden photo of the system is built with the new rule (D-305, D-308).
+<!-- business-value:end -->
+
 ## Key decisions
 
 One line per theme; each links to its full card with the alternatives considered.

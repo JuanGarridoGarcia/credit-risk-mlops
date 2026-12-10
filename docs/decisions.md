@@ -233,6 +233,9 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-309](#d-309) | 2026-12-10 | F7b | The corrections of the score are two shares of the scheduled interest, by grade and term | Active |
 | [D-310](#d-310) | 2026-12-10 | F7b | Shortfall of K: at most 5% for each investor, model and grade within 2%, a fallback fixed in advance | Active |
 | [D-311](#d-311) | 2026-12-10 | F7b | A monthly table for the live view, and a single command for the final result, kept in the repository | Active |
+| [D-312](#d-312) | 2026-12-10 | F7b | The threshold of each month is computed by the monthly flow and stored | Active |
+| [D-313](#d-313) | 2026-12-10 | F7b | The grade baseline of the investor by grade is fitted inside each buy rule | Active |
+| [D-314](#d-314) | 2026-12-10 | F7b | Grafana shows only what the system knows at its date | Active |
 
 ## Decisions
 
@@ -2676,3 +2679,37 @@ Date: 2026-12-10 · Step: F7b (detail of D-307) · Status: Active
 - **Alternatives considered**: (B) the command only: fewer pieces, but Grafana could not show the ladder over time (D-307); (C) everything in the table: the table lives in each session's database and in the golden photo, the README cannot read it, and the headline would stay outside the repository.
 - **Why**: chosen by Juan. Each number lives where its reader can read it, and the headline is frozen in git next to its pre-registration.
 - **Consequences**: a migration, a monthly task and its Grafana query test; the command is a local data test, as T15.7.
+
+<a id="d-312"></a>
+### D-312 The threshold of each month is computed by the monthly flow and stored
+
+Date: 2026-12-10 · Step: F7b (detail of D-304) · Status: Active
+
+- **Context**: under D-304 the threshold of a month is the score that would have let K loans through in the month before. The simulated investor acts on month `m` before the flow of `m` runs (D-123), so the threshold of `m` must exist at the end of the flow of `m - 1`. When a champion changes, the threshold must come from the new pair, since the API scores with it.
+- **Decision**: (A) a task `thresholds` at the end of every monthly flow, with or without retraining, scores the listings of the month with the champion pair and its rule, and writes the threshold of the next month for the model, the grade and the random investor to `serving.thresholds`, keyed by month, pair and rule, never changed once written. The API reads the row of the model for the listing month and the pair it serves; without one, the threshold is "not available". The investor buys what passes, in id order up to K, with the same function as the measurement.
+- **Alternatives considered**: (B) the API computes it on the fly: every answer would depend on a whole month of listings, and a batch would be judged differently from a single loan; (C) the simulated investor computes it: the system would no longer hold the decision, and the measurement could not read it.
+- **Why**: chosen by Juan. The decision lives in the system, is stored once and can be read again by the measurement exactly as it was taken.
+- **Consequences**: a migration, a new task and an API that reads one row per month (kept in memory). JSON has no infinity: when every loan passes (fewer eligible than K) or none (K of 0), the answer says so in `passes` and leaves `minimum` empty.
+
+<a id="d-313"></a>
+### D-313 The grade baseline of the investor by grade is fitted inside each buy rule
+
+Date: 2026-12-10 · Step: F7b (detail of D-300) · Status: Active
+
+- **Context**: the investor by grade needs a PD and an LGD that depend only on the grade, fitted on the same data as the model it is compared with. The baseline of D-090 is only registered while there is no champion.
+- **Decision**: (A) each buy rule fits its own grade baseline (PD by grade, calibrated; LGD mean by grade, levelled) on the same training set as its `a` and `c`, and stores it with them. The same table and the same function score the model and the grade.
+- **Alternatives considered**: (B) register the baseline at every retraining, which changes D-090; (C) fit it only offline in the measurement, so the system would not know the grade investor's threshold each month.
+- **Why**: chosen by Juan. The comparison is fair by construction and nothing of D-090 changes.
+- **Consequences**: fitting a rule takes a little longer (two small models); the rule object is larger.
+
+<a id="d-314"></a>
+### D-314 Grafana shows only what the system knows at its date
+
+Date: 2026-12-10 · Step: F7b (adjusts D-307) · Status: Active
+
+- **Context**: within the simulated world a cohort of 36 month loans is known only 41 months after it is listed (D-040): at 2018-12 the last matured cohort is 2015-07. The headline needs the final file, which the system never sees.
+- **Decision**: (A) a dashboard "Business" shows, from `monitoring.business`, the annual return of the four investors only for the cohorts matured at the date of the system, their difference, the notes and the shortfall of K each month. The headline and the curve of 2015-11 to 2018 are only in the README and the F8 demo, read from `result.json`.
+- **Alternatives considered**: (B) load `result.json` into the table, so Grafana would show what the system cannot know; (C) a partial curve with returns of running cohorts, biased towards early defaults (D-040).
+- **Why**: chosen by Juan. The demo tells two stories without mixing them: Grafana is the system in 2018, what it knows; the README is the analyst in 2019.
+- **Consequences**: in the measurement, a loan whose outcome has not arrived when its cohort matures is left out of every investor, its note counted as idle money; the audit found 0.1% of the 36 month loans of 2015 in that state. The single measurement lives with the simulator, since only it may read the final file (T1.11).
+

@@ -31,7 +31,7 @@ TFLINT := $(TF_RUN) -e TFLINT_PLUGIN_DIR=/infra/.tflint.d/plugins -e GITHUB_TOKE
 # Loads .env into the environment of a recipe line (the Python settings read it from there).
 LOAD_ENV := set -a && . ./.env && set +a
 
-.PHONY: help install lint format test build test-image up down test-integration test-e2e test-reproducibility infra-check infra-drift aws-check aws-data aws-system-apply aws-system-destroy clean audit check data synthetic publish test-data migrate ingest snapshot diff-cover coverage notebooks train advance replay rollback exam exam-level exam-level-report calibrate features
+.PHONY: help install lint format test build test-image up down test-integration test-e2e test-reproducibility infra-check infra-drift aws-check aws-data aws-system-apply aws-system-destroy clean audit check data synthetic publish test-data migrate ingest snapshot diff-cover coverage notebooks train advance replay rollback exam exam-level exam-level-report calibrate features business-value
 
 help: ## List the available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -115,6 +115,9 @@ exam-level-report: up ## Compare the exam with the trigger against the first one
 
 calibrate: up ## Study of the alert thresholds on the exam's database at T0 (D-150); writes reports/thresholds and the tables of docs/thresholds.md
 	$(LOAD_ENV) && POSTGRES_DB=threshold_exam $(UV) python -m credit_risk.monitoring.calibrate --prefix exam-
+
+business-value: ## The single measurement of the business value (D-305, D-311): run ONCE on the system that lived to 2018-12; writes reports/business_value/result.json, the README block and an MLflow run, and refuses if the result exists
+	$(LOAD_ENV) && $(UV) python -m credit_risk.simulator.business_value
 
 features: up ## Experiment of engineered features at T0 (D-159 to D-164) on the exam's database; writes reports/features and the tables of docs/features.md
 	$(LOAD_ENV) && POSTGRES_DB=threshold_exam $(UV) python -m credit_risk.selection

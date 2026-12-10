@@ -5,7 +5,10 @@ approved by Juan on 2026-11-25; T24.1 to T24.3, T27.2, T27.4 and T27.5: the moni
 each month inside the clock (D-138 to D-146), and T31.1, T31.2: the run of every task in
 ``ops.task_runs`` (D-154), approved by Juan on 2026-11-26; T33.5 and T33.6: the study of
 the thresholds (D-150) and its command line on the history the story leaves (D-157),
-approved by Juan on 2026-11-26.
+approved by Juan on 2026-11-26; T64.2, T64.6, T64.7 and T65.2 to T65.4: the thresholds of
+each month and the business value inside the clock (D-311 to D-314), approved by Juan on
+2026-12-10; T66.1 to T66.3 and T66.6: the single measurement of the business value on the
+made-up system the story leaves, approved by Juan on 2026-12-10.
 
 As in ``test_flows.py``, the flows run in this process on a database of their own and model
 names of their own, with the small made-up source of ``credit_risk.simulator.synthetic``;
@@ -23,7 +26,7 @@ import os
 import uuid
 from collections.abc import Iterator
 from contextlib import ExitStack
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -36,15 +39,17 @@ from mlflow import MlflowClient
 from prefect.client.orchestration import get_client
 from psycopg.rows import dict_row
 
-from credit_risk import alerts, flows, registry
+from credit_risk import alerts, business, buy_rule, flows, registry, thresholds, value
+from credit_risk.api.scoring import Champions
 from credit_risk.contracts import LISTING_COLUMNS, LISTINGS, delivery_path
 from credit_risk.flows import Paths
 from credit_risk.ingest import read_delivery
-from credit_risk.monitoring import calibrate
+from credit_risk.monitoring import calibrate, ladder
 from credit_risk.monitoring import store as monitoring
 from credit_risk.settings import Settings
-from credit_risk.simulator import clock, replayer
+from credit_risk.simulator import business_value, clock, replayer
 from credit_risk.simulator.clock import World
+from credit_risk.simulator.publish import load_prepared
 from credit_risk.simulator.rows import month_text
 from credit_risk.simulator.synthetic import write_source
 from tests.api_support import ADMIN_KEY, PREDICT_KEY
@@ -220,7 +225,7 @@ def test_only_the_cadence_months_retrain(story: Story) -> None:
         summary = story.summaries[period]
         assert summary["retrained"] is retrained, period
         tasks = asyncio.run(_task_runs(summary["flow_run"]))
-        names = ["load", "monitor"]
+        names = ["load", "monitor", "business", "thresholds"]  # every month (D-311, D-312)
         if period not in ("2012-01", "2012-04"):
             names.append("trigger")  # out of the cadence the trigger is asked (D-165)
         if retrained:
@@ -350,7 +355,7 @@ def test_every_task_of_a_month_leaves_its_run(story: Story) -> None:
     for period, summary in story.summaries.items():
         month = _month(period)
         done = {r["task"] for r in runs if r["period"] == month and r["state"] == "completed"}
-        expected = {"load", "monitor"}
+        expected = {"load", "monitor", "business", "thresholds"}  # every month (D-311, D-312)
         if summary["triggered"] is not None:
             expected.add("trigger")  # out of the cadence (D-165)
         if summary["retrained"]:
@@ -736,3 +741,269 @@ def test_the_command_line_writes_the_summary_the_exam_and_only_the_tables(
         f"{k} {sum(a['kind'] == k for a in raised)}" for k in calibrate.THRESHOLD_KINDS
     )
     assert f"Totals: {totals}." in document
+
+
+# ---------------------------------------------------------------- F7b (D-311 to D-314)
+
+
+def _invested(story: Story) -> list[date]:
+    with psycopg.connect(story.conninfo) as conn:
+        return [r[0] for r in conn.execute("SELECT month FROM sim.invested ORDER BY month")]
+
+
+def _served(conn: psycopg.Connection[Any], month: date) -> tuple[str, str, str]:
+    """The pair and rule that answered the covered loans of ``month``: only one."""
+    pairs = conn.execute(
+        "SELECT DISTINCT pd_version, lgd_version, rule_version FROM serving.predictions"
+        " WHERE listed = %s AND covered",
+        (month,),
+    ).fetchall()
+    assert len(pairs) == 1, (month, pairs)
+    pd_v, lgd_v, rule_v = pairs[0]
+    return str(pd_v), str(lgd_v), str(rule_v)
+
+
+def _champions_of(story: Story, versions: tuple[str, str, str]) -> Any:
+    pd_v, lgd_v, rule_v = versions
+    return Champions(
+        registry.load(f"{story.prefix}pd", pd_v), registry.load(f"{story.prefix}lgd", lgd_v),
+        pd_v, lgd_v, buy_rule.load(f"{story.prefix}{buy_rule.NAME}", rule_v), rule_v,
+    )  # fmt: skip
+
+
+def _cuts(
+    conn: psycopg.Connection[Any], month: date, versions: tuple[str, ...]
+) -> dict[str, tuple[Any, ...]]:
+    rows = conn.execute(
+        "SELECT investor, threshold, k, eligible FROM serving.thresholds WHERE month = %s"
+        " AND pd_version = %s AND lgd_version = %s AND rule_version = %s",
+        (month, *versions),
+    ).fetchall()
+    return {r[0]: r[1:] for r in rows}
+
+
+# T64.6
+def test_every_month_after_t0_is_held_against_the_threshold_of_the_month_before(
+    story: Story,
+) -> None:
+    months = _invested(story)
+    assert months[0] == date(2012, 2, 1), "the first month after T0 has its threshold"
+    with psycopg.connect(story.conninfo) as conn:
+        for month in months:
+            versions = _served(conn, month)
+            cuts = _cuts(conn, month, versions)
+            assert set(cuts) == {"model", "grade", "random"}, month
+            # What the flow of the month before stored is what its listings give.
+            champions = _champions_of(story, versions)
+            before = business.previous(month)
+            scored, listed = thresholds.month_scores(conn, before, champions)
+            for row in thresholds.rows(month, scored, listed, champions):
+                assert cuts[row.investor] == (row.threshold, row.k, row.eligible), month
+            assert cuts["model"][1] == replayer.k_of(month, listed), month
+            # Every covered answer of the month carries that threshold.
+            minimums = conn.execute(
+                "SELECT DISTINCT minimum FROM serving.predictions WHERE listed = %s AND covered",
+                (month,),
+            ).fetchall()
+            assert minimums == [(cuts["model"][0],)], month
+
+
+# T64.2
+def test_a_new_pair_gets_thresholds_of_its_own_and_the_old_ones_stay(story: Story) -> None:
+    last = _invested(story)[-1]
+    with psycopg.connect(story.conninfo, autocommit=True) as conn:
+        before = conn.execute("SELECT * FROM serving.thresholds ORDER BY 1, 2, 3, 4, 5").fetchall()
+        # The same month again with the same champions: nothing new, nothing changed.
+        thresholds.ensure(conn, last, story.prefix)
+        assert (
+            conn.execute("SELECT * FROM serving.thresholds ORDER BY 1, 2, 3, 4, 5").fetchall()
+            == before
+        )
+        versions = _served(conn, last)
+        pd_name = f"{story.prefix}pd"
+        source = MlflowClient().get_model_version(pd_name, versions[0])
+        new_pd = registry.register(pd_name, str(source.run_id), str(source.source))
+        rule_name = f"{story.prefix}{buy_rule.NAME}"
+        rule_before = registry.champion(rule_name)
+        MlflowClient().set_registered_model_alias(pd_name, registry.CHAMPION, new_pd)
+        try:
+            old = buy_rule.load(rule_name, versions[2])
+            new_rule = buy_rule.register(
+                replace(old, pd_version=new_pd), prefix=story.prefix, commit="e" * 40, seed=0
+            )
+            MlflowClient().set_registered_model_alias(rule_name, registry.CHAMPION, new_rule)
+            made = thresholds.ensure(conn, last, story.prefix)
+            assert {(r.pd_version, r.rule_version) for r in made} == {(new_pd, new_rule)}
+            after = conn.execute("SELECT * FROM serving.thresholds ORDER BY 1, 2, 3, 4, 5")
+            rows = after.fetchall()
+            assert [r for r in rows if r[2] != new_pd] == before
+            assert len(rows) == len(before) + 3
+        finally:
+            MlflowClient().set_registered_model_alias(pd_name, registry.CHAMPION, versions[0])
+            assert rule_before is not None
+            MlflowClient().set_registered_model_alias(rule_name, registry.CHAMPION, rule_before)
+
+
+# T65.2
+def test_each_month_records_k_and_the_notes_of_every_investor(story: Story) -> None:
+    with psycopg.connect(story.conninfo, autocommit=True) as conn:
+        for month in _invested(story)[:-1]:  # the last month waits for its own flow
+            rows = {
+                r[0]: r[1:]
+                for r in conn.execute(
+                    "SELECT investor, k, notes, invested, shortfall, matured"
+                    " FROM monitoring.business WHERE cohort = %s",
+                    (month,),
+                )
+            }
+            assert set(rows) == {"model", "grade", "random"}, month
+            k = rows["model"][0]
+            bought = conn.execute(
+                "SELECT count(*) FROM serving.purchases WHERE order_id LIKE %s",
+                (f"{month:%Y-%m}-%",),
+            ).fetchone()
+            assert bought is not None
+            assert rows["model"][1] == bought[0], month
+            cuts = _cuts(conn, month, _served(conn, month))
+            scores = pl.DataFrame(
+                conn.execute(
+                    "SELECT loan_id, grade, random FROM monitoring.business_scores"
+                    " WHERE month = %s",
+                    (month,),
+                ).fetchall(),
+                schema=["id", "grade", "random"],
+                orient="row",
+            )
+            for investor in ("grade", "random"):
+                frame = scores.select("id", pl.col(investor).alias("score"))
+                expected = value.fill(frame, cuts[investor][0], k).height
+                assert rows[investor][1] == expected, (month, investor)
+            for investor, (k_, notes, invested, shortfall, matured) in rows.items():
+                assert k_ == k
+                assert invested == 25 * notes
+                assert shortfall == pytest.approx((k - notes) / k if k else 0.0), investor
+                assert matured is False
+        before = conn.execute("SELECT * FROM monitoring.business ORDER BY 1, 2").fetchall()
+        ladder.record(conn, _invested(story)[-2], story.prefix)
+        assert conn.execute("SELECT * FROM monitoring.business ORDER BY 1, 2").fetchall() == before
+
+
+# T65.3
+# T65.4
+def test_a_matured_cohort_gets_the_returns_of_the_four_with_what_was_known_then(
+    story: Story,
+) -> None:
+    cohort = _invested(story)[0]
+    with psycopg.connect(story.conninfo, autocommit=True) as conn:
+        found = conn.execute("SELECT max(period) FROM clean.outcomes").fetchone()
+        assert found is not None
+        known = found[0]
+        early = business.previous(known)
+        # Only outcomes delivered by the date asked (T65.4).
+        late = {
+            r[0] for r in conn.execute("SELECT id FROM clean.outcomes WHERE period > %s", (early,))
+        }
+        loans = ladder._loans(conn, cohort, early)
+        assert not loans.filter(pl.col("id").is_in(list(late)) & pl.col("resolved")).height
+        # Not yet matured at the date of the story: nothing measured.
+        assert ladder.mature(conn, known) == []
+        at = monitoring.add_months(cohort, 36 + 5)
+        assert ladder.mature(conn, at) == [cohort]
+        rows = {
+            r[0]: r[1:]
+            for r in conn.execute(
+                "SELECT investor, matured, annual_return, notes, k FROM monitoring.business"
+                " WHERE cohort = %s",
+                (cohort,),
+            )
+        }
+        assert set(rows) == {"random", "grade", "model", "oracle"}
+        assert all(matured and annual is not None for matured, annual, *_ in rows.values())
+        assert all(annual >= -1 for _, annual, *_ in rows.values())
+        # The oracle buys K of the loans whose outcome is known, or all of them if fewer.
+        resolved = ladder._loans(conn, cohort, at).filter(pl.col("resolved")).height
+        assert rows["oracle"][2] == min(rows["oracle"][3], resolved)
+        assert ladder.mature(conn, at) == [], "a matured cohort is measured once"
+
+
+def _measured_months(story: Story) -> list[date]:
+    with psycopg.connect(story.conninfo) as conn:
+        rows = conn.execute("SELECT DISTINCT month FROM monitoring.business_scores ORDER BY 1")
+        return [r[0] for r in rows]
+
+
+def _prepared(story: Story) -> Any:
+    world = story.good
+    return load_prepared(world.source, world.cache, world.source_sha256).loans
+
+
+# T66.1
+def test_a_failed_shortfall_check_stops_before_any_return(
+    story: Story, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(value, "MAX_SHORTFALL", -1.0)  # every month fails the check
+
+    def never(*_: Any) -> Any:
+        raise AssertionError("an outcome was read after a failed check")
+
+    monkeypatch.setattr(business_value, "final_outcomes", never)
+    with psycopg.connect(story.conninfo) as conn:
+        result = business_value.measure(
+            conn, _prepared(story), resamples=20, window=_measured_months(story)
+        )
+    assert result["status"] == "shortfall_failed"
+    assert result["shortfall"]["passed"] is False
+    assert set(result["shortfall"]["mean"]) == {"model", "grade", "random"}
+    assert not {"headline", "investors", "verdict"} & set(result)
+
+
+# T66.2
+# T66.6
+def test_the_measurement_on_a_made_up_system_is_what_the_value_functions_give(
+    story: Story, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(value, "MAX_SHORTFALL", 1.0)  # tiny made-up months: K of 1 or 2
+    monkeypatch.setattr(value, "MAX_INVESTED_GAP", float("inf"))
+    months = _measured_months(story)
+    prepared = _prepared(story)
+    with psycopg.connect(story.conninfo) as conn:
+        result = business_value.measure(conn, prepared, resamples=20, window=months)
+        loans = business_value.decisions(conn, months)
+        _, k = business_value.cuts(conn, loans)
+        bought = conn.execute(
+            "SELECT p.loan_id FROM serving.purchases AS p"
+            " JOIN serving.predictions AS s ON s.prediction_id = p.prediction_id"
+            " WHERE p.client = 'replayer' AND s.listed = ANY(%s) AND s.covered",
+            (months,),
+        ).fetchall()
+    # T66.3: a fixed schema.
+    assert result["status"] == "measured"
+    assert set(result) == {
+        "schema", "window", "shortfall", "status", "verdict", "headline", "investors",
+        "share_of_ceiling", "by_month", "k", "loans", "later", "resamples", "seed",
+    }  # fmt: skip
+    assert set(result["investors"]) == {"random", "grade", "model", "oracle"}
+    assert result["verdict"] in {value.WINS, value.NO_EVIDENCE}
+    # T66.2: the model investor is what the system bought, 36 month loans only.
+    assert set(loans.filter(pl.col("bought"))["id"].to_list()) == {r[0] for r in bought}
+    assert set(loans["term"].to_list()) <= {36}
+    # T66.6: the model's annual return, by the value functions directly.
+    outcomes = business_value.final_outcomes(prepared, loans["id"].to_list())
+    known = loans.filter(pl.col("bought")).join(outcomes, on="id")
+    notes = [
+        value.note_flows(
+            issue_d=r["issue_d"], int_rate=r["int_rate"], term=36, funded_amnt=r["funded_amnt"],
+            total_pymnt=r["total_pymnt"], recoveries=r["recoveries"] or 0.0,
+            collection_recovery_fee=r["collection_recovery_fee"] or 0.0,
+            last_pymnt_d=r["last_pymnt_d"],
+        )
+        for r in known.iter_rows(named=True)
+    ]  # fmt: skip
+    per_month = dict(known.group_by("issue_d").len().iter_rows())
+    idle = {value.month_index(m): 25.0 * (k[m] - per_month.get(m, 0)) for m in months}
+    expected = value.annual_return(notes, idle)
+    assert result["investors"]["model"]["annual_return"] == pytest.approx(expected, abs=1e-9)
+    assert result["investors"]["model"]["notes"] == known.height
+    # Written once, with no NaN.
+    path = business_value.write(result, tmp_path / "result.json")
+    assert json.loads(path.read_text())["headline"]["months"] == len(months)

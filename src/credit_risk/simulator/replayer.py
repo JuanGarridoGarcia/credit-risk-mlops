@@ -10,9 +10,9 @@ Each month after T0 (D-127) it:
 
 1. reads the month's listings as the provider delivered them and sends them to
    ``/predict/batch`` in batches of 1,000 (D-117);
-2. applies its rule (D-085): K is 10% of the loans listed the month before; among the
-   loans the API says pass the buy threshold, it buys in listing order until K, one 25
-   dollar note each;
+2. applies its rule (D-085, D-302, D-304): K is 10% of the loans listed the month before;
+   among the loans the API says pass the threshold of the month, it buys in listing
+   order until K, one 25 dollar note each;
 3. reports the purchases to ``/purchases`` (D-124), each by an order number made of the
    month and the loan (D-129), so a repeat of the month buys nothing twice;
 4. records the month in ``sim.invested``.
@@ -45,6 +45,7 @@ from credit_risk.contracts import LISTINGS, delivery_path
 from credit_risk.files import Mirror
 from credit_risk.ingest import read_delivery
 from credit_risk.settings import Settings
+from credit_risk.value import fill
 
 log = logging.getLogger(__name__)
 
@@ -110,23 +111,24 @@ def k_of(month: date, listed_before: int) -> int:
 def choose(predictions: list[dict[str, Any]], month: date, k: int) -> list[dict[str, Any]]:
     """The predictions bought: those that pass the threshold, in listing order, up to K.
 
-    The API already judged each loan against the buy rule of its answer (D-112); the
-    investor keeps those that pass and applies its cap with :func:`business.buy`.
+    The API already judged each loan against the threshold of its listing month (D-304,
+    D-312); the investor keeps those that pass and buys them in id order up to K, with
+    the same :func:`credit_risk.value.fill` as the measurement of the business value
+    (T64.5).
     """
     if not predictions:
         return []
-    candidates = pl.DataFrame(
+    scored = pl.DataFrame(
         {
             "id": [p["loan_id"] for p in predictions],
-            "issue_d": [month] * len(predictions),
-            "expected_return": [
+            "score": [
                 p["expected_return"] if (p.get("threshold") or {}).get("passes") else None
                 for p in predictions
             ],
         },
-        schema={"id": pl.Int64, "issue_d": pl.Date, "expected_return": pl.Float64},
+        schema={"id": pl.Int64, "score": pl.Float64},
     )
-    bought = set(business.buy(candidates, -math.inf, {month: k})["id"].to_list())
+    bought = set(fill(scored, -math.inf, k)["id"].to_list())
     return sorted((p for p in predictions if p["loan_id"] in bought), key=lambda p: p["loan_id"])
 
 

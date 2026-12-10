@@ -50,6 +50,10 @@ Every test of the project, what it checks, where it lives and where it runs. Jua
 - [T60 Cash flows and annual return](#t60-cash-flows-and-annual-return)
 - [T61 The four investors and the cap](#t61-the-four-investors-and-the-cap)
 - [T62 Uncertainty and the criterion to win](#t62-uncertainty-and-the-criterion-to-win)
+- [T63 The new buy rule](#t63-the-new-buy-rule)
+- [T64 The threshold of each month](#t64-the-threshold-of-each-month)
+- [T65 The business value inside the system](#t65-the-business-value-inside-the-system)
+- [T66 The single measurement](#t66-the-single-measurement)
 - [Change history](#change-history)
 
 ## How tests are organised
@@ -130,6 +134,10 @@ Changing what an approved test checks needs Juan's approval again. B6 fails if a
 | T60 Cash flows and annual return | F7b, pull request 1 | 7 | 2026-12-10 | [business_value.md](business_value.md) |
 | T61 The four investors and the cap | F7b, pull request 1 | 7 | 2026-12-10 | [business_value.md](business_value.md) |
 | T62 Uncertainty and the criterion to win | F7b, pull request 1 | 6 | 2026-12-10 | [business_value.md](business_value.md) |
+| T63 The new buy rule | F7b, pull request 2 | 6 | 2026-12-10 | [business_value.md](business_value.md) |
+| T64 The threshold of each month | F7b, pull request 2 | 4 | 2026-12-10 | [business_value.md](business_value.md) |
+| T65 The business value inside the system | F7b, pull request 2 | 5 | 2026-12-10 | [business_value.md](business_value.md) |
+| T66 The single measurement | F7b, pull request 2 | 5 | 2026-12-10 | [business_value.md](business_value.md) |
 | **Total** | | **299** | | |
 
 ## B Foundations
@@ -418,7 +426,7 @@ F5, step 5.1, first pull request (D-109 to D-122). Unit tests run the applicatio
 
 | ID | What it checks | Functions | Kind | Runs in |
 |---|---|---|---|---|
-| T18.1 | `/predict` with a valid listing: 200 with PD, LGD, expected loss in dollars and as a rate, expected return, whether it passes the threshold, the four main reasons and the versions (PD, LGD, buy rule, API); the values equal scoring in process with the same functions | `tests/unit/test_api.py::test_one_listing_gets_its_full_answer` | Unit | CI, image |
+| T18.1 | `/predict` with a valid listing: 200 with PD, LGD, expected loss in dollars and as a rate, the expected return corrected with the table of the rule (D-309, not that of D-084), the threshold of its listing month with that month and whether it passes (D-304), the four main reasons and the versions (PD, LGD, buy rule, API); the values equal scoring in process with the same functions | `tests/unit/test_api.py::test_one_listing_gets_its_full_answer` | Unit | CI, image |
 | T18.2 | An uncovered term (D-070): `covered` false, no PD, LGD, loss or threshold, the note "not covered"; it is stored all the same | `tests/unit/test_api.py::test_an_uncovered_term_gets_no_risk_and_is_stored` | Unit | CI, image |
 | T18.3 | Invalid input (a required field missing, a broken format, a number that is not text, an unknown field, no id): 422 with the column and the reason; one row in `serving.requests` with the body and the errors; none in `serving.predictions` | `tests/unit/test_api.py::test_invalid_input_is_refused_with_its_column_and_recorded` | Unit | CI, image |
 | T18.4 | A batch answers exactly as the loans one by one, in the same order; valid and invalid loans mixed give a result per loan (D-117); more loans than the limit (1,000; lowered in the test), an empty list, loans that are not a list, a wrong key or broken JSON give 422 for the whole batch | `tests/unit/test_api.py::test_a_batch_answers_exactly_as_one_by_one`<br>`tests/unit/test_api.py::test_a_batch_answers_each_loan_on_its_own`<br>`tests/unit/test_api.py::test_a_malformed_batch_is_refused_whole`<br>`tests/unit/test_api.py::test_broken_json_is_refused` | Unit | CI, image |
@@ -427,12 +435,12 @@ F5, step 5.1, first pull request (D-109 to D-122). Unit tests run the applicatio
 | T18.7 | Synchronous writing (D-121): no prediction leaves without its stored row (in memory); with Postgres down, 503 and no prediction; a batch that fails halfway through its inserts leaves none of its loans stored | `tests/unit/test_api.py::test_no_prediction_leaves_without_being_stored`<br>`tests/integration/test_api.py::test_with_postgres_down_nothing_is_predicted`<br>`tests/integration/test_api.py::test_a_batch_that_fails_halfway_stores_nothing` | Unit, integration | CI, image |
 | T18.8 | Start: the API is not ready (503) until it can load the champions, and becomes ready when the registry answers (in memory); it loads the champion trio from the MLflow server and `/health` shows the versions | `tests/unit/test_api.py::test_the_api_is_not_ready_until_it_can_load_the_champions`<br>`tests/integration/test_api.py::test_the_champions_come_from_the_mlflow_registry` | Unit, integration | CI, image |
 | T18.9 | Reload (D-111): after a promotion `/admin/reload` serves the new pair at once; polling finds a moved alias without the notice (interval shortened); a champion that fails to load leaves the pair in use and writes one `model_load_failed` alert; with concurrent requests during the swap, none mixes versions | `tests/unit/test_api.py::test_a_new_champion_is_served_at_once_after_the_notice`<br>`tests/unit/test_api.py::test_polling_finds_a_new_champion_without_the_notice`<br>`tests/unit/test_api.py::test_a_champion_that_fails_to_load_leaves_the_pair_in_use`<br>`tests/unit/test_api.py::test_no_request_mixes_two_pairs_during_a_swap` | Unit | CI, image |
-| T18.10 | A buy rule of another PD and LGD pair, or no rule yet: the risk is served and the threshold is "not available" | `tests/unit/test_api.py::test_a_rule_of_another_pair_gives_no_threshold`<br>`tests/unit/test_api.py::test_no_rule_yet_gives_no_threshold` | Unit | CI, image |
+| T18.10 | A buy rule of another PD and LGD pair, no rule yet, or a month whose threshold the flow has not computed: the risk and the expected return are served and the threshold is "not available" | `tests/unit/test_api.py::test_a_rule_of_another_pair_gives_no_threshold`<br>`tests/unit/test_api.py::test_no_rule_yet_gives_no_threshold`<br>`tests/unit/test_api.py::test_a_month_with_no_threshold_yet_gives_no_threshold` | Unit | CI, image |
 | T18.11 | What is stored: the row of `serving.predictions` has the request, the 30 features the model saw and the SHAP vector, and base value plus contributions gives the PD (additivity); the row of `serving.requests` has endpoint, status, latency, client and number of loans, and no free text of valid requests | `tests/integration/test_api.py::test_what_is_stored_with_each_prediction` | Integration | CI |
 | T18.12 | Logs: one JSON line per request with id, path, status, latency and versions, with no key and no body | `tests/unit/test_api.py::test_one_json_line_per_request_without_keys_or_bodies` | Unit | CI, image |
 | T18.13 | Load (D-122): the API in its own process takes an open load of 20 single-loan requests a second for 60 s with p95 under 200 ms; the capacity (answers a second with 20 busy clients for 20 s) is measured and printed with no assertion; a batch of 1,000 loans takes under 30 s | `tests/integration/test_api.py::test_latency_under_load` | Integration | CI |
 | T18.14 | The API runs in compose from the `serve` image with its healthcheck: healthy, alive, the database reachable, the package version, and 401 with no key. B5 (800 MB) and B7 (no training libraries) keep checking that image | `tests/integration/test_api.py::test_the_api_runs_in_compose_from_the_serve_image` | Integration | CI |
-| T18.15 | Data test: the real delivery of 2014-02 (15,269 loans), sent as the provider wrote it in batches of 1,000 to an API serving models trained at T0, gives exactly what scoring the month in process gives, with no refusal; every answer is stored | `tests/data/test_api_data.py::test_a_real_month_through_the_api_equals_scoring_in_process` | Data | Local |
+| T18.15 | Data test: the real delivery of 2014-02 (15,269 loans), sent as the provider wrote it in batches of 1,000 to an API serving models trained at T0 with the rule of F7b fitted at T0 and the threshold of 2014-02 computed from the listings of 2014-01, gives exactly what scoring the month in process gives, with no refusal; every covered answer carries that threshold; every answer is stored | `tests/data/test_api_data.py::test_a_real_month_through_the_api_equals_scoring_in_process` | Data | Local |
 
 ## T19 Buy rule in the flow
 
@@ -440,7 +448,7 @@ F5, step 5.1, first pull request (D-111, D-120). Integration tests: the monthly 
 
 | ID | What it checks | Functions | Kind | Runs in |
 |---|---|---|---|---|
-| T19.1 | When the PD or LGD champion changes, the flow registers a buy rule with the minimum chosen on validation (D-084) and the versions of the pair, with every required field of its run (D-079), moves its alias and records a `promoted` alert; running the month again creates no version; a new PD champion makes a new rule, and going back reuses the old one | `tests/integration/test_buy_rule.py::test_the_flow_registers_the_rule_of_the_champion_pair` | Integration | CI |
+| T19.1 | When the PD or LGD champion changes, the flow registers a buy rule with the table of `a` and `c` and the grade baseline fitted on the training set (fitting again gives the same; every share with its 95% interval and its loans) and the versions of the pair, with every required field of its run (D-079), moves its alias and records a `promoted` alert; running the month again creates no version; a new PD champion makes a new rule, and going back reuses the old one | `tests/integration/test_buy_rule.py::test_the_flow_registers_the_rule_of_the_champion_pair` | Integration | CI |
 | T19.2 | After a promotion the flow calls `/admin/reload` with the admin key, and a run with no change sends no notice; with an API that does not answer the flow goes on and records one `reload_failed` warning, without the key | `tests/integration/test_buy_rule.py::test_the_flow_tells_the_api_after_a_promotion` | Integration | CI |
 
 ## T20 Purchases
@@ -461,7 +469,7 @@ F5, old step 4.2, second pull request (D-123, D-125, D-127). T21.1 is a unit tes
 
 | ID | What it checks | Functions | Kind | Runs in |
 |---|---|---|---|---|
-| T21.1 | The investor's rule by hand (D-085): K is 10% of the loans listed the month before, rounded down; the loans that pass the threshold are bought in listing order until K, 25 dollars each; an uncovered loan or one below the minimum is never bought; with fewer passing than K all are bought, with K above the whole month only those that pass, and with no buy rule nothing; the same as `business.buy` on the same loans | `tests/unit/test_replayer.py::test_the_investor_buys_what_passes_in_listing_order_up_to_k` | Unit | CI, image |
+| T21.1 | The investor's rule by hand (D-085, D-304): K is 10% of the loans listed the month before, rounded down; the loans that pass the threshold of the month are bought in listing order until K, 25 dollars each; an uncovered loan or one below the threshold is never bought; with fewer passing than K all are bought, with K above the whole month only those that pass, and with no threshold nothing; the same as `value.buy_by_threshold` on the same loans | `tests/unit/test_replayer.py::test_the_investor_buys_what_passes_in_listing_order_up_to_k` | Unit | CI, image |
 | T21.2 | Months (D-127): nothing up to T0 is sent to the API; from the month after, every listing of each month is sent, in batches never above the limit, and has exactly one prediction | `tests/integration/test_clock.py::test_the_investor_sends_every_listing_after_t0_once` | Integration | CI |
 | T21.3 | Order inside `advance` (D-123): the loans of the retraining month 2012-04, and of 2012-05, are scored by the champions promoted before that month | `tests/integration/test_clock.py::test_a_month_is_scored_by_the_champions_of_the_month_before` | Integration | CI |
 | T21.4 | Failures (D-125): with the API out of reach, the investor's task runs 1 + 3 times (waits set to 0), the advance fails and the clock stays; the next advance does the month; a month repeated after the system's flow failed is not sent again; an investor that stopped after buying sends the month again with no prediction or purchase stored twice; a listing the API refuses is not bought, is counted in the month's summary and the month completes | `tests/integration/test_clock.py::test_the_investor_retries_a_missing_api_and_never_buys_twice` | Integration | CI |
@@ -582,8 +590,8 @@ F6, step 6.2, second pull request (D-147, D-148, D-152 to D-155). Grafana of doc
 
 | ID | What it checks | Functions | Kind | Runs in |
 |---|---|---|---|---|
-| T32.1 | Grafana starts healthy with the three dashboards, the data source (as `grafana_reader`) and the delivery rule already provisioned, read through its API (asked by the playbook: "the dashboard is created automatically"); each dashboard links to the three | `tests/integration/test_grafana.py::test_grafana_starts_with_its_dashboards_source_and_rule_provisioned` | Integration | CI |
-| T32.2 | Every SQL query of every panel of the three dashboards runs as `grafana_reader` on the migrated test database and returns the columns its panel expects (D-153) | `tests/integration/test_grafana.py::test_every_panel_query_runs_as_the_reader` | Integration | CI |
+| T32.1 | Grafana starts healthy with the four dashboards, the data source (as `grafana_reader`) and the delivery rule already provisioned, read through its API (asked by the playbook: "the dashboard is created automatically"); each dashboard links to the four | `tests/integration/test_grafana.py::test_grafana_starts_with_its_dashboards_source_and_rule_provisioned` | Integration | CI |
+| T32.2 | Every SQL query of every panel of the four dashboards runs as `grafana_reader` on the migrated test database and returns the columns its panel expects (D-153) | `tests/integration/test_grafana.py::test_every_panel_query_runs_as_the_reader` | Integration | CI |
 | T32.3 | `grafana_reader` reads the tables of the dashboards and nothing else (`raw`, `clean`, `serving.predictions`, `serving.purchases`, `ops.ingest_log` refused); it is read-only by default and, even when it asks to write, cannot insert, update, delete or truncate | `tests/integration/test_grafana.py::test_the_reader_reads_the_dashboards_tables_and_nothing_else` | Integration | CI |
 | T32.4 | Delivery end to end: a new warning in `ops.alerts` reaches the receiver once within 2 minutes, with its kind, severity and message; 35 seconds later (three more evaluations) it has not been sent again, and an `info` was never sent | `tests/integration/test_grafana.py::test_a_new_warning_reaches_the_channel_once` | Integration | CI |
 | T32.5 | Without the Telegram secrets Grafana starts, its contact point has the webhook only, the dashboards are loaded, and delivery works (T32.4, in the same state) | `tests/integration/test_grafana.py::test_without_telegram_grafana_starts_and_the_other_channel_works` | Integration | CI |
@@ -809,6 +817,54 @@ F7b, pull request 1 of the business value (D-306). Unit tests on made-up loans, 
 | T62.5 | The verdict by hand: interval above zero and 5 of 9 months is "wins"; interval above zero with 4 months, an interval touching zero with 9 months, and neither, are "no evidence of improvement" | `tests/unit/test_value.py::test_the_verdict_by_hand` | Unit | CI, image |
 | T62.6 | Only the model against the grade has a verdict; random, oracle, the caps of 5% and 20% and the ranking by PD give numbers without one | `tests/unit/test_value.py::test_only_model_against_grade_has_a_verdict` | Unit | CI, image |
 
+## T63 The new buy rule
+
+F7b, pull request 2 (D-303, D-309, D-313). Unit tests by hand and on the made-up training set; the rule in the monthly flow is T19.1.
+
+| ID | What it checks | Functions | Kind | Runs in |
+|---|---|---|---|---|
+| T63.1 | `a` and `c` by hand: ratio of sums of the interest collected over the interest scheduled, of the closed loans that paid and that defaulted, by term and grade, F and G in one cell; an open loan is left out; a grade the table never saw takes the value of its whole term | `tests/unit/test_rule.py::test_a_and_c_are_ratios_of_sums_by_term_and_grade_with_f_and_g_together` | Unit | CI, image |
+| T63.2 | The rule reads only the loans of its training set: outcomes of other loans, extreme on purpose, change nothing | `tests/unit/test_rule.py::test_the_rule_reads_only_the_loans_of_its_training_set` | Unit | CI, image |
+| T63.3 | With `a` = 1 and `c` = 0 (or an empty table) the corrected expected return is that of D-084; the two formulas by hand (0.12 and 0.108) | `tests/unit/test_rule.py::test_with_a_one_and_c_zero_the_score_is_that_of_d084` | Unit | CI, image |
+| T63.4 | The grade baseline inside the rule depends only on the grade: one PD and one LGD per grade, and a worse grade has a higher PD | `tests/unit/test_rule.py::test_the_grade_baseline_depends_only_on_the_grade` | Unit | CI, image |
+| T63.5 | The investor by grade is scored with the same table and the same function as the model, only its PD and LGD differ; checked by hand | `tests/unit/test_rule.py::test_the_grade_investor_is_scored_by_the_same_table_and_function` | Unit | CI, image |
+| T63.6 | Every cell is logged with its number of loans and its 95% bootstrap interval (`a.36.B`, `c.36.FG`, `a.36.all`...) | `tests/unit/test_rule.py::test_every_cell_is_logged_with_its_loans_and_95_percent_interval` | Unit | CI, image |
+
+## T64 The threshold of each month
+
+F7b, pull request 2 (D-304, D-312). The API with the threshold of the listing month is T18.1 and T18.10; the investor buying with it is T21.1.
+
+| ID | What it checks | Functions | Kind | Runs in |
+|---|---|---|---|---|
+| T64.1 | The threshold of the next month, for the model, the grade and the random investor: the score of the K-th eligible loan of this month (K = 10% of every loan listed, rounded down); the three share the eligible set; with fewer eligible loans than K everything passes, with K of 0 nothing | `tests/unit/test_thresholds.py::test_the_threshold_of_a_month_is_the_k_th_score_of_the_eligible_month_before` | Unit | CI, image |
+| T64.2 | The same month again changes nothing; a new pair of champions and its rule get rows of their own and the old rows stay as they were | `tests/integration/test_clock.py::test_a_new_pair_gets_thresholds_of_its_own_and_the_old_ones_stay` | Integration | CI |
+| T64.3 | The thresholds never read an outcome: no outcome table or column in the module, and the listings alone are enough | `tests/unit/test_thresholds.py::test_the_thresholds_never_read_an_outcome` | Unit | CI, image |
+| T64.6 | In the clock story (API in its own process, several months): the first month after T0 has its threshold, every month has the three thresholds of the pair that served it, equal to what the listings of the month before give, and every covered answer of the month carries the threshold of the model | `tests/integration/test_clock.py::test_every_month_after_t0_is_held_against_the_threshold_of_the_month_before` | Integration | CI |
+
+## T65 The business value inside the system
+
+F7b, pull request 2 (D-311, D-314).
+
+| ID | What it checks | Functions | Kind | Runs in |
+|---|---|---|---|---|
+| T65.1 | `grafana_reader` reads `monitoring.business` and `monitoring.business_scores`, and not `serving.thresholds` | `tests/integration/test_grafana.py::test_the_reader_reads_the_business_tables` | Integration | CI |
+| T65.2 | Every month of the story: K and the notes of the model (its purchases), of the grade and of the random investor (with their own thresholds, by `value.fill`), 25 dollars a note, the shortfall; recording the month again changes nothing | `tests/integration/test_clock.py::test_each_month_records_k_and_the_notes_of_every_investor` | Integration | CI |
+| T65.3 | A cohort is measured only once it has matured (36 + 5 months), then the four investors get an annual return, the oracle buys K of the loans whose outcome is known, and it is measured once | `tests/integration/test_clock.py::test_a_matured_cohort_gets_the_returns_of_the_four_with_what_was_known_then` | Integration | CI |
+| T65.4 | Only outcomes delivered by the date asked are used (checked in the same test as T65.3) | `tests/integration/test_clock.py::test_a_matured_cohort_gets_the_returns_of_the_four_with_what_was_known_then` | Integration | CI |
+| T65.5 | The dashboard "Business" reads only `monitoring.business`, shows returns only of matured cohorts, and every dashboard links to it; its queries run as the reader in T32.2 and it is provisioned in T32.1 | `tests/unit/test_business_dashboard.py::test_the_business_dashboard_reads_only_the_business_table_and_is_linked` | Unit | CI, image |
+
+## T66 The single measurement
+
+F7b, pull request 2 (D-305, D-306, D-310, D-311). `make business-value`, in `credit_risk.simulator.business_value` (it reads the final file, so it lives with the simulator, T1.11).
+
+| ID | What it checks | Functions | Kind | Runs in |
+|---|---|---|---|---|
+| T66.1 | The shortfall check comes first: when it fails, the result says so and no outcome is read, no return computed | `tests/integration/test_clock.py::test_a_failed_shortfall_check_stops_before_any_return` | Integration | CI |
+| T66.2 | The model investor is what the system bought (its purchases), 36 month loans only; the thresholds of the system give those loans back (checked inside the measurement) | `tests/integration/test_clock.py::test_the_measurement_on_a_made_up_system_is_what_the_value_functions_give` | Integration | CI |
+| T66.4 | The result is written once and never overwritten; JSON without NaN | `tests/unit/test_business_value.py::test_the_result_is_written_once_and_never_overwritten` | Unit | CI, image |
+| T66.5 | The README block of the business value is exactly what `result.json` gives: "pending" while there is none, then its verdict, headline, interval, dollars, months won and the four investors | `tests/unit/test_business_value.py::test_the_readme_says_pending_until_the_result_exists_then_its_numbers` | Unit | CI, image |
+| T66.6 | On the made-up system the story leaves: a fixed schema (T66.3), and the annual return of the model equals the value functions applied directly to its notes and its idle money | `tests/integration/test_clock.py::test_the_measurement_on_a_made_up_system_is_what_the_value_functions_give` | Integration | CI |
+
 ## Change history
 
 | Date | Test | Change | Why |
@@ -880,3 +936,6 @@ F7b, pull request 1 of the business value (D-306). Unit tests on made-up loans, 
 | 2026-12-10 | T39.2 | The plan role and the apply role trust the subject of the tokens of GitHub with the fixed numbers of the owner and of the repository (`repo:JuanGarridoGarcia@93251195/credit-risk-mlops@1465395100:...`), as GitHub writes it; the two checks of the conditions ask for that text. What they check is otherwise unchanged | [E-093](errors.md#e-093). Approved by Juan |
 | 2026-12-10 | T43.9 | Written. `aws-data` failed on its first real run: `make data` calls `kaggle`, which is only in the group `notebooks`, and the workflow installed the default groups (E-094). Fails on the workflow before the fix, passes after | [E-094](errors.md#e-094). Approved by Juan |
 | 2026-12-10 | T60.1 to T62.6 | Written (F7b, business value: cash flows and annual return, the four investors and the cap, uncertainty and the criterion to win) | [D-300](decisions.md#d-300) to [D-311](decisions.md#d-311). Approved by Juan |
+| 2026-12-10 | T63.1 to T63.6, T64.1 to T64.3, T64.6, T65.1 to T65.5, T66.1, T66.2, T66.4 to T66.6 | Written (F7b, pull request 2: the new buy rule, the threshold of each month, the business value inside the system and the single measurement). T64.4 is T18.1 and T18.10, T64.5 is T21.1, T64.7 is T64.6 (the clock story runs the API in a process of its own over several months), T66.3 is checked inside T66.6 | [D-303](decisions.md#d-303), [D-304](decisions.md#d-304), [D-309](decisions.md#d-309) to [D-314](decisions.md#d-314). Approved by Juan |
+| 2026-12-10 | T18.1, T18.10, T18.15, T19.1, T21.1 | T18.1: the expected return is the corrected one of the rule's table, not that of D-084, and the threshold is that of the listing month, with its month. T18.10: also a month whose threshold the flow has not computed yet gives "not available". T18.15: the rule of F7b fitted at T0 and the threshold of 2014-02 from the listings of 2014-01. T19.1: the rule holds the table of `a` and `c` with intervals and the grade baseline, fitted again the same, instead of a minimum. T21.1: the investor buys what passes the month's threshold, equal to `value.buy_by_threshold` instead of `business.buy`. T15 is unchanged (the result of F3 stays as history) | [D-303](decisions.md#d-303), [D-304](decisions.md#d-304), [D-309](decisions.md#d-309), [D-312](decisions.md#d-312), [D-313](decisions.md#d-313). Approved by Juan |
+| 2026-12-10 | T16.8, T17.6, T31.1, T36.5, T32.1, T32.2 | T16.8: `business` and `thresholds` never run after a failed validation either. T17.6, T31.1 and T36.5: every month also runs `business` after `monitor` and `thresholds` at the end. T32.1 and T32.2: four dashboards, the business one included. What each test checks is unchanged | The flow has two more tasks and Grafana one more dashboard ([D-311](decisions.md#d-311), [D-312](decisions.md#d-312), [D-314](decisions.md#d-314)). Approved by Juan |

@@ -17,13 +17,13 @@ import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
-from typing import Final
+from typing import Any, Final
 
 import numpy as np
 import numpy.typing as npt
 import polars as pl
 
-from credit_risk.business import NOTE
+from credit_risk.business import NOTE, scheduled_interest
 from credit_risk.validation.contract import CHARGE_OFF_LAG_MONTHS
 
 #: The reference portfolio of the headline, in dollars (D-301).
@@ -446,3 +446,118 @@ class Market:
 def share_of_ceiling(model: float, random: float, ceiling: float) -> float:
     """``(model - random) / (oracle - random)`` (D-300)."""
     return (model - random) / (ceiling - random) if ceiling != random else math.nan
+
+
+# ---------------------------------------------------------------------------------------
+# The corrected score (D-303, D-309)
+# ---------------------------------------------------------------------------------------
+
+#: Grades with few loans share one cell of the corrections, as the segments of D-081.
+POOLED: Final = {"F": "FG", "G": "FG"}
+#: Columns the corrections are estimated from: the closed loans of a training set.
+CORRECTION_COLUMNS: Final = ("id", "term", "grade", "int_rate", "label", "funded_amnt",
+                             "total_rec_int")  # fmt: skip
+
+
+def cell(grade: str) -> str:
+    """The cell of the corrections a grade belongs to."""
+    return POOLED.get(grade, grade)
+
+
+@dataclass(frozen=True)
+class Share:
+    """One estimated share of the scheduled interest, with its 95% bootstrap interval."""
+
+    value: float
+    low: float
+    high: float
+    loans: int
+
+
+@dataclass(frozen=True)
+class Corrections:
+    """``a`` and ``c`` by term and cell of grade (D-309).
+
+    ``a``: the share of the scheduled interest collected by loans that paid (prepayments
+    cut it); ``c``: the share collected by loans that defaulted, before defaulting. Each
+    term also has a pooled value, used for a grade its training set did not hold.
+    """
+
+    paid: Mapping[tuple[int, str], Share]
+    defaulted: Mapping[tuple[int, str], Share]
+    paid_by_term: Mapping[int, Share]
+    defaulted_by_term: Mapping[int, Share]
+
+    def shares(self, term: int, grade: str) -> tuple[float, float]:
+        key = (int(term), cell(grade))
+        a = self.paid.get(key) or self.paid_by_term.get(int(term))
+        c = self.defaulted.get(key) or self.defaulted_by_term.get(int(term))
+        return (a.value if a else 1.0, c.value if c else 0.0)
+
+    def expected_return(
+        self, pd_: Array, lgd: Array, int_rate: Array, term: Array, grade: Sequence[str]
+    ) -> Array:
+        """``I x [(1 - PD) x a + PD x c] - PD x LGD`` for each loan (D-309); NaN where the
+        PD or the LGD is missing."""
+        interest = scheduled_interest(np.asarray(int_rate, np.float64), np.asarray(term))
+        pairs = [self.shares(int(t), str(g)) for t, g in zip(term, grade, strict=True)]
+        a = np.array([p[0] for p in pairs], dtype=np.float64)
+        c = np.array([p[1] for p in pairs], dtype=np.float64)
+        return corrected_return(np.asarray(pd_, np.float64), np.asarray(lgd, np.float64),
+                                interest, a, c)  # fmt: skip
+
+
+def corrected_return(pd_: Array, lgd: Array, interest: Array, a: Array, c: Array) -> Array:
+    """``I x [(1 - PD) x a + PD x c] - PD x LGD`` (D-309); D-084 is ``a = 1``, ``c = 0``."""
+    return np.asarray(interest * ((1 - pd_) * a + pd_ * c) - pd_ * lgd, dtype=np.float64)
+
+
+def _share(collected: Array, owed: Array, rng: np.random.Generator, resamples: int) -> Share:
+    """Ratio of sums ``collected / owed`` with a bootstrap interval over the loans."""
+    n = len(owed)
+    value = float(collected.sum() / owed.sum()) if n and owed.sum() else math.nan
+    if n == 0:
+        return Share(math.nan, math.nan, math.nan, 0)
+    draws = np.empty(resamples)
+    for r in range(resamples):
+        picks = rng.integers(0, n, n)
+        total = owed[picks].sum()
+        draws[r] = collected[picks].sum() / total if total else math.nan
+    low, high = (float(q) for q in np.nanpercentile(draws, [2.5, 97.5]))
+    return Share(value, low, high, n)
+
+
+def estimate(loans: pl.DataFrame, *, seed: int = 0, resamples: int = RESAMPLES) -> Corrections:
+    """Estimate ``a`` and ``c`` from closed loans (D-309): ratio of sums of the interest
+    collected over the interest scheduled, by term and cell, F and G together.
+
+    ``loans`` has the columns of :data:`CORRECTION_COLUMNS`; ``label`` is 1 for a default,
+    0 for a loan that paid, null for one still open (left out).
+    """
+    closed = loans.filter(pl.col("label").is_not_null())
+    interest = scheduled_interest(closed["int_rate"].to_numpy(), closed["term"].to_numpy())
+    closed = closed.with_columns(
+        cell=pl.col("grade").replace(POOLED),
+        owed=pl.col("funded_amnt") * pl.Series(interest),
+    )
+    rng = np.random.default_rng(seed)
+
+    def shares(frame: pl.DataFrame, keys: list[str]) -> dict[Any, Share]:
+        out: dict[Any, Share] = {}
+        for key, group in sorted(frame.group_by(keys), key=lambda kv: tuple(map(str, kv[0]))):
+            k = tuple(int(x) if isinstance(x, int) else str(x) for x in key)
+            out[k if len(k) > 1 else k[0]] = _share(
+                group["total_rec_int"].to_numpy().astype(np.float64),
+                group["owed"].to_numpy().astype(np.float64),
+                rng,
+                resamples,
+            )
+        return out
+
+    paid, bad = closed.filter(pl.col("label") == 0), closed.filter(pl.col("label") == 1)
+    return Corrections(
+        paid=shares(paid, ["term", "cell"]),
+        defaulted=shares(bad, ["term", "cell"]),
+        paid_by_term=shares(paid, ["term"]),
+        defaulted_by_term=shares(bad, ["term"]),
+    )

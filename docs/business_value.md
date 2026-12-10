@@ -134,4 +134,12 @@ Decided by Juan on 2026-12-10, one at a time, after the nine above:
 - [D-310](decisions.md#d-310), the shortfall of K: the mean monthly shortfall of each investor at most 5%, and the money invested by model and grade within 2%. If either fails, the threshold aims at 1.1 x K (buying still stops at K) and the check is made again. Both checks use scores and counts only, never returns.
 - [D-311](decisions.md#d-311), where the result lives: a table `monitoring.business` filled by the monthly flow (purchases, money, return observed so far and shortfall, by cohort and investor) for Grafana; a single command `make business-value` for the final measurement with the final outcomes, writing an MLflow run and `reports/business_value/result.json`, versioned in the repository, which the README and the F8 demo read (a test checks they match).
 
+- [D-312](decisions.md#d-312), who computes the threshold: a task at the end of every monthly flow writes the threshold of the next month for the model, the grade and the random investor to `serving.thresholds`, by month, pair and rule; the API reads it for the listing month.
+- [D-313](decisions.md#d-313), the investor by grade: each buy rule fits its own grade baseline on the same training set as its `a` and `c`.
+- [D-314](decisions.md#d-314), what Grafana shows: only the cohorts matured at the date of the system and the shortfall of K; the headline only in the README and the F8 demo, from `result.json`.
+
+Two smaller points of the implementation: the expected return the API serves uses the table of the rule loaded even when that rule belongs to another pair (the table depends only on the training set; only the threshold needs the very pair), and with no rule at all it is that of D-084. A loan whose outcome has not arrived when its cohort matures is left out of every investor, its note counted as idle.
+
+The tests of pull request 2, T63 to T66, and the changes to T16.8, T17.6, T18.1, T18.10, T18.15, T19.1, T21.1, T31.1, T32.1, T32.2 and T36.5 were approved by Juan on 2026-12-10 before being written.
+
 The tests of pull request 1, T60 to T62, were approved by Juan on 2026-12-10 before being written ([tests.md](tests.md)).

@@ -43,6 +43,12 @@ from .conftest import IMAGES, compose, docker
 
 pytestmark = pytest.mark.integration
 
+#: The threshold of the model for the month the made-up listings come from (D-312).
+THRESHOLD = (
+    "INSERT INTO serving.thresholds (month, investor, pd_version, lgd_version, rule_version,"
+    " threshold, k, eligible) VALUES ('2015-03-01', 'model', '1', '1', '1', 0.05, 10, 100)"
+)
+
 PREDICT = {"X-API-Key": PREDICT_KEY}
 #: T18.13 (D-122): an open load of RATE requests a second for LOAD_SECONDS, against the
 #: latency objective of problem.md; then the capacity, measured for the record.
@@ -89,12 +95,16 @@ def served(settings: Settings, migrated_database: str) -> Iterator[Served]:
     try:
         assert _register(f"{prefix}pd", models[0]) == "1"
         assert _register(f"{prefix}lgd", models[1]) == "1"
-        assert _register(f"{prefix}{RULE}", rule(0.05, "1", "1")) == "1"
+        assert _register(f"{prefix}{RULE}", rule("1", "1")) == "1"
         conninfo = settings.postgres_conninfo().replace(
             f"dbname={settings.postgres_db}", f"dbname={migrated_database}"
         )
         with psycopg.connect(conninfo, autocommit=True) as conn:
-            conn.execute("TRUNCATE serving.purchases, serving.predictions, serving.requests")
+            conn.execute(
+                "TRUNCATE serving.purchases, serving.predictions, serving.requests,"
+                " serving.thresholds"
+            )
+            conn.execute(THRESHOLD)
         yield Served(prefix, conninfo, models)
     finally:
         _remove(prefix)

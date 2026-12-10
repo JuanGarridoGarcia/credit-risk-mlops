@@ -32,6 +32,12 @@ from .test_api import _register, _remove
 
 pytestmark = pytest.mark.integration
 
+#: The threshold of the model for the month the made-up listings come from (D-312).
+THRESHOLD = (
+    "INSERT INTO serving.thresholds (month, investor, pd_version, lgd_version, rule_version,"
+    " threshold, k, eligible) VALUES ('2015-03-01', 'model', '1', '1', '1', 0.05, 10, 100)"
+)
+
 PREDICT = {"X-API-Key": PREDICT_KEY}
 
 
@@ -53,10 +59,12 @@ def shop(settings: Settings) -> Iterator[Shop]:
         dbmate(database_url(settings, name), "up")
         _register(f"{prefix}pd", models[0])
         _register(f"{prefix}lgd", models[1])
-        _register(f"{prefix}{RULE}", rule(0.05, "1", "1"))
+        _register(f"{prefix}{RULE}", rule("1", "1"))
         conninfo = settings.postgres_conninfo().replace(
             f"dbname={settings.postgres_db}", f"dbname={name}"
         )
+        with psycopg.connect(conninfo, autocommit=True) as conn:
+            conn.execute(THRESHOLD)
         yield Shop(prefix, conninfo)
     finally:
         _remove(prefix)
