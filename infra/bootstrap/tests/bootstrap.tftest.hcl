@@ -97,7 +97,7 @@ run "the_plan_role_trusts_only_this_repository_and_only_reads" {
   assert {
     condition = jsondecode(aws_iam_role.plan.assume_role_policy).Statement[0].Condition == {
       StringEquals = { "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com" }
-      StringLike   = { "token.actions.githubusercontent.com:sub" = "repo:JuanGarridoGarcia/credit-risk-mlops:*" }
+      StringLike   = { "token.actions.githubusercontent.com:sub" = "repo:JuanGarridoGarcia@93251195/credit-risk-mlops@1465395100:*" }
     }
     error_message = "Only runs of this repository can take the plan role."
   }
@@ -115,7 +115,7 @@ run "the_apply_role_trusts_only_main_and_stays_in_its_limits" {
     condition = jsondecode(aws_iam_role.apply.assume_role_policy).Statement[0].Condition == {
       StringEquals = {
         "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
-        "token.actions.githubusercontent.com:sub" = "repo:JuanGarridoGarcia/credit-risk-mlops:ref:refs/heads/main"
+        "token.actions.githubusercontent.com:sub" = "repo:JuanGarridoGarcia@93251195/credit-risk-mlops@1465395100:ref:refs/heads/main"
       }
     }
     error_message = "Only runs of the branch main can take the apply role."
