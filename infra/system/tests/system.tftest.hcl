@@ -363,8 +363,8 @@ run "what_costs_money_has_a_fixed_size" {
     error_message = "The logs are kept 7 days."
   }
   assert {
-    condition     = aws_lambda_function.killswitch.memory_size == 128 && aws_lambda_function.killswitch.reserved_concurrent_executions == 1
-    error_message = "The kill switch is the smallest function, one at a time."
+    condition     = aws_lambda_function.killswitch.memory_size == 128 && coalesce(aws_lambda_function.killswitch.reserved_concurrent_executions, -1) == -1
+    error_message = "The kill switch is the smallest function, and reserves no concurrency (E-097)."
   }
   assert {
     condition     = aws_cloudfront_distribution.web["api"].price_class == "PriceClass_100"

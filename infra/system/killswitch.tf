@@ -83,8 +83,9 @@ resource "aws_lambda_function" "killswitch" {
   source_code_hash = data.archive_file.killswitch.output_base64sha256
   timeout          = 600
   memory_size      = 128
-  # Never two at once.
-  reserved_concurrent_executions = 1
+  # No reserved concurrency (E-097): a new account has 10 concurrent runs in all and AWS
+  # keeps those 10 unreserved, so none can be reserved. Two runs at once are harmless:
+  # each one only stops or deletes what is still there (T45.2).
 
   logging_config {
     log_format = "Text"

@@ -42,7 +42,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Final
 
-from botocore.exceptions import WaiterError
+from botocore.exceptions import ClientError, WaiterError
 
 #: The longest session (D-184): the hourly workflow destroys anything that claims more.
 MAX_HOURS: Final = 12
@@ -298,9 +298,84 @@ def _named(name: str) -> bool:
     return name.startswith(PREFIX) or name.startswith(f"/{PREFIX}")
 
 
+#: How each service of the system is asked whether a resource still exists, by the kind in its
+#: ARN: the call, its argument, and what to read from the answer. The search by tags lags
+#: behind deletes (E-098), so what it finds is asked again here.
+_EC2: Final = {
+    "security-group": ("describe_security_groups", "GroupIds", "SecurityGroups"),
+    "security-group-rule": (
+        "describe_security_group_rules",
+        "SecurityGroupRuleIds",
+        "SecurityGroupRules",
+    ),
+    "vpc": ("describe_vpcs", "VpcIds", "Vpcs"),
+    "subnet": ("describe_subnets", "SubnetIds", "Subnets"),
+    "internet-gateway": ("describe_internet_gateways", "InternetGatewayIds", "InternetGateways"),
+    "route-table": ("describe_route_tables", "RouteTableIds", "RouteTables"),
+    "vpc-endpoint": ("describe_vpc_endpoints", "VpcEndpointIds", "VpcEndpoints"),
+    "natgateway": ("describe_nat_gateways", "NatGatewayIds", "NatGateways"),
+    "elastic-ip": ("describe_addresses", "AllocationIds", "Addresses"),
+}
+#: States in which a resource is gone, or costs nothing and is being removed by AWS itself.
+_GONE_STATES: Final = {"deleted", "deleting", "INACTIVE", "DELETE_IN_PROGRESS"}
+
+
+def _exists(session: Any, arn: str) -> bool:
+    """Whether the resource of an ARN found by the search by tags still exists, asked to its
+    own service (E-098). Anything it cannot tell, a kind it does not know or an answer that
+    is not "not found", counts as still there: a resource is dropped only when its service
+    says it is gone."""
+    parts = arn.split(":", 5)
+    if len(parts) < 6:
+        return True
+    service, resource = parts[2], parts[5]
+    kind, _, name = resource.partition("/")
+    try:
+        if service == "ec2" and kind in _EC2:
+            call, argument, key = _EC2[kind]
+            client = session.client("ec2", region_name=REGIONS[0])
+            found = getattr(client, call)(**{argument: [name]})[key]
+            return any(r.get("State", r.get("state")) not in _GONE_STATES for r in found)
+        if service == "ecs" and kind == "cluster":
+            ecs = session.client("ecs", region_name=REGIONS[0])
+            found = ecs.describe_clusters(clusters=[arn])["clusters"]
+            return any(c.get("status") not in _GONE_STATES for c in found)
+        if service == "ecs" and kind == "service":
+            ecs = session.client("ecs", region_name=REGIONS[0])
+            cluster = name.split("/")[0]
+            found = ecs.describe_services(cluster=cluster, services=[arn])["services"]
+            return any(s.get("status") not in _GONE_STATES for s in found)
+        if service == "ecs" and kind == "task-definition":
+            ecs = session.client("ecs", region_name=REGIONS[0])
+            definition = ecs.describe_task_definition(taskDefinition=arn)["taskDefinition"]
+            return definition.get("status") not in _GONE_STATES
+        if service == "elasticloadbalancing":
+            elbv2 = session.client("elbv2", region_name=REGIONS[0])
+            if kind == "loadbalancer":
+                return bool(elbv2.describe_load_balancers(LoadBalancerArns=[arn])["LoadBalancers"])
+            if kind == "targetgroup":
+                return bool(elbv2.describe_target_groups(TargetGroupArns=[arn])["TargetGroups"])
+            if kind == "listener":
+                return bool(elbv2.describe_listeners(ListenerArns=[arn])["Listeners"])
+        if service == "lambda" and resource.startswith("function:"):
+            session.client("lambda", region_name=REGIONS[0]).get_function(FunctionName=arn)
+            return True
+        if service == "ssm" and kind == "parameter":
+            ssm = session.client("ssm", region_name=REGIONS[0])
+            ssm.get_parameter(Name=f"/{name}")
+            return True
+    except ClientError as error:
+        return "NotFound" not in error.response.get("Error", {}).get("Code", "")
+    return True
+
+
 def sweep(session: Any) -> list[str]:
     """Everything of the system still in AWS: by its tags, and by the kinds of resource that
     cost, whatever their tags say (T43.4). Empty when the destroy left nothing.
+
+    The search by tags still lists for a while what was just deleted (E-098), so each thing
+    it finds is asked again to its own service and dropped only if that service says it is
+    gone.
 
     The tags are searched in the region of the system only. In us-east-1 the system has
     only its CloudFront distribution, asked to CloudFront itself: the search by tags is not
@@ -310,7 +385,11 @@ def sweep(session: Any) -> list[str]:
     for page in tagging.get_paginator("get_resources").paginate(
         TagFilters=[{"Key": k, "Values": [v]} for k, v in TAGS.items()]
     ):
-        left += [f"tagged: {r['ResourceARN']}" for r in page["ResourceTagMappingList"]]
+        left += [
+            f"tagged: {r['ResourceARN']}"
+            for r in page["ResourceTagMappingList"]
+            if _exists(session, r["ResourceARN"])
+        ]
 
     ec2 = session.client("ec2", region_name=REGIONS[0])
     nats = ec2.describe_nat_gateways(Filter=[{"Name": "state", "Values": ["pending", "available"]}])
