@@ -1,5 +1,5 @@
 # The kill switch (D-197): if GitHub does not turn the system off, AWS does. A schedule of
-# EventBridge calls a Lambda function an hour after the session should have ended, and an
+# EventBridge calls a Lambda function when the session ends (E-099), and an
 # alarm calls it if the NAT moves more than 10 GB in an hour (a task restarting in a loop
 # pulls its image again and again). The function stops only what carries the tags of the
 # system (killswitch/handler.py), and its role cannot touch anything else.
@@ -127,9 +127,9 @@ resource "aws_iam_role_policy" "scheduler" {
 }
 
 locals {
-  # An hour after the session should have ended: by then the hourly workflow of GitHub
-  # has had its chance (D-197).
-  killswitch_at = formatdate("YYYY-MM-DD'T'hh:mm:ss", timeadd(var.expires_at, "1h"))
+  # When the session ends (E-099): the hourly workflow of GitHub runs only a few times a
+  # day, so AWS stops what costs on time and aws-ttl removes the rest when it runs.
+  killswitch_at = formatdate("YYYY-MM-DD'T'hh:mm:ss", var.expires_at)
 }
 
 resource "aws_scheduler_schedule" "killswitch" {

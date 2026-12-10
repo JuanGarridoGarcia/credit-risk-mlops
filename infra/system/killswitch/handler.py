@@ -1,7 +1,7 @@
 """The kill switch of the system in AWS (D-197).
 
-Runs in Lambda when GitHub did not turn the system off: an hour after the session should
-have ended (EventBridge Scheduler), or when traffic through the NAT says a task is
+Runs in Lambda when the session ends (EventBridge Scheduler; E-099: GitHub runs its hourly
+turn-off only a few times a day), or when traffic through the NAT says a task is
 restarting in a loop (a CloudWatch alarm). It stops what costs money by the hour and
 nothing else: the services go to zero, and the database, the load balancer, the NAT
 gateway and its address are deleted. What is left costs nothing at rest and is removed by

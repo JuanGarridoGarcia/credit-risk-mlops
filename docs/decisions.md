@@ -2367,7 +2367,7 @@ Date: 2026-12-01 · Step: 7.2 · Status: Active
 Date: 2026-12-01 · Step: 7.2 · Status: Active
 
 - **Context**: D-184 turns the system off from GitHub, every hour. If GitHub fails (an outage, schedules disabled after 60 days without activity, a broken workflow), the system stays on until Juan notices. A task restarting in a loop also spends, through the NAT, before its time is up.
-- **Decision**: (C) a Lambda in the system stack that sets the services to zero and deletes the database, the load balancer, the NAT and its address, only for resources tagged `Stack=system`. It is called by EventBridge Scheduler an hour after the session should have ended, and by a CloudWatch alarm when the NAT moves more than 10 GiB in an hour.
+- **Decision**: (C) a Lambda in the system stack that sets the services to zero and deletes the database, the load balancer, the NAT and its address, only for resources tagged `Stack=system`. It is called by EventBridge Scheduler an hour after the session should have ended (when it ends since E-099: GitHub runs the hourly turn-off only a few times a day), and by a CloudWatch alarm when the NAT moves more than 10 GiB in an hour.
 - **Alternatives considered**: (A) only GitHub, hardened: one mechanism, and if it fails the system stays on; (B) GitHub plus the scheduled kill switch, without the alarm.
 - **Why**: chosen by Juan. To spend more, GitHub and AWS would have to fail at once, and it is the only option that limits a loop of restarts, for almost no cost.
 - **Consequences**: the base lets the apply role give roles to Lambda and Scheduler (E-075). What the switch leaves costs nothing at rest and goes with the next `aws-down` or the hourly turn-off. The 10 GiB are a first guess, to calibrate with the real runs. T45.
@@ -2712,4 +2712,3 @@ Date: 2026-12-10 · Step: F7b (adjusts D-307) · Status: Active
 - **Alternatives considered**: (B) load `result.json` into the table, so Grafana would show what the system cannot know; (C) a partial curve with returns of running cohorts, biased towards early defaults (D-040).
 - **Why**: chosen by Juan. The demo tells two stories without mixing them: Grafana is the system in 2018, what it knows; the README is the analyst in 2019.
 - **Consequences**: in the measurement, a loan whose outcome has not arrived when its cohort matures is left out of every investor, its note counted as idle money; the audit found 0.1% of the 36 month loans of 2015 in that state. The single measurement lives with the simulator, since only it may read the final file (T1.11).
-
