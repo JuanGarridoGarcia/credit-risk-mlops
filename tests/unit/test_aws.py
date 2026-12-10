@@ -8,6 +8,7 @@ lose a rule that keeps the bill small.
 
 import json
 import re
+import tomllib
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -464,3 +465,30 @@ def test_aws_data_uploads_the_source_once_after_checking_its_hash() -> None:
     prepare = runs[_first(runs, "clock prepare")]
     assert 'SIM_SOURCE="$BUCKET/raw/$SOURCE"' in prepare
     assert 'SIM_CACHE="$BUCKET/simulator"' in prepare
+
+
+# T43.9
+def test_every_workflow_that_runs_make_data_installs_the_command_line_of_kaggle() -> None:
+    """`make data` downloads with ``kaggle``, which lives only in some dependency groups;
+    the default ones do not have it (E-094)."""
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    with_kaggle = {
+        group
+        for group, requirements in pyproject["dependency-groups"].items()
+        if any(re.match(r"kaggle\b", r) for r in requirements if isinstance(r, str))
+    }
+    assert with_kaggle, "no dependency group holds kaggle"
+    installs = re.compile(
+        r"uv sync\b[^\n]*(--all-groups|" + "|".join(rf"--group {g}\b" for g in with_kaggle) + r")"
+        r"|^\s*make install\b",
+        re.MULTILINE,
+    )
+    found = []
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        for job_name, job in _load(path.name)["jobs"].items():
+            commands = [str(step.get("run", "")) for step in job.get("steps", [])]
+            for i, command in enumerate(commands):
+                if re.search(r"^\s*make data\b", command, re.MULTILINE):
+                    found.append(path.name)
+                    assert any(installs.search(c) for c in commands[:i]), (path.name, job_name)
+    assert "aws-data.yml" in found

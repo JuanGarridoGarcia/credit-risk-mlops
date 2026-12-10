@@ -39,7 +39,9 @@ jobs:
         with:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
-      - run: uv sync --frozen
+      # `make data` downloads with the command line of Kaggle, which lives in the group
+      # notebooks, not in the default ones (E-094).
+      - run: uv sync --frozen --group notebooks
       - name: Clear a lock left by a job that was cut
         run: . ci/aws-token.sh && aws s3 rm "s3://credit-risk-tfstate-$AWS_ACCOUNT_ID/data/terraform.tfstate.tflock"
       - name: The bucket
