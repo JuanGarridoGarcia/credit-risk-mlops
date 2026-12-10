@@ -128,3 +128,26 @@ def test_the_boundary_of_the_base_allows_every_action_the_roles_of_the_system_us
         used = _actions((SYSTEM / name).read_text())
         assert used, name
         assert used <= allowed, f"{name}: not in the boundary: {sorted(used - allowed)}"
+
+
+# T45.4 (E-095): by its name the provider lists every policy (iam:ListPolicies), which the
+# apply role may not do; by its ARN it only gets it (iam:GetPolicy). Fails only in AWS.
+def test_the_system_reads_the_boundary_of_the_base_by_its_arn_never_by_name() -> None:
+    github = (INFRA / "bootstrap" / "github.tf").read_text()
+    boundary = github.split('resource "aws_iam_policy" "workload_boundary"')[1].split("\n}\n")[0]
+    name = re.search(r'^\s*name\s*=\s*"(.+)"', boundary, re.M)
+    path = re.search(r'^\s*path\s*=\s*"(.+)"', boundary, re.M)
+    assert name
+    assert path
+    found = 0
+    for stack in ("system", "data"):
+        for tf in sorted((INFRA / stack).glob("*.tf")):
+            for block in tf.read_text().split('data "aws_iam_policy" ')[1:]:
+                body = block.split("\n}\n")[0]
+                found += 1
+                assert not re.search(r"^\s*(name|path_prefix)\s*=", body, re.M), tf.name
+                arn = re.search(r'^\s*arn\s*=\s*"(.+)"', body, re.M)
+                assert arn, tf.name
+                # The ARN is the one the base gives the boundary: its path, then its name.
+                assert arn.group(1).endswith(f":policy{path.group(1)}{name.group(1)}"), arn.group(1)
+    assert found, "the system reads the boundary of the base"
