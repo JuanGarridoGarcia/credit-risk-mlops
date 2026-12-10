@@ -1251,7 +1251,7 @@ The system itself, on demand ([D-178](decisions.md#d-178)), comes in two pull re
 | Grafana | the image of the project with its provisioning inside, the same one compose runs | [D-195](decisions.md#d-195) |
 | Names | Cloud Map, `credit-risk.local`, names live 10 s | [D-196](decisions.md#d-196) |
 | Roles | under `/credit-risk/` with the boundary of the base; only MLflow, the worker and the clock have a task role, and they reach only the data bucket (since PR 2b, also the one-off tasks that restore and save a photo, below) | [D-181](decisions.md#d-181) |
-| Kill switch | a Lambda that sets the services to zero and deletes the database, the load balancer, the NAT and its address, called by a schedule an hour after the session ends and by an alarm above 10 GiB an hour through the NAT | [D-197](decisions.md#d-197) |
+| Kill switch | a Lambda that sets the services to zero and deletes the database, the load balancer, the NAT and its address, called by a schedule when the session ends (E-099) and by an alarm above 10 GiB an hour through the NAT | [D-197](decisions.md#d-197) |
 
 Sizes of the tasks (CPU units / MiB): API 512/1024, MLflow 256/1024, Prefect 512/1024, worker 1024/2048, clock 1024/3072, Grafana 256/512. The database is a `db.t4g.micro` in one zone, encrypted, with no backups kept and no deletion protection, so it is destroyed without a hand. About 0.31 USD an hour in all.
 
@@ -1320,7 +1320,7 @@ Each chunk restores, replays its year with the clock at 4 vCPU and 8 GB ([D-205]
 | destroy, alert | 48 |
 | in all, of 360 | 347 |
 
-A chunk asks for 6 hours, so the kill switch stops it at most an hour after GitHub would have. While a build runs, the shared group keeps `aws-ttl` waiting, and the kill switch is the guard.
+A chunk asks for 6 hours, so the kill switch stops it when those end (E-099), after the job of GitHub has already ended. While a build runs, the shared group keeps `aws-ttl` waiting, and the kill switch is the guard.
 
 **The quota of Fargate** ([D-207](decisions.md#d-207)). Before writing the end of the session, a step reads how many vCPU of Fargate the account may run at once and refuses below 8 for a chunk (its services with the clock of 4 vCPU, and a one-off task) or 5 for a demo, so a session that could never start is not paid for. Raising the quota is free, in Service Quotas.
 

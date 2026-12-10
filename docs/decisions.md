@@ -2352,7 +2352,7 @@ Date: 2026-12-01 · Step: 7.2 · Status: Active
 Date: 2026-12-01 · Step: 7.2 · Status: Active
 
 - **Context**: D-184 turns the system off from GitHub, every hour. If GitHub fails (an outage, schedules disabled after 60 days without activity, a broken workflow), the system stays on until Juan notices. A task restarting in a loop also spends, through the NAT, before its time is up.
-- **Decision**: (C) a Lambda in the system stack that sets the services to zero and deletes the database, the load balancer, the NAT and its address, only for resources tagged `Stack=system`. It is called by EventBridge Scheduler an hour after the session should have ended, and by a CloudWatch alarm when the NAT moves more than 10 GiB in an hour.
+- **Decision**: (C) a Lambda in the system stack that sets the services to zero and deletes the database, the load balancer, the NAT and its address, only for resources tagged `Stack=system`. It is called by EventBridge Scheduler an hour after the session should have ended (when it ends since E-099: GitHub runs the hourly turn-off only a few times a day), and by a CloudWatch alarm when the NAT moves more than 10 GiB in an hour.
 - **Alternatives considered**: (A) only GitHub, hardened: one mechanism, and if it fails the system stays on; (B) GitHub plus the scheduled kill switch, without the alarm.
 - **Why**: chosen by Juan. To spend more, GitHub and AWS would have to fail at once, and it is the only option that limits a loop of restarts, for almost no cost.
 - **Consequences**: the base lets the apply role give roles to Lambda and Scheduler (E-075). What the switch leaves costs nothing at rest and goes with the next `aws-down` or the hourly turn-off. The 10 GiB are a first guess, to calibrate with the real runs. T45.

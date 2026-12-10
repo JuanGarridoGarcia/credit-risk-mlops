@@ -106,6 +106,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-096](#e-096) | 2026-12-10 | 7.2 | The destroy of a system never created failed: without a state file, `terraform state list` is an error, not an empty list | Major |
 | [E-097](#e-097) | 2026-12-10 | 7.2 | AWS refused to reserve a run of Lambda for the kill switch: a new account has 10 in all and keeps them unreserved | Blocking |
 | [E-098](#e-098) | 2026-12-10 | 7.2 | The check after a destroy listed resources already deleted: the search by tags of AWS lags behind deletes | Major |
+| [E-099](#e-099) | 2026-12-10 | 7.2 | The hourly turn-off of GitHub runs only two or three times a day | Major |
 
 ## Errors
 
@@ -1088,3 +1089,13 @@ Date: 2026-12-10 · Step: 7.2 · Severity: major (no cost, but every turn off wo
 - **Cause**: the log of Terraform shows each of them destroyed, and the VPC with them. The check searches by tags through the Resource Groups Tagging API, which is eventually consistent: it keeps listing a deleted resource for a while (minutes or more; AWS gives no bound), and an ECS cluster or a task definition that is INACTIVE keeps its tags. The test with moto could not see it, as moto answers the search from what exists.
 - **Fix**: each resource the search finds is asked again to its own service (EC2 for the network, ECS, the load balancer, Lambda, Parameter Store), and dropped only when that service says it is gone or INACTIVE. A kind the check does not know how to ask, or an answer that is not "not found", still counts as left, so nothing real is ever dropped (chosen by Juan).
 - **Prevention**: T43.4 runs the check with a search that still lists deleted resources: those its service has deleted are dropped, what still exists and what cannot be asked stays.
+
+<a id="e-099"></a>
+### E-099 The hourly turn-off of GitHub runs only two or three times a day
+
+Date: 2026-12-10 · Step: 7.2 · Severity: major (a session could cost up to an hour more than asked, until the kill switch; no cost so far)
+
+- **Symptom**: while watching the first real sessions, `aws-ttl` had not run for more than eight hours. Its history shows 18 runs in eight days (2026-12-02 to 2026-12-10), two or three a day at random times, although its schedule is every hour at minute 23.
+- **Cause**: GitHub runs scheduled workflows on a best-effort basis: under load it delays them, and drops the runs it cannot fit; its documentation gives no bound. D-184 took the hourly turn-off as the main way to end a session, and the kill switch (D-197) waited an hour after the end to give GitHub its chance. With GitHub this late, the kill switch was in fact the turn-off, an hour late.
+- **Fix**: the kill switch runs when the session ends, not an hour later (chosen by Juan). It stops on time everything that costs by the hour; `aws-ttl` removes what is left, which costs nothing at rest, whenever GitHub runs it. A chunk of the photo ends by its own job before its 6 hours, so the kill switch never meets a running build.
+- **Prevention**: T45.1 checks the schedule runs at the end itself. A schedule of GitHub is never the only guard of money: what must happen on time runs inside AWS.

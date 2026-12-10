@@ -9,7 +9,7 @@
 # It asks for the word "build", and refuses to build again for the commit of the current
 # photo unless forced (T46.9). The system is off between chunks; the shared group keeps
 # every other workflow of the system waiting, aws-ttl included, so each chunk lasts at most
-# its 6 hours and the kill switch stops it an hour after (D-197).
+# its 6 hours and the kill switch stops it at their end (D-197, E-099).
 
 name: AWS golden
 

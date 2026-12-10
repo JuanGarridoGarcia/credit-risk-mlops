@@ -425,14 +425,14 @@ run "everything_is_destroyed_without_a_hand_and_leaves_nothing_behind" {
 }
 
 # T45.1
-run "the_kill_switch_runs_an_hour_after_the_end_or_on_heavy_traffic_and_stops_only_the_system" {
+run "the_kill_switch_runs_at_the_end_or_on_heavy_traffic_and_stops_only_the_system" {
   assert {
     condition = (
-      aws_scheduler_schedule.killswitch.schedule_expression == "at(2026-12-03T19:00:00)"
+      aws_scheduler_schedule.killswitch.schedule_expression == "at(2026-12-03T18:00:00)"
       && aws_scheduler_schedule.killswitch.schedule_expression_timezone == "UTC"
       && one(aws_scheduler_schedule.killswitch.flexible_time_window).mode == "OFF"
     )
-    error_message = "The schedule runs exactly one hour after the session should have ended."
+    error_message = "The schedule runs exactly when the session ends (E-099)."
   }
   assert {
     condition = (
