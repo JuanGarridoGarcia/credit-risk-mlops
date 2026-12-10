@@ -200,7 +200,11 @@ aws-system-destroy: aws-check ## Destroy the system in AWS, never the data (T43.
 	@# still runs, and fails on the cluster if one is left, which the alert reports.
 	uv run --frozen python -m ci.aws stop-tasks || echo "::warning::the one-off tasks could not be stopped"
 	STACK=system && $(TF_AWS) $(TF_INIT_AWS)
-	$(TF_DESTROY_VARS) && STACK=system && resources="$$($(TF_AWS) state list)" && if [ -z "$$resources" ]; then \
+	@# A system never applied has no state file at all: only that message means "nothing to
+	@# destroy", any other failure to read the state stops here (E-096).
+	$(TF_DESTROY_VARS) && STACK=system && { resources="$$($(TF_AWS) state list 2>&1)" || \
+		case "$$resources" in *"No state file was found"*) resources="";; *) echo "$$resources"; exit 1;; esac; } && \
+	if [ -z "$$resources" ]; then \
 		echo "the state of the system is empty: nothing to destroy"; \
 	else \
 		$(TF_AWS) destroy -input=false -auto-approve; \

@@ -35,7 +35,9 @@ data "aws_s3_bucket" "data" {
   bucket = "${local.project}-data-${local.account}"
 }
 
-# The boundary of the base (D-181): every role of the system carries it.
+# The boundary of the base (D-181): every role of the system carries it. Read by its ARN:
+# by name the provider lists every policy (iam:ListPolicies), which the apply role may not
+# do (E-095); by ARN it only gets it (iam:GetPolicy).
 data "aws_iam_policy" "boundary" {
-  name = "${local.project}-workload-boundary"
+  arn = "arn:aws:iam::${local.account}:policy/${local.project}-bootstrap/${local.project}-workload-boundary"
 }
