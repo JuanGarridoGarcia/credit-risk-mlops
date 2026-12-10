@@ -34,6 +34,12 @@
       "url": "/d/credit-risk-model",
       "type": "link",
       "icon": "dashboard"
+    },
+    {
+      "title": "Business",
+      "url": "/d/credit-risk-business",
+      "type": "link",
+      "icon": "dashboard"
     }
   ],
   "annotations": {

@@ -79,6 +79,16 @@ MONTH_ROWS = {
         "new_values FROM monitoring.drift WHERE period = '2012-03-01' "
         "ORDER BY subject, pd_version, lgd_version"
     ),
+    "thresholds": (
+        "SELECT month, investor, pd_version, lgd_version, rule_version, threshold, k, eligible "
+        "FROM serving.thresholds WHERE month IN ('2012-03-01', '2012-04-01') "
+        "ORDER BY month, investor, pd_version, lgd_version, rule_version"
+    ),
+    "business": (
+        "SELECT cohort, investor, k, notes, invested, shortfall, matured, annual_return, "
+        "pd_version, lgd_version, rule_version FROM monitoring.business "
+        "WHERE cohort = '2012-03-01' ORDER BY investor"
+    ),
     "clock": "SELECT month FROM sim.clock",
 }
 
@@ -431,7 +441,16 @@ def test_what_the_photo_asks_of_postgres_answers_on_a_real_server(
 def test_the_restored_system_lives_the_next_month_exactly_as_the_original(photo: Photo) -> None:
     assert photo.month_a["clock"] == [(date(2012, 3, 1),)]
     assert photo.month_a["predictions"], "the original scored nothing in 2012-03"
-    assert photo.month_a["purchases"], "the original bought nothing in 2012-03"
+    # The month has its thresholds (D-312), and the original bought exactly what passed
+    # the threshold of the month, in id order up to K (D-304): with about 15 made-up loans
+    # a month K is 1, so a month may buy nothing when no loan reaches the best of the month
+    # before.
+    month = [r for r in photo.month_a["thresholds"] if r[0] == date(2012, 3, 1)]
+    assert {r[1] for r in month} == {"model", "grade", "random"}, "no threshold for 2012-03"
+    k = next(r[6] for r in month if r[1] == "model")
+    passing = sorted(r[0] for r in photo.month_a["predictions"] if r[13])
+    assert sorted(r[0] for r in photo.month_a["purchases"]) == passing[:k]
+    assert {r[1] for r in photo.month_a["business"]} == {"model", "grade", "random"}
     assert photo.month_a["drift"], "the original measured no drift in 2012-03"
     assert photo.month_b == photo.month_a
 

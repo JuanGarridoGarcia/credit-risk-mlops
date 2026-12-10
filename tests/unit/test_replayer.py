@@ -1,4 +1,4 @@
-"""T21.1: the simulated investor's rule, by hand (D-085, D-123 to D-129).
+"""T21.1: the simulated investor's rule, by hand (D-085, D-123 to D-129, D-304).
 
 The rest of the replayer (months, order inside ``advance``, failures, the whole story)
 runs against the API in ``tests/integration/test_clock.py``.
@@ -9,8 +9,8 @@ from typing import Any
 
 import polars as pl
 
-from credit_risk import business
 from credit_risk.simulator.replayer import NOTE, choose, k_of
+from credit_risk.value import buy_by_threshold
 
 MONTH = date(2014, 2, 1)
 MINIMUM = 0.10
@@ -24,6 +24,7 @@ def _answer(loan_id: int, expected_return: float | None, *, rule: bool = True) -
         threshold = {
             "available": rule,
             "minimum": MINIMUM if rule else None,
+            "month": MONTH.isoformat() if rule else None,
             "passes": expected_return >= MINIMUM if rule else None,
         }
     return {
@@ -63,18 +64,18 @@ def test_the_investor_buys_what_passes_in_listing_order_up_to_k() -> None:
     assert choose(answers, MONTH, 0) == []
     assert choose([], MONTH, 5) == []
 
-    # No buy rule for the pair in use: nothing passes, nothing is bought.
+    # No threshold for the month or no rule for the pair: nothing passes, nothing is bought.
     assert choose([_answer(2, 0.5, rule=False)], MONTH, 5) == []
 
-    # The same as the business metric of F3 on the same loans.
-    candidates = pl.DataFrame(
+    # The same as the measurement of the business value on the same loans (T64.5).
+    scored = pl.DataFrame(
         {
             "id": [a["loan_id"] for a in answers],
             "issue_d": [MONTH] * len(answers),
-            "expected_return": [a["expected_return"] for a in answers],
+            "score": [a["expected_return"] for a in answers],
         },
-        schema={"id": pl.Int64, "issue_d": pl.Date, "expected_return": pl.Float64},
+        schema={"id": pl.Int64, "issue_d": pl.Date, "score": pl.Float64},
     )
     for k in (0, 1, 2, 3, 4, 10):
-        expected = business.buy(candidates, MINIMUM, {MONTH: k})["id"].to_list()
+        expected = buy_by_threshold(scored, {MONTH: MINIMUM}, {MONTH: k})["id"].to_list()
         assert [a["loan_id"] for a in choose(answers, MONTH, k)] == expected, k

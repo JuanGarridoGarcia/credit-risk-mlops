@@ -30,7 +30,7 @@ from .conftest import compose, database_url, dbmate
 
 pytestmark = pytest.mark.integration
 
-DASHBOARDS = {"credit-risk-system", "credit-risk-data", "credit-risk-model"}
+DASHBOARDS = {"credit-risk-system", "credit-risk-data", "credit-risk-model", "credit-risk-business"}
 #: How long a new alert may take to reach the receiver (T32.4).
 DELIVERY_SECONDS = 120
 #: Evaluations of the rule after the first delivery during which nothing must repeat.
@@ -259,3 +259,11 @@ def test_nothing_is_shown_without_logging_in() -> None:
         page = anonymous.get("/d/credit-risk-model", follow_redirects=False)
         assert page.status_code == 302
     assert "/login" in page.headers["location"]
+
+
+# T65.1
+def test_the_reader_reads_the_business_tables(reader: psycopg.Connection[Any]) -> None:
+    for table in ("monitoring.business", "monitoring.business_scores"):
+        reader.execute(f"SELECT * FROM {table} LIMIT 1")  # noqa: S608 - fixed names
+    with pytest.raises(errors.InsufficientPrivilege):
+        reader.execute("SELECT * FROM serving.thresholds LIMIT 1")

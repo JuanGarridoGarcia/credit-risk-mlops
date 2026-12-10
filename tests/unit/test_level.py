@@ -378,10 +378,21 @@ def _fake_tasks(monkeypatch: pytest.MonkeyPatch, fires: bool) -> list[str]:
         ran.append("reference")
         return False
 
+    @task(name="business")
+    def business(period: str, prefix: str) -> dict[str, Any]:
+        ran.append("business")
+        return {}
+
+    @task(name="thresholds")
+    def thresholds(period: str, prefix: str) -> int:
+        ran.append("thresholds")
+        return 3
+
     for attribute, fake in {
         "load_task": load, "monitor_task": monitor, "trigger_task": trigger,
         "version_task": version, "train_pd_task": train_pd, "level_task": level_,
         "train_lgd_task": train_lgd, "buy_rule_task": buy_rule, "reference_task": reference,
+        "business_task": business, "thresholds_task": thresholds,
     }.items():  # fmt: skip
         monkeypatch.setattr(flows, attribute, fake)
     return ran
@@ -396,18 +407,20 @@ def test_the_flow_retrains_out_of_turn_once_and_a_quarter_month_once(
     with prefect_test_harness():
         fired = _fake_tasks(monkeypatch, fires=True)
         summary = flows.monthly("2014-02")
-        assert fired == ["load", "monitor", "trigger", *TRAINING]
+        assert fired == ["load", "monitor", "business", "trigger", *TRAINING, "thresholds"]
         assert summary["retrained"]
         assert summary["triggered"]["fires"]
 
         quiet = _fake_tasks(monkeypatch, fires=False)
         summary = flows.monthly("2014-02")
-        assert quiet == ["load", "monitor", "trigger"], "the alert is kept, nothing retrains"
+        assert quiet == ["load", "monitor", "business", "trigger", "thresholds"], (
+            "the alert is kept, nothing retrains"
+        )
         assert not summary["retrained"]
 
         # A quarter month retrains by the calendar; the trigger is not even asked.
         quarter = _fake_tasks(monkeypatch, fires=True)
         summary = flows.monthly("2014-04")
-        assert quarter == ["load", "monitor", *TRAINING]
+        assert quarter == ["load", "monitor", "business", *TRAINING, "thresholds"]
         assert summary["retrained"]
         assert summary["triggered"] is None

@@ -1,11 +1,16 @@
-"""The buy rule as a registered policy (D-084, D-112, D-120).
+"""The buy rule as a registered policy (D-112, D-120, F7b: D-303, D-304, D-309, D-313).
 
-The minimum expected return of the buy rule is chosen on validation with one pair of
-models, the PD and the LGD (D-084, D-096). It is stored as a small object of its own in
-the MLflow registry, ``buy_rule``, with the alias ``champion``: the minimum, the two
-model versions it was chosen with and the training set version. The flow chooses a new
-one whenever the champion of the PD or of the LGD changes; the API serves the threshold
-only when the rule matches the pair it is using (T18.10).
+A rule belongs to one pair of models, the PD and the LGD. It holds what is needed to score
+a loan and to rank it against the others (D-303, D-309): the shares ``a`` and ``c`` of the
+scheduled interest collected by loans that paid and by loans that defaulted, by term and
+grade, estimated on the closed loans of the training set; and the grade-only baseline
+fitted on that same training set, which the investor by grade of the business value uses
+(D-300, D-313). The threshold of each month does not live here: it comes from the month
+before (D-304, D-312, :mod:`credit_risk.thresholds`).
+
+It is stored as a small object of its own in the MLflow registry, ``buy_rule``, with the
+alias ``champion``. The flow fits a new one whenever the champion of the PD or of the LGD
+changes; the API scores with it only when it matches the pair it is using (T18.10).
 
 Like the models, a rule is registered once per key (D-101): asking again for the same
 pair finds the registered rule and only moves the alias.
@@ -13,23 +18,28 @@ pair finds the registered rule and only moves the alias.
 
 import json
 import logging
+import math
 import tempfile
-from collections.abc import Mapping
-from dataclasses import asdict, dataclass
-from datetime import date
+from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
 
 import numpy as np
+import numpy.typing as npt
 import polars as pl
 from mlflow import MlflowClient
 from mlflow.exceptions import MlflowException
 
 from credit_risk import registry
-from credit_risk.business import CAP, NOTE, buy, candidates, caps, choose_minimum, received
-from credit_risk.model import LGDModel, PDModel
+from credit_risk.business import CAP
+from credit_risk.features import build_features
+from credit_risk.lgd import fit_baseline, fit_level, lgd_rows
+from credit_risk.model import BASELINE_FEATURES, LGDModel, PDModel
 from credit_risk.snapshot import LABEL, SPLIT
 from credit_risk.tracking import Interval, RunRecord, library_versions, log_run
+from credit_risk.train import calibrate, fit_logistic, prepare_frame
+from credit_risk.value import CORRECTION_COLUMNS, Corrections, Share, estimate
 
 log = logging.getLogger(__name__)
 
@@ -37,84 +47,139 @@ NAME: Final = "buy_rule"
 #: Tags of a registered rule that make up its key (D-101).
 PD_VERSION: Final = "pd_version"
 LGD_VERSION: Final = "lgd_version"
-OUTCOMES: Final = ("id", LABEL, "funded_amnt", "total_pymnt", "collection_recovery_fee")
 RESAMPLES: Final = 1_000
+
+Array = npt.NDArray[np.float64]
 
 
 @dataclass(frozen=True)
 class BuyRule:
-    """Buy a loan when its expected return is at least ``minimum`` (D-084).
+    """How a loan is scored and ranked under one pair of models (D-303, D-309, D-313).
 
-    ``pd_version`` and ``lgd_version`` are the registered versions the minimum was chosen
-    with; the rule holds only for that pair.
+    ``pd_version`` and ``lgd_version`` are the registered versions the rule was fitted
+    with; it holds only for that pair. ``grade_pd`` and ``grade_lgd`` are the grade-only
+    baseline fitted on the same training set, for the investor by grade.
     """
 
-    minimum: float
+    corrections: Corrections
+    grade_pd: PDModel
+    grade_lgd: LGDModel
     pd_version: str
     lgd_version: str
     training_set: str
     cap: float = CAP
 
     def matches(self, pd_version: str, lgd_version: str) -> bool:
-        """Whether the rule was chosen with exactly this pair of models."""
+        """Whether the rule was fitted with exactly this pair of models."""
         return (self.pd_version, self.lgd_version) == (pd_version, lgd_version)
+
+    def score(self, pd_: Array, lgd: Array, features: pl.DataFrame) -> Array:
+        """The corrected expected return of each loan (D-309); NaN where PD or LGD is missing."""
+        return self.corrections.expected_return(
+            pd_,
+            lgd,
+            features["int_rate"].cast(pl.Float64).to_numpy(),
+            features["term"].to_numpy(),
+            [str(g) for g in features["grade"].to_list()],
+        )
+
+    def grade_score(self, features: pl.DataFrame) -> Array:
+        """The same score with the grade-only baseline: the investor by grade (D-300)."""
+        pd_ = self.grade_pd.predict_pd(features).to_numpy().astype(np.float64)
+        lgd = self.grade_lgd.predict_lgd(features).to_numpy().astype(np.float64)
+        return self.score(pd_, lgd, features)
+
+
+def score_models(
+    pd_model: PDModel, lgd_model: LGDModel, rule: BuyRule, listings: pl.DataFrame
+) -> Array:
+    """The corrected expected return of ``listings`` under a pair and its rule."""
+    features = build_features(listings)
+    pd_ = pd_model.predict_pd(features).to_numpy().astype(np.float64)
+    lgd = lgd_model.predict_lgd(features).to_numpy().astype(np.float64)
+    pd_ = np.where(np.isnan(lgd), np.nan, pd_)
+    lgd = np.where(np.isnan(pd_), np.nan, lgd)
+    return rule.score(pd_, lgd, features)
 
 
 @dataclass(frozen=True)
-class Choice:
-    """A chosen minimum and the realised net return it gave on validation."""
+class Fitted:
+    """What fitting a rule on a training set produced, before registering it."""
 
-    minimum: float
-    net_return: Interval
-    notes: int
-
-
-def listed(conn: Any) -> dict[date, int]:
-    """Loans listed each month so far, from ``clean.listings`` (the monthly cap, D-085)."""
-    rows = conn.execute(
-        "SELECT date_trunc('month', issue_d)::date, count(*) FROM clean.listings GROUP BY 1"
-    ).fetchall()
-    return {d: int(n) for d, n in rows}
+    corrections: Corrections
+    grade_pd: PDModel
+    grade_lgd: LGDModel
 
 
-def months_of(frame: pl.DataFrame) -> list[date]:
-    return sorted({d.replace(day=1) for d in frame["issue_d"].to_list()})
+def grade_baseline(training_set: pl.DataFrame, terms: Sequence[int]) -> tuple[PDModel, LGDModel]:
+    """The grade-only baseline (D-004, D-005) fitted on ``training_set`` for ``terms``:
+    the PD calibrated and the LGD levelled on validation, as when it is trained (D-076,
+    D-094)."""
+    frame = prepare_frame(training_set)
+    train = frame.filter(pl.col(SPLIT) == "train")
+    validation = frame.filter(pl.col(SPLIT) == "validation")
+    covered = tuple(int(t) for t in terms)
+    prepare, estimator, _ = fit_logistic(train, math.inf, BASELINE_FEATURES)
+    pd_model = calibrate(
+        PDModel("baseline", prepare, estimator, covered, params={"C": math.inf}), validation
+    )
+    rows = lgd_rows(frame)
+    lgd_train = rows.filter(pl.col(SPLIT) == "train")
+    lgd_validation = rows.filter(
+        (pl.col(SPLIT) == "validation") & pl.col("term").is_in(list(covered))
+    )
+    lgd_model = fit_level(fit_baseline(lgd_train, covered), lgd_validation)
+    return pd_model, lgd_model
 
 
-def choose(
-    pd_model: PDModel,
-    lgd_model: LGDModel,
+def correction_loans(training_set: pl.DataFrame, evaluation: pl.DataFrame) -> pl.DataFrame:
+    """The loans of a training set with what the corrections need (D-309)."""
+    return (
+        training_set.select("id", "term", "grade", "int_rate", LABEL)
+        .join(evaluation.select("id", "funded_amnt", "total_rec_int"), on="id")
+        .select(CORRECTION_COLUMNS)
+    )
+
+
+def fit(
     training_set: pl.DataFrame,
     evaluation: pl.DataFrame,
-    listed: Mapping[date, int],
+    terms: Sequence[int],
     *,
     seed: int = 0,
     resamples: int = RESAMPLES,
-) -> Choice:
-    """Choose the minimum on the validation split of ``training_set`` (D-084, D-096).
+) -> Fitted:
+    """Fit a rule on ``training_set`` and its outcomes ``evaluation`` (D-309, D-313).
 
-    ``evaluation`` holds the outcomes of the training set; ``listed`` the loans listed
-    each month (the monthly cap, D-085). The net return at the chosen minimum comes with
-    a bootstrap interval over the notes bought (D-075).
+    Only the training set is read: its closed loans for ``a`` and ``c`` (T63.2), and its
+    train and validation splits for the grade baseline.
     """
-    validation = training_set.filter(pl.col(SPLIT) == "validation")
-    outcomes = evaluation.join(training_set.select("id", LABEL), on="id").select(OUTCOMES)
-    k = caps(listed, months_of(validation))
-    scored = candidates(pd_model, lgd_model, validation)
-    minimum = choose_minimum(scored, outcomes, k)
-    values, _ = received(buy(scored, minimum, k), outcomes)
-    budget = NOTE * sum(k.values())
+    corrections = estimate(
+        correction_loans(training_set, evaluation), seed=seed, resamples=resamples
+    )
+    grade_pd, grade_lgd = grade_baseline(training_set, terms)
+    return Fitted(corrections, grade_pd, grade_lgd)
 
-    def net(sample: np.ndarray) -> float:
-        return float((sample.sum() - NOTE * len(sample)) / budget) if budget else 0.0
 
-    rng = np.random.default_rng(seed)
-    draws = [
-        net(values[rng.integers(0, len(values), len(values))]) if len(values) else 0.0
-        for _ in range(resamples)
-    ]
-    low, high = np.percentile(draws, [2.5, 97.5]) if draws else (0.0, 0.0)
-    return Choice(minimum, Interval(net(values), float(low), float(high)), len(values))
+def _metrics(corrections: Corrections) -> dict[str, Interval]:
+    """Every share with its interval, named ``a.36.B``, ``c.36.FG``, ``a.36.all`` (T63.6)."""
+    out: dict[str, Interval] = {}
+    for letter, cells, by_term in (
+        ("a", corrections.paid, corrections.paid_by_term),
+        ("c", corrections.defaulted, corrections.defaulted_by_term),
+    ):
+        items: list[tuple[str, Share]] = [(f"{t}.{g}", v) for (t, g), v in cells.items()]
+        items += [(f"{t}.all", v) for t, v in by_term.items()]
+        for key, share in items:
+            if not math.isnan(share.value):
+                out[f"{letter}.{key}"] = Interval(share.value, share.low, share.high)
+    return out
+
+
+def _counts(corrections: Corrections) -> dict[str, int]:
+    out = {f"loans.a.{t}.{g}": v.loans for (t, g), v in corrections.paid.items()}
+    out |= {f"loans.c.{t}.{g}": v.loans for (t, g), v in corrections.defaulted.items()}
+    return out
 
 
 def _registered(name: str, pd_version: str, lgd_version: str) -> str | None:
@@ -131,12 +196,18 @@ def _registered(name: str, pd_version: str, lgd_version: str) -> str | None:
     return str(versions[0]) if versions else None
 
 
-def register(rule: BuyRule, choice: Choice, *, prefix: str, commit: str, seed: int) -> str:
+def register(rule: BuyRule, *, prefix: str, commit: str, seed: int) -> str:
     """Log the rule as a run with every required field (D-079) and register it."""
     name = f"{prefix}{NAME}"
     with tempfile.TemporaryDirectory() as folder:
-        path = Path(folder) / "rule.json"
-        path.write_text(json.dumps(asdict(rule), indent=1))
+        path = Path(folder) / "corrections.json"
+        table = {
+            "paid": {f"{t}.{g}": v.__dict__ for (t, g), v in rule.corrections.paid.items()},
+            "defaulted": {
+                f"{t}.{g}": v.__dict__ for (t, g), v in rule.corrections.defaulted.items()
+            },
+        }
+        path.write_text(json.dumps(table, indent=1))
         run_id = log_run(
             RunRecord(
                 experiment=name,
@@ -145,10 +216,10 @@ def register(rule: BuyRule, choice: Choice, *, prefix: str, commit: str, seed: i
                 snapshot=rule.training_set,
                 seed=seed,
                 versions=library_versions(),
-                metrics={"net_return": choice.net_return},
-                params={"minimum": rule.minimum, "cap": rule.cap, "notes": choice.notes},
+                metrics=_metrics(rule.corrections),
+                params={"cap": rule.cap, **_counts(rule.corrections)},
                 tags={PD_VERSION: rule.pd_version, LGD_VERSION: rule.lgd_version},
-                files={"rule": path},
+                files={"corrections": path},
             )
         )
     registry.log_model(run_id, rule)
@@ -161,7 +232,6 @@ def update(
     training_set_version: str,
     training_set: pl.DataFrame,
     evaluation: pl.DataFrame,
-    listed: Mapping[date, int],
     *,
     prefix: str = "",
     commit: str,
@@ -171,9 +241,8 @@ def update(
     alias moved).
 
     Nothing changes while the champion rule already matches the pair. A pair that already
-    has a registered rule reuses it (D-101); otherwise its minimum is chosen on the
-    validation of ``training_set`` and registered. With no champion PD or LGD yet there is
-    no rule.
+    has a registered rule reuses it (D-101); otherwise it is fitted on ``training_set``
+    (D-309, D-313) and registered. With no champion PD or LGD yet there is no rule.
     """
     name = f"{prefix}{NAME}"
     pd_version = registry.champion(f"{prefix}pd")
@@ -185,18 +254,14 @@ def update(
         return current, False
     version = _registered(name, pd_version, lgd_version)
     if version is None:
-        choice = choose(
-            registry.load(f"{prefix}pd", pd_version),
-            registry.load(f"{prefix}lgd", lgd_version),
-            training_set,
-            evaluation,
-            listed,
-            seed=seed,
-        )
-        rule = BuyRule(choice.minimum, pd_version, lgd_version, training_set_version)
-        version = register(rule, choice, prefix=prefix, commit=commit, seed=seed)
-        log.info("%s v%s: minimum %+.3f for pd v%s, lgd v%s", name, version, rule.minimum,
-                 pd_version, lgd_version)  # fmt: skip
+        pd_model: PDModel = registry.load(f"{prefix}pd", pd_version)
+        fitted = fit(training_set, evaluation, pd_model.covered_terms, seed=seed)
+        rule = BuyRule(
+            fitted.corrections, fitted.grade_pd, fitted.grade_lgd, pd_version, lgd_version,
+            training_set_version,
+        )  # fmt: skip
+        version = register(rule, prefix=prefix, commit=commit, seed=seed)
+        log.info("%s v%s fitted for pd v%s, lgd v%s", name, version, pd_version, lgd_version)
     MlflowClient().set_registered_model_alias(name, registry.CHAMPION, version)
     return version, True
 

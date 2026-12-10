@@ -17,6 +17,7 @@ from credit_risk.api.champions import Holder
 from credit_risk.model import LGDModel, PDModel
 from tests.api_support import (
     ADMIN_KEY,
+    MONTH,
     NEXT_PREDICT_KEY,
     PREDICT_KEY,
     FakeRegistry,
@@ -37,15 +38,17 @@ def models() -> tuple[PDModel, LGDModel]:
 
 
 class Shop:
-    """An application whose buy rule has the given minimum."""
+    """An application whose threshold of the month is ``minimum`` (None: no rule)."""
 
     def __init__(self, models: tuple[PDModel, LGDModel], minimum: float | None) -> None:
         self.registry = FakeRegistry()
         self.registry.put("pd", "1", models[0])
         self.registry.put("lgd", "1", models[1])
         if minimum is not None:
-            self.registry.put("buy_rule", "1", rule(minimum))
+            self.registry.put("buy_rule", "1", rule())
         self.store = MemoryStore()
+        if minimum is not None:
+            self.store.thresholds[(MONTH, "1", "1", "1")] = minimum
         holder = Holder(self.registry, lambda _: None)
         self.app = create_app(settings(max_batch=5), holder, self.store, polling=False)
 

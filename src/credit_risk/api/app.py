@@ -21,11 +21,13 @@ to them leaves one row in ``serving.requests`` and every request a JSON line in 
 
 import json
 import logging
+import math
 import threading
 import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from datetime import date
 from typing import Annotated, Any, Final
 
 import psycopg
@@ -39,7 +41,14 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model
 from credit_risk import __version__
 from credit_risk.api.champions import Holder, NotReadyError, poll
 from credit_risk.api.purchases import Order, Outcome
-from credit_risk.api.scoring import NOT_COVERED, Champions, cleaning_errors, frame_of, score
+from credit_risk.api.scoring import (
+    NOT_COVERED,
+    Champions,
+    Cut,
+    cleaning_errors,
+    frame_of,
+    score,
+)
 from credit_risk.api.settings import ApiSettings, client_of, parse_keys
 from credit_risk.api.store import Answer, RequestRow, Saver
 from credit_risk.contracts import LISTING_COLUMNS
@@ -104,6 +113,12 @@ def _pydantic_errors(error: ValidationError | RequestValidationError) -> list[di
 # ---------------------------------------------------------------- output
 
 
+def _month_text(listed: Any) -> str | None:
+    if listed is None:
+        return None
+    return listed if isinstance(listed, str) else listed.isoformat()
+
+
 def _answer(a: Answer) -> dict[str, Any]:
     v = a.values
     covered = bool(v["covered"])
@@ -120,7 +135,13 @@ def _answer(a: Answer) -> dict[str, Any]:
         "expected_return": v["expected_return"],
         "threshold": {
             "available": v["minimum"] is not None,
-            "minimum": v["minimum"],
+            # JSON has no infinity: a month before with fewer eligible loans than K lets
+            # everything pass, a K of 0 nothing (D-304); "passes" still says which.
+            "minimum": v["minimum"]
+            if v["minimum"] is None or math.isfinite(v["minimum"])
+            else None,
+            # The listing month whose threshold it is (D-304), only when there is one.
+            "month": _month_text(v["listed"]) if v["minimum"] is not None else None,
             "passes": v["passes"],
         }
         if covered
@@ -283,6 +304,22 @@ def create_app(
         except NotReadyError as error:
             raise HTTPException(503, "no champion models loaded yet") from error
 
+    def cut_of(champions: Champions) -> Cut:
+        """The threshold of a listing month for the pair and rule in use (D-304, D-312)."""
+        if champions.threshold is None or champions.rule_version is None:
+            return lambda _month: None
+        versions = (champions.pd_version, champions.lgd_version, champions.rule_version)
+
+        def cut(month: date) -> float | None:
+            try:
+                return store.threshold(month, *versions)
+            except (psycopg.OperationalError, PoolTimeout) as error:
+                # As when saving (T18.6): with no database, nothing is predicted.
+                log.error("database unavailable: %r", error)
+                raise HTTPException(503, "database unavailable: nothing was predicted") from error
+
+        return cut
+
     def save(request: Request, row: RequestRow, scored: list[Any]) -> list[Answer]:
         row.latency_ms = (time.perf_counter() - request.state.started) * 1000
         row.client = request.state.client
@@ -310,7 +347,7 @@ def create_app(
                 {"request_id": str(request.state.request_id), "errors": errors[0]},
                 status_code=422,
             )
-        answers = save(request, row, score(champions, typed, raw))
+        answers = save(request, row, score(champions, typed, raw, cut_of(champions)))
         return {"request_id": str(request.state.request_id), **_answer(answers[0])}
 
     @app.post(BATCH, dependencies=[predict_key])
@@ -338,7 +375,11 @@ def create_app(
             else:
                 keep.append(i)
         mask = [not errs for errs in cleaning]
-        scored = score(champions, typed.filter(mask), raw.filter(mask)) if keep else []
+        scored = (
+            score(champions, typed.filter(mask), raw.filter(mask), cut_of(champions))
+            if keep
+            else []
+        )
         row.loans, row.rejected = len(keep), len(errors)
         if errors:
             row.body = {"items": {str(i): batch.loans[i] for i in sorted(errors)}}

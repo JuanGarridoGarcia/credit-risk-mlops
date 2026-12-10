@@ -1,0 +1,433 @@
+"""The single measurement of the business value (F7b: D-300 to D-311), ``make business-value``.
+
+It is the analyst of 2019, outside the system: it reads what the system decided month by
+month (the purchases of ``serving.purchases``, the thresholds of ``serving.thresholds``,
+the scores of ``monitoring.business_scores``) and the outcomes of the final file, the
+snapshot of 2019-03 that the system never saw. That is why it lives with the simulator,
+which alone may read the source (T1.11).
+
+The steps, in the order pre-registered in ``docs/business_value.md``:
+
+1. the shortfall of K (D-310), from counts only: if it fails, it stops there, with no
+   return computed, and says so (T66.1);
+2. the ladder of the four investors on the holdout 2015-02 to 2015-10 (D-305): the model
+   investor is what the system bought, and the threshold of each month gives exactly
+   those loans again (checked); the grade and random investors buy with their own
+   thresholds; the oracle is the ceiling (D-300);
+3. the headline, model against grade, with its bootstrap interval and the months won
+   (D-306), in dollars on 100,000 (D-301);
+4. the months after the holdout, "observed so far", each month on its own (D-305);
+5. ``reports/business_value/result.json`` with a fixed schema, and one MLflow run with
+   the same numbers (D-311). A result already there is never overwritten (T66.4); a
+   failed shortfall check writes no result, only its MLflow run.
+"""
+
+import argparse
+import json
+import logging
+import math
+from collections.abc import Mapping, Sequence
+from dataclasses import asdict
+from datetime import UTC, date, datetime
+from pathlib import Path
+from typing import Any, Final
+
+import numpy as np
+import polars as pl
+import psycopg
+from psycopg import Connection
+
+from credit_risk.business import NOTE
+from credit_risk.cleaning import clean_outcomes
+from credit_risk.contracts import OUTCOME_COLUMNS
+from credit_risk.settings import Settings
+from credit_risk.snapshot import git_commit
+from credit_risk.value import (
+    GRADE,
+    MODEL,
+    ORACLE,
+    RANDOM,
+    REFERENCE,
+    RESAMPLES,
+    Comparison,
+    Market,
+    annual,
+    buy_by_threshold,
+    headline,
+    monthly_irr,
+    months_won,
+    note_flows,
+    oracle,
+    portfolio_flows,
+    share_of_ceiling,
+    shortfall,
+)
+
+log = logging.getLogger(__name__)
+
+#: The holdout of D-305: 36 month loans listed 2015-02 to 2015-10, all resolved by 2019-03.
+WINDOW: Final = tuple(date(2015, m, 1) for m in range(2, 11))
+#: The months after it, observed so far (D-305).
+LATER_FIRST: Final = date(2015, 11, 1)
+LATER_LAST: Final = date(2018, 12, 1)
+TERM: Final = 36
+RESULT: Final = Path("reports/business_value/result.json")
+#: The client name of the simulated investor's API key (D-118).
+INVESTOR: Final = "replayer"
+SCHEMA: Final = 1
+SEED: Final = 0
+EXPERIMENT: Final = "business_value"
+
+
+class AlreadyMeasuredError(Exception):
+    """The result exists: the measurement is run once (D-305, T66.4)."""
+
+
+def months_between(first: date, last: date) -> list[date]:
+    out, m = [], first
+    while m <= last:
+        out.append(m)
+        m = date(m.year + 1, 1, 1) if m.month == 12 else date(m.year, m.month + 1, 1)
+    return out
+
+
+# ---------------------------------------------------------------- what the system decided
+
+
+def decisions(conn: Connection[Any], months: Sequence[date]) -> pl.DataFrame:
+    """Every eligible 36 month loan of ``months``: its listing, its three scores, whether
+    the system bought it."""
+    rows = conn.execute(
+        """
+        SELECT b.month, b.loan_id, b.model, b.grade, b.random, l.int_rate, l.term,
+               b.pd_version, b.lgd_version, b.rule_version,
+               EXISTS (SELECT 1 FROM serving.purchases AS p
+                       JOIN serving.predictions AS s ON s.prediction_id = p.prediction_id
+                       WHERE p.client = %(client)s AND p.loan_id = b.loan_id
+                         AND s.listed = b.month) AS bought
+        FROM monitoring.business_scores AS b
+        JOIN clean.listings AS l ON l.id = b.loan_id
+        WHERE b.month = ANY(%(months)s) AND l.term = %(term)s
+        ORDER BY b.month, b.loan_id
+        """,
+        {"client": INVESTOR, "months": list(months), "term": TERM},
+    ).fetchall()
+    names = ["issue_d", "id", MODEL, GRADE, RANDOM, "int_rate", "term", "pd_version",
+             "lgd_version", "rule_version", "bought"]  # fmt: skip
+    return pl.DataFrame(rows, schema=names, orient="row")
+
+
+Cuts = dict[str, dict[date, float]]
+
+
+def cuts(conn: Connection[Any], loans: pl.DataFrame) -> tuple[Cuts, dict[date, int]]:
+    """The threshold of each investor and the K of each month, for the pair that served it."""
+    pairs = loans.select("issue_d", "pd_version", "lgd_version", "rule_version").unique()
+    out: dict[str, dict[date, float]] = {MODEL: {}, GRADE: {}, RANDOM: {}}
+    k: dict[date, int] = {}
+    for month, pd_v, lgd_v, rule_v in pairs.iter_rows():
+        if month in k:
+            raise ValueError(f"{month}: more than one pair served the month")
+        for investor, cut, size in conn.execute(
+            "SELECT investor, threshold, k FROM serving.thresholds WHERE month = %s"
+            " AND pd_version = %s AND lgd_version = %s AND rule_version = %s",
+            (month, pd_v, lgd_v, rule_v),
+        ):
+            out[investor][month] = float(cut)
+            k[month] = int(size)
+    return out, k
+
+
+def counts(loans: pl.DataFrame, cut: Mapping[str, Mapping[date, float]],
+           k: Mapping[date, int]) -> dict[str, dict[date, int]]:  # fmt: skip
+    """Notes each investor buys each month, from counts only: the model's are the
+    purchases of the system."""
+    out = {}
+    for name in (GRADE, RANDOM):
+        scored = loans.select("id", "issue_d", pl.col(name).alias("score"))
+        out[name] = dict(
+            buy_by_threshold(scored, cut[name], k).group_by("issue_d").len().iter_rows()
+        )
+    out[MODEL] = dict(loans.filter(pl.col("bought")).group_by("issue_d").len().iter_rows())
+    return out
+
+
+def decide(
+    loans: pl.DataFrame, cut: Mapping[str, Mapping[date, float]], k: Mapping[date, int]
+) -> dict[str, list[int]]:
+    """The loans each investor bought, decided on every eligible loan as the system did; the
+    model's are its purchases, and its threshold must give them back (T66.2)."""
+    out = {}
+    for name in (MODEL, GRADE, RANDOM):
+        scored = loans.select("id", "issue_d", pl.col(name).alias("score"))
+        out[name] = buy_by_threshold(scored, cut[name], k)["id"].to_list()
+    mine = loans.filter(pl.col("bought"))["id"].to_list()
+    if sorted(out[MODEL]) != sorted(mine):
+        raise ValueError("the thresholds of the system do not give back what it bought")
+    return out
+
+
+def compare(
+    market: Market,
+    bought: Mapping[str, pl.DataFrame],
+    cut: Mapping[str, Mapping[date, float]],
+    resamples: int,
+    seed: int,
+) -> Comparison:
+    """The headline (D-306): the difference of what model and grade bought, its interval by
+    the bootstrap of the loans whose outcome is known, and the months won."""
+    difference = market.rate(bought[MODEL]) - market.rate(bought[GRADE])
+    draws = market.bootstrap(cut, resamples, seed)
+    low, high = (float(q) for q in np.percentile(draws, [2.5, 97.5]))
+    won = months_won(market.by_month(bought[MODEL]), market.by_month(bought[GRADE]))
+    return Comparison(difference, low, high, won, len(market.months), headline(difference, 0.0))
+
+
+# ---------------------------------------------------------------- the final outcomes
+
+
+def final_outcomes(prepared: pl.LazyFrame, ids: Sequence[int]) -> pl.DataFrame:
+    """The outcome of each loan in the final file, cleaned as the system cleans them."""
+    raw = (
+        prepared.filter(pl.col("id").cast(pl.Int64).is_in(list(ids)))
+        .filter(pl.col("resolution_period").is_not_null())
+        .select(OUTCOME_COLUMNS)
+        .collect()
+    )
+    return clean_outcomes(raw)
+
+
+Flows = dict[int, dict[int, float]]
+
+
+def note_frame(loans: pl.DataFrame, outcomes: pl.DataFrame) -> tuple[pl.DataFrame, Flows]:
+    """The loans with an outcome, their realised return and their note flows."""
+    known = loans.join(outcomes, on="id", how="inner")
+    flows = {
+        int(r["id"]): note_flows(
+            issue_d=r["issue_d"], int_rate=r["int_rate"], term=int(r["term"]),
+            funded_amnt=r["funded_amnt"], total_pymnt=r["total_pymnt"],
+            recoveries=r["recoveries"] or 0.0,
+            collection_recovery_fee=r["collection_recovery_fee"] or 0.0,
+            last_pymnt_d=r["last_pymnt_d"],
+        )
+        for r in known.iter_rows(named=True)
+    }  # fmt: skip
+    realised = [annual(monthly_irr(portfolio_flows([flows[int(i)]], {}))) for i in known["id"]]
+    return known.with_columns(pl.Series(ORACLE, realised, dtype=pl.Float64)), flows
+
+
+# ---------------------------------------------------------------- the measurement
+
+
+def measure(
+    conn: Connection[Any],
+    prepared: pl.LazyFrame,
+    *,
+    resamples: int = RESAMPLES,
+    seed: int = SEED,
+    later: Sequence[date] = (),
+    window: Sequence[date] = WINDOW,
+) -> dict[str, Any]:
+    """The whole measurement (see the module); the shortfall check first. ``window`` is
+    the holdout of D-305; the tests give the months of a made-up system."""
+    window = tuple(window)
+    loans = decisions(conn, window)
+    cut, k = cuts(conn, loans)
+    missing = [m for m in window if m not in k]
+    if missing:
+        raise ValueError(f"the system has no thresholds for {missing}")
+    check = shortfall(counts(loans, cut, k), k)
+    result: dict[str, Any] = {
+        "schema": SCHEMA,
+        "window": [window[0].isoformat(), window[-1].isoformat()],
+        "shortfall": {"mean": check.mean, "invested_gap": check.invested_gap,
+                      "passed": check.passed},
+    }  # fmt: skip
+    if not check.passed:
+        log.warning("the shortfall check failed (D-310): no return is measured")
+        return {**result, "status": "shortfall_failed"}
+    known, flows = note_frame(loans, final_outcomes(prepared, loans["id"].to_list()))
+    unresolved = loans.height - known.height
+    market = Market(known.select("id", "issue_d", MODEL, GRADE, RANDOM, ORACLE), flows,
+                    window, k)  # fmt: skip
+    decided = decide(loans, cut, k)
+    bought = {name: market.holding(ids, name) for name, ids in decided.items()}
+    bought[ORACLE] = oracle(market.scored(ORACLE), window, k)
+    investors = {name: asdict(market.investor(name, b)) for name, b in bought.items()}
+    comparison = compare(market, bought, cut, resamples, seed)
+    by_month = {name: market.by_month(bought[name]) for name in (MODEL, GRADE)}
+    return {
+        **result,
+        "status": "measured",
+        "verdict": comparison.verdict,
+        "headline": {
+            "difference": comparison.difference,
+            "low": comparison.low,
+            "high": comparison.high,
+            "dollars": comparison.dollars,
+            "reference": REFERENCE,
+            "months_won": comparison.months_won,
+            "months": comparison.months,
+        },
+        "investors": investors,
+        "share_of_ceiling": share_of_ceiling(
+            investors[MODEL]["annual_return"],
+            investors[RANDOM]["annual_return"],
+            investors[ORACLE]["annual_return"],
+        ),
+        "by_month": {n: {m.isoformat(): v for m, v in r.items()} for n, r in by_month.items()},
+        "k": {m.isoformat(): v for m, v in k.items()},
+        "loans": {"eligible": loans.height, "unresolved": unresolved, "note": NOTE},
+        "later": observed(conn, prepared, later) if later else {},
+        "resamples": resamples,
+        "seed": seed,
+    }
+
+
+def observed(
+    conn: Connection[Any], prepared: pl.LazyFrame, months: Sequence[date]
+) -> dict[str, Any]:
+    """The months after the holdout, each on its own, with what the final file knows:
+    loans still running at the snapshot are left out, and counted (D-305)."""
+    loans = decisions(conn, months)
+    if loans.height == 0:
+        return {}
+    cut, k = cuts(conn, loans)
+    known, flows = note_frame(loans, final_outcomes(prepared, loans["id"].to_list()))
+    found = [m for m in months if m in k]
+    market = Market(known.select("id", "issue_d", MODEL, GRADE, RANDOM, ORACLE), flows,
+                    found, k)  # fmt: skip
+    out: dict[str, Any] = {}
+    for name, ids in decide(loans, cut, k).items():
+        rates = market.by_month(market.holding(ids, name))
+        out[name] = {m.isoformat(): v for m, v in rates.items()}
+    left = loans.group_by("issue_d").len().join(known.group_by("issue_d").len(), on="issue_d",
+                                                 how="left", suffix="_known")  # fmt: skip
+    out["unresolved"] = {
+        m.isoformat(): int(n - (n_known or 0)) for m, n, n_known in left.sort("issue_d").iter_rows()
+    }
+    return out
+
+
+def _clean(value: Any) -> Any:
+    """JSON has no NaN or infinity."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, dict):
+        return {str(k): _clean(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [_clean(v) for v in value]
+    return value
+
+
+def write(result: dict[str, Any], path: Path = RESULT) -> Path:
+    """Write the result once; refuse to overwrite one already there (T66.4)."""
+    if path.exists():
+        raise AlreadyMeasuredError(f"{path} exists: the measurement runs once (D-305)")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(_clean(result), indent=2, sort_keys=True) + "\n")
+    return path
+
+
+def log_mlflow(result: dict[str, Any], commit: str) -> str:  # pragma: no cover - T66.6
+    """One MLflow run with the numbers of the result (D-311)."""
+    import mlflow
+
+    mlflow.set_experiment(EXPERIMENT)
+    with mlflow.start_run(run_name=f"business value {result['window'][0]} to "
+                          f"{result['window'][1]}") as run:  # fmt: skip
+        mlflow.set_tags({"commit": commit, "status": result["status"]})
+        metrics = {f"shortfall.{k}": v for k, v in result["shortfall"]["mean"].items()}
+        metrics["shortfall.invested_gap"] = result["shortfall"]["invested_gap"]
+        if result["status"] == "measured":
+            metrics |= {f"headline.{k}": v for k, v in result["headline"].items()}
+            metrics |= {f"{n}.annual_return": i["annual_return"]
+                        for n, i in result["investors"].items()}  # fmt: skip
+            mlflow.set_tag("verdict", result["verdict"])
+        mlflow.log_metrics({k: float(v) for k, v in metrics.items() if v is not None})
+        mlflow.log_dict(_clean(result), "result.json")
+        return str(run.info.run_id)
+
+
+# ---------------------------------------------------------------- the README (T66.5)
+
+README: Final = Path("README.md")
+BEGIN: Final = "<!-- business-value:begin -->"
+END: Final = "<!-- business-value:end -->"
+
+
+def readme_block(result: dict[str, Any] | None) -> str:
+    """What the README says of the business value: pending until the result exists, then
+    its numbers, all from ``result.json``."""
+    if result is None:
+        text = (
+            "Result: pending. It is measured once, after the golden photo of the system is "
+            "built with the new rule (D-305, D-308)."
+        )
+    else:
+        h = result["headline"]
+        i = result["investors"]
+        text = (
+            f"Result ({result['window'][0][:7]} to {result['window'][1][:7]}): "
+            f"**{result['verdict']}**. Model against grade: {100 * h['difference']:+.2f} "
+            f"points of annual return (95% interval {100 * h['low']:+.2f} to "
+            f"{100 * h['high']:+.2f}), {h['dollars']:+,.0f} dollars a year on "
+            f"{h['reference']:,.0f}; months won {h['months_won']} of {h['months']}.\n\n"
+            "| Investor | Notes | Annual return |\n|---|---|---|\n"
+            + "".join(
+                f"| {name} | {i[name]['notes']} | {100 * i[name]['annual_return']:+.2f}% |\n"
+                for name in (RANDOM, GRADE, MODEL, ORACLE)
+            )
+            + f"\nShare of the ceiling captured: {100 * result['share_of_ceiling']:.0f}%."
+        )
+    return f"{BEGIN}\n{text.rstrip()}\n{END}"
+
+
+def published(document: str) -> str:
+    """The block of the README between its markers."""
+    start = document.index(BEGIN)
+    return document[start : document.index(END, start) + len(END)]
+
+
+def read_result(path: Path = RESULT) -> dict[str, Any] | None:
+    return json.loads(path.read_text()) if path.exists() else None
+
+
+def update_readme(result: dict[str, Any] | None, path: Path = README) -> None:
+    document = path.read_text()
+    path.write_text(document.replace(published(document), readme_block(result)))
+
+
+def main(argv: list[str] | None = None) -> int:  # pragma: no cover - thin command line
+    from credit_risk.simulator.clock import WorldSettings
+    from credit_risk.simulator.publish import load_prepared
+
+    parser = argparse.ArgumentParser(description="The single measurement of D-305.")
+    parser.add_argument("--out", type=Path, default=RESULT)
+    parser.add_argument("--resamples", type=int, default=RESAMPLES)
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    if args.out.exists():
+        raise AlreadyMeasuredError(f"{args.out} exists: the measurement runs once (D-305)")
+    world = WorldSettings().world()
+    prepared = load_prepared(world.source, world.cache, world.source_sha256)
+    later = months_between(LATER_FIRST, LATER_LAST)
+    with psycopg.connect(Settings().postgres_conninfo()) as conn:
+        result = measure(conn, prepared.loans, resamples=args.resamples, later=later)
+    commit = git_commit()
+    result["measured_at"] = datetime.now(UTC).isoformat(timespec="seconds")
+    result["commit"] = commit
+    result["mlflow_run"] = log_mlflow(result, commit)
+    if result["status"] != "measured":
+        # Nothing is written: the fallback of D-310 is applied and the check run again.
+        log.error("business value: %s, %s", result["status"], result["shortfall"])
+        return 1
+    write(result, args.out)
+    update_readme(read_result(args.out))
+    log.info("business value: %s, written to %s", result["verdict"], args.out)
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())

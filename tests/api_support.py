@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from dataclasses import asdict
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from functools import cache
 from typing import Any, Final
 
 import polars as pl
@@ -17,11 +18,12 @@ from credit_risk.api.purchases import Order, Outcome, Prediction, Stored, judge
 from credit_risk.api.scoring import Scored
 from credit_risk.api.settings import ApiSettings
 from credit_risk.api.store import ANSWER, Answer, Describe, RequestRow
-from credit_risk.buy_rule import BuyRule
+from credit_risk.buy_rule import BuyRule, grade_baseline
 from credit_risk.lgd import train_lgd
 from credit_risk.model import LGDModel, PDModel
 from credit_risk.simulator.rows import listing
 from credit_risk.train import prepare_frame, train_pd
+from credit_risk.value import Corrections, Share
 from tests.synthetic import CUTOFF, training_set
 
 PREDICT_KEY: Final = "p" * 40
@@ -71,8 +73,35 @@ class FakeRegistry:
         return self.models[(kind, version)]
 
 
-def rule(minimum: float = 0.05, pd_version: str = "1", lgd_version: str = "1") -> BuyRule:
-    return BuyRule(minimum, pd_version, lgd_version, "made-up")
+#: The month :func:`loan` lists in, unless told otherwise.
+MONTH: Final = date(2015, 3, 1)
+
+
+def corrections() -> Corrections:
+    """A made-up table of ``a`` and ``c`` (D-309), different from D-084 so that the
+    correction shows in every expected return."""
+
+    def share(value: float) -> Share:
+        return Share(value, value - 0.01, value + 0.01, 100)
+
+    return Corrections(
+        paid={(36, "A"): share(0.92), (36, "B"): share(0.88), (36, "C"): share(0.85)},
+        defaulted={(36, "A"): share(0.35), (36, "B"): share(0.3)},
+        paid_by_term={36: share(0.87)},
+        defaulted_by_term={36: share(0.28)},
+    )
+
+
+@cache
+def grade_models() -> tuple[PDModel, LGDModel]:
+    """The grade-only baseline of the made-up training set (D-313)."""
+    return grade_baseline(training_set(seed=13), (36,))
+
+
+def rule(pd_version: str = "1", lgd_version: str = "1") -> BuyRule:
+    """A buy rule of the pair ``pd_version``, ``lgd_version`` with the made-up table."""
+    grade_pd, grade_lgd = grade_models()
+    return BuyRule(corrections(), grade_pd, grade_lgd, pd_version, lgd_version, "made-up")
 
 
 class MemoryStore:
@@ -82,6 +111,8 @@ class MemoryStore:
         self.requests: list[RequestRow] = []
         self.predictions: dict[tuple[int, Any, Any], dict[str, Any]] = {}
         self.purchases: dict[tuple[str, str], Stored] = {}
+        #: The thresholds of serving.thresholds, by month, PD, LGD and rule version.
+        self.thresholds: dict[tuple[date, str, str, str], float] = {}
         self.up = True
         self.lock = threading.Lock()
 
@@ -154,6 +185,11 @@ class MemoryStore:
             describe(outcomes)
             self.requests.append(row)
             return outcomes
+
+    def threshold(
+        self, month: date, pd_version: str, lgd_version: str, rule_version: str
+    ) -> float | None:
+        return self.thresholds.get((month, pd_version, lgd_version, rule_version))
 
     def record(self, row: RequestRow) -> bool:
         if not self.up:
