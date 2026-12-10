@@ -8,6 +8,7 @@ lose a rule that keeps the bill small.
 
 import json
 import re
+import subprocess
 import tomllib
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -492,3 +493,44 @@ def test_every_workflow_that_runs_make_data_installs_the_command_line_of_kaggle(
                     found.append(path.name)
                     assert any(installs.search(c) for c in commands[:i]), (path.name, job_name)
     assert "aws-data.yml" in found
+
+
+# T43.10 (E-096): a system never applied has no state file, and `terraform state list`
+# fails on it. Only that message means "nothing to destroy": any other failure to read the
+# state stops the recipe, so a system that is on is never taken for off. Runs the text of
+# the recipe itself with Terraform replaced (the image has no make).
+@pytest.mark.parametrize(
+    ("answer", "code", "ends", "destroys"),
+    [
+        ("Error: No state file was found!", 1, 0, False),
+        ("", 0, 0, False),
+        ("aws_ecs_cluster.main", 0, 0, True),
+        ("Error: AccessDenied: not authorized to perform s3:GetObject", 1, 1, False),
+    ],
+    ids=["no-state", "empty-state", "resources", "denied"],
+)
+def test_the_destroy_finds_nothing_to_do_only_without_a_state_file(
+    tmp_path: Path, answer: str, code: int, ends: int, destroys: bool
+) -> None:
+    recipe = (ROOT / "Makefile").read_text().split("\naws-system-destroy:")[1].split("\n\n")[0]
+    start = recipe.index("$(TF_DESTROY_VARS)")
+    script = recipe[start : recipe.index("\tfi", start) + 3].replace("\\\n", " ")
+    terraform = tmp_path / "terraform"
+    terraform.write_text(
+        "#!/bin/sh\n"
+        'case "$1" in\n'
+        f'  state) printf "%s\\n" "{answer}" >&2; exit {code};;\n'
+        '  destroy) echo "DESTROYED";;\n'
+        "esac\n"
+    )
+    terraform.chmod(0o755)
+    script = script.replace("$(TF_DESTROY_VARS)", "true").replace("$(TF_AWS)", str(terraform))
+    result = subprocess.run(
+        ["/bin/bash", "-c", script.replace("$$", "$")], capture_output=True, text=True
+    )
+    assert result.returncode == ends, result.stdout + result.stderr
+    assert ("DESTROYED" in result.stdout) is destroys
+    if not destroys and not ends:
+        assert "nothing to destroy" in result.stdout
+    if ends:
+        assert "AccessDenied" in result.stdout, "the failure to read the state is shown"
