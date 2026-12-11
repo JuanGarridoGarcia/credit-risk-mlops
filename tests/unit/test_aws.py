@@ -808,3 +808,54 @@ def test_a_failure_writes_what_ecs_and_the_logs_say_before_the_destroy() -> None
     assert step["if"] == "(failure() || cancelled()) && steps.marker.outcome != 'skipped'"
     assert step["continue-on-error"] is True
     assert step["timeout-minutes"] <= 5
+
+
+# T43.13 (E-105): the limits of the replay are checked against the times of AWS.
+def test_after_the_replay_the_times_of_its_tasks_are_written_from_the_logs() -> None:
+    def at(text: str) -> int:
+        return int(datetime.fromisoformat(f"2026-12-11T{text}+00:00").timestamp() * 1000)
+
+    def event(moment: str, task: str, end: str = "") -> dict[str, Any]:
+        return {"timestamp": at(moment), "message": f"Task run '{task}' - {aws.FINISHED} {end}"}
+
+    pages = [
+        {"events": [event("09:59:24", "train-pd", "Completed()\n")]},
+        {"events": [event("09:59:35", "train-lgd", "Completed()"), event("09:46:10", "load")]},
+    ]
+    asked: list[dict[str, Any]] = []
+
+    class Paginator:
+        def paginate(self, **kwargs: Any) -> list[dict[str, Any]]:
+            asked.append(kwargs)
+            return pages
+
+    class Logs:
+        def get_paginator(self, name: str) -> Paginator:
+            assert name == "filter_log_events"
+            return Paginator()
+
+    # Oldest first, each with the time since the one before, read from the clock and
+    # only the lines of what finished.
+    assert aws.timings(Logs()) == [
+        "09:46:10 Task run 'load' - Finished in state",
+        "09:59:24 (+794 s) Task run 'train-pd' - Finished in state Completed()",
+        "09:59:35 (+11 s) Task run 'train-lgd' - Finished in state Completed()",
+    ]
+    assert asked == [{"logGroupName": "/credit-risk/clock", "filterPattern": '"Finished in state"'}]
+
+    class Broken:
+        def get_paginator(self, name: str) -> Paginator:
+            raise RuntimeError("expired token")
+
+    assert aws.timings(Broken()) == ["could not read the logs of clock: expired token"]
+
+    # The workflow writes them after the replay, whether it ended, failed or was cut, and
+    # before the destroy; it never stops the run.
+    job = _job("aws-session.yml")
+    runs = [s.get("run", "") for s in job["steps"]]
+    found = _first(runs, "python -m ci.aws timings")
+    step = job["steps"][found]
+    assert _first(runs, "--task replay") < found < _first(runs, "make aws-system-destroy")
+    assert step["if"].startswith("always() && inputs.replay_to != ''")
+    assert step["continue-on-error"] is True
+    assert step["timeout-minutes"] == 1

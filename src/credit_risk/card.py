@@ -13,7 +13,6 @@ from typing import Any, Final
 import mlflow
 import polars as pl
 from mlflow import MlflowClient
-from mlflow.exceptions import MlflowException
 
 from credit_risk import registry
 from credit_risk.explain import importance
@@ -99,13 +98,19 @@ def _metrics(run: Any) -> list[tuple[str, float, float, float]]:
     ]
 
 
-def _evidence(run_id: str) -> dict[str, Any] | None:
-    try:
-        evidence: dict[str, Any] = mlflow.artifacts.load_dict(
-            f"runs:/{run_id}/promotion/evidence.json"
-        )
-    except MlflowException:
+def _evidence(run: Any) -> dict[str, Any] | None:
+    """The promotion evidence of ``run``, or None when it was never judged.
+
+    The tag of the decision is written only after the evidence is stored, so it says
+    whether the file exists without asking for it. Asking for a missing file costs
+    about four minutes when the artefacts live in S3: the server answers 500 and the
+    client retries it (E-104).
+    """
+    if registry.DECISION not in run.data.tags:
         return None
+    evidence: dict[str, Any] = mlflow.artifacts.load_dict(
+        f"{run.info.artifact_uri}/{registry.EVIDENCE}"
+    )
     return evidence
 
 
@@ -117,7 +122,7 @@ def build(name: str, version: str, target: registry.Target, validation: pl.DataF
     tags = run.data.tags
     model = registry.load(name, version)
     features = build_features(validation)
-    evidence = _evidence(run_id)
+    evidence = _evidence(run)
     lines = [f"# Model card: {name} version {version}", ""]
 
     lines += ["## Model", ""]

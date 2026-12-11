@@ -53,8 +53,8 @@ jobs:
     name: session (${{ inputs.session }})
     if: github.ref == 'refs/heads/main' && vars.AWS_ACCOUNT_ID != ''
     runs-on: ubuntu-24.04
-    # A chunk: up to 6 hours, all GitHub allows; a demo: a little over 3 (T46.7).
-    timeout-minutes: ${{ inputs.save_version != '' && 360 || 215 }}
+    # A chunk: up to 6 hours, all GitHub allows; a demo: a little under 4 (T46.7).
+    timeout-minutes: ${{ inputs.save_version != '' && 360 || 230 }}
     permissions:
       contents: read
       id-token: write
@@ -67,8 +67,9 @@ jobs:
       REPLAY_TO: ${{ inputs.replay_to }}
       SAVE_VERSION: ${{ inputs.save_version }}
       SESSION: ${{ inputs.session }}
-      # How long the replay may take: about two hours for a year, minutes for T0 (D-202).
-      REPLAY_MINUTES: ${{ inputs.save_version != '' && 135 || 15 }}
+      # How long the replay may take: about two hours for a year, half an hour for T0
+      # (D-202): Fargate runs it at least three times slower than a laptop (E-105).
+      REPLAY_MINUTES: ${{ inputs.save_version != '' && 135 || 30 }}
       STATE: s3://credit-risk-tfstate-${{ vars.AWS_ACCOUNT_ID }}/system
       BUCKET: credit-risk-data-${{ vars.AWS_ACCOUNT_ID }}
     steps:
@@ -148,12 +149,13 @@ jobs:
         timeout-minutes: 15
         run: . ci/aws-token.sh && TF_VAR_services_running=true make aws-system-apply
       - name: Wait until the system is healthy, or give up
-        timeout-minutes: 20
+        # The command gives up a minute before its step is cut (T46.7).
+        timeout-minutes: 19
         run: . ci/aws-token.sh && uv run --frozen python -m ci.aws wait --outputs infra/system/outputs.json --timeout 1080
       # The task waits for the run and fails unless it completed (E-079).
       - name: Replay the world
         if: inputs.replay_to != ''
-        timeout-minutes: ${{ inputs.save_version != '' && 140 || 20 }}
+        timeout-minutes: ${{ inputs.save_version != '' && 140 || 35 }}
         run: . ci/aws-token.sh && uv run --frozen python -m ci.aws run-task --outputs infra/system/outputs.json --task replay --timeout "$(( (REPLAY_MINUTES + 2) * 60 ))"
       # Exit 3: saved, but the databases fill more than 70 % of their storage; the build
       # stops there (T46.10).
@@ -161,6 +163,17 @@ jobs:
         if: inputs.save_version != ''
         timeout-minutes: 30
         run: . ci/aws-token.sh && uv run --frozen python -m ci.aws run-task --outputs infra/system/outputs.json --task save --timeout 1680
+      # When each task of the replay finished, read from the logs of the clock while they
+      # exist, whether the replay ended or was cut: the limits of the replay are checked
+      # against these times, not against a laptop's (E-105). It never stops the run.
+      - name: How long each task of the replay took
+        if: always() && inputs.replay_to != '' && steps.marker.outcome != 'skipped'
+        continue-on-error: true
+        timeout-minutes: 1
+        run: |
+          if [ -f infra/system/outputs.json ]; then
+            . ci/aws-token.sh && uv run --frozen python -m ci.aws timings
+          fi
       - name: Where it is, and until when
         if: inputs.save_version == ''
         timeout-minutes: 1
