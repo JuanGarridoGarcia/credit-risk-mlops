@@ -424,6 +424,17 @@ run "everything_is_destroyed_without_a_hand_and_leaves_nothing_behind" {
   }
 }
 
+# T42.10
+run "the_services_behind_the_load_balancer_have_five_minutes_to_start" {
+  assert {
+    condition = alltrue([
+      for name, service in aws_ecs_service.service :
+      coalesce(service.health_check_grace_period_seconds, -1) == (contains(["api", "mlflow", "prefect", "grafana"], name) ? 300 : -1)
+    ])
+    error_message = "The four services behind the load balancer have 300 s before a failed health check counts (E-101); the others have none."
+  }
+}
+
 # T45.1
 run "the_kill_switch_runs_at_the_end_or_on_heavy_traffic_and_stops_only_the_system" {
   assert {
