@@ -343,3 +343,55 @@ def test_pg_dump_and_pg_restore_run_with_their_exact_options_and_the_password_in
     monkeypatch.setattr("shutil.which", lambda name: None)
     with pytest.raises(GoldenError, match="pg_dump is not installed"):
         db.dump("mlflow", dump)
+
+
+class _Spy:
+    """An S3 client that remembers every key it downloaded."""
+
+    def __init__(self, s3: Any) -> None:
+        self.s3 = s3
+        self.downloaded: list[str] = []
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.s3, name)
+
+    def download_file(self, bucket: str, key: str, path: str) -> None:
+        self.downloaded.append(key)
+        self.s3.download_file(bucket, key, path)
+
+
+# T67.3 (the download of the single measurement, D-315)
+def test_the_measurement_downloads_only_the_systems_database_of_a_whole_photo_of_2018_10(
+    s3: Any, tmp_path: Path
+) -> None:
+    work = tmp_path / "measure"
+    with pytest.raises(GoldenError, match="no photo yet"):
+        golden.download_system(s3, BUCKET, work)
+    _session(s3)
+    _save(s3, FakePostgres("2018-10"), "v1", tmp_path)
+    golden.promote(s3, BUCKET, "v1")
+    spy = _Spy(s3)
+    manifest, name, path = golden.download_system(spy, BUCKET, work)
+    assert (manifest.version, manifest.month, name) == ("v1", "2018-10", "credit_risk")
+    assert path.read_text() == "rows of credit_risk at 2018-10"
+    # Only the system's database: neither MLflow's nor Prefect's, nor a file of the photo.
+    assert spy.downloaded == ["golden/v1/db/credit_risk.dump"]
+    assert [p.name for p in work.iterdir()] == ["credit_risk.dump"]
+    path.unlink()
+
+    # A pointer moved by hand to a photo of another month is refused.
+    _save(s3, FakePostgres("2017-12"), "v2-4", tmp_path)
+    _put(s3, golden.CURRENT, '{"version": "v2-4", "commit": "c", "month": "2017-12"}')
+    with pytest.raises(GoldenError, match="reaches 2017-12, not 2018-10"):
+        golden.download_system(s3, BUCKET, work)
+    # A photo without the system's own database is refused.
+    _save(s3, FakePostgres("2018-10"), "v3", tmp_path, databases=["mlflow", "prefect"])
+    golden.promote(s3, BUCKET, "v3")
+    with pytest.raises(GoldenError, match="no single database of the system"):
+        golden.download_system(s3, BUCKET, work)
+    # A dump that is not the one saved (same size, other bytes) is refused and not kept.
+    golden.promote(s3, BUCKET, "v1")
+    _put(s3, "golden/v1/db/credit_risk.dump", "rows of credit_risk at 2018-11")
+    with pytest.raises(GoldenError, match="does not match its manifest"):
+        golden.download_system(s3, BUCKET, work)
+    assert list(work.iterdir()) == []

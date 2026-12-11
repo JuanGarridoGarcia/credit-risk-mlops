@@ -20,13 +20,20 @@ The steps, in the order pre-registered in ``docs/business_value.md``:
 5. ``reports/business_value/result.json`` with a fixed schema, and one MLflow run with
    the same numbers (D-311). A result already there is never overwritten (T66.4); a
    failed shortfall check writes no result, only its MLflow run.
+
+It runs once, in the workflow ``business-value`` (D-315): a runner of GitHub restores the
+system's database of the photo of 2018-10 into a Postgres of its own and measures there,
+refusing a photo built before the new buy rule (T67.3). Its MLflow is thrown away with the
+runner, so ``result.json`` in the repository is the single source of the numbers.
 """
 
 import argparse
 import json
 import logging
 import math
-from collections.abc import Mapping, Sequence
+import re
+import subprocess
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -77,10 +84,37 @@ INVESTOR: Final = "replayer"
 SCHEMA: Final = 1
 SEED: Final = 0
 EXPERIMENT: Final = "business_value"
+#: The merge of the new buy rule into main (pull request 60, D-312 to D-314): the photo
+#: measured must have been built by it or by a later commit (D-315, T67.3).
+RULE_COMMIT: Final = "78ee6c9f8f2ec4310868f7fb5ac911b83559d05a"
 
 
 class AlreadyMeasuredError(Exception):
     """The result exists: the measurement is run once (D-305, T66.4)."""
+
+
+class NotBuiltWithRuleError(Exception):
+    """The photo was built by code without the new buy rule: it is not measured (T67.3)."""
+
+
+def _is_ancestor(old: str, new: str) -> bool:  # pragma: no cover - git (T67.3 on the runner)
+    found = subprocess.run(  # noqa: S603 - fixed arguments
+        ["git", "merge-base", "--is-ancestor", old, new],  # noqa: S607 - git of the runner
+        capture_output=True, check=False,
+    )  # fmt: skip
+    if found.returncode not in (0, 1):
+        raise NotBuiltWithRuleError(f"git does not know the commit {new}: fetch the history")
+    return found.returncode == 0
+
+
+def built_with_rule(commit: str, is_ancestor: Callable[[str, str], bool] = _is_ancestor) -> None:
+    """Refuse a photo whose commit is not the merge of the new rule or one after it."""
+    if not re.fullmatch(r"[0-9a-f]{7,40}", commit):
+        raise NotBuiltWithRuleError(f"not a commit: {commit!r}")
+    if not is_ancestor(RULE_COMMIT, commit):
+        raise NotBuiltWithRuleError(
+            f"the photo was built with {commit}, before the new buy rule ({RULE_COMMIT[:7]})"
+        )
 
 
 def months_between(first: date, last: date) -> list[date]:
@@ -406,10 +440,14 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - thin comma
     parser = argparse.ArgumentParser(description="The single measurement of D-305.")
     parser.add_argument("--out", type=Path, default=RESULT)
     parser.add_argument("--resamples", type=int, default=RESAMPLES)
+    parser.add_argument("--photo-version", default="", help="the photo measured (D-315)")
+    parser.add_argument("--photo-commit", default="", help="refused before the new rule")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     if args.out.exists():
         raise AlreadyMeasuredError(f"{args.out} exists: the measurement runs once (D-305)")
+    if args.photo_commit:
+        built_with_rule(args.photo_commit)
     world = WorldSettings().world()
     prepared = load_prepared(world.source, world.cache, world.source_sha256)
     later = months_between(LATER_FIRST, LATER_LAST)
@@ -418,10 +456,13 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - thin comma
     commit = git_commit()
     result["measured_at"] = datetime.now(UTC).isoformat(timespec="seconds")
     result["commit"] = commit
+    if args.photo_commit:
+        result["photo"] = {"version": args.photo_version, "commit": args.photo_commit}
     result["mlflow_run"] = log_mlflow(result, commit)
     if result["status"] != "measured":
         # Nothing is written: the fallback of D-310 is applied and the check run again.
-        log.error("business value: %s, %s", result["status"], result["shortfall"])
+        log.error("business value: %s, %s", result["status"],
+                  json.dumps(_clean(result["shortfall"])))  # fmt: skip
         return 1
     write(result, args.out)
     update_readme(read_result(args.out))

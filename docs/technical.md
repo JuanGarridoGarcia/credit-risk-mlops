@@ -53,10 +53,11 @@ Status of every step of the playbook. Updated in every pull request.
 | | 7.2 Cloud and infrastructure as code: deployed system, on and off from T0 | Done | #35 | D-186 to D-198; the system in ECS Fargate, RDS and CloudFront, the data bucket, the workflows of on, off and expiry, the kill switch |
 | | 7.2 Cloud and infrastructure as code: deployed system, golden state | In review | PR after #35 | D-191, D-193, D-199 to D-207; E-078 to E-081; the photo of 2014 to 2018 built in five chunks, restored at each start |
 | | 7.3 Final documentation | Pending | | |
-| F7b Business value | Design (pre-registration) | In review | PR 0 of F7b | D-300 to D-311 ([business_value.md](business_value.md)); four investors, dollars and annual return, same money for all, a new buy rule, a single measurement on 2015-02 to 2015-10 with a criterion fixed in advance |
-| | Metric and ladder | In review | PR 0 of F7b, with the design | `credit_risk.value`, tests T60 to T62 |
-| | New rule in the system; single measurement | In review | PR 0 of F7b, with the design | D-312 to D-314: the rule with `a`, `c` and the grade baseline (`buy_rule.py`), the threshold of each month (`thresholds.py`, `serving.thresholds`), the monthly table and the dashboard "Business" (`monitoring/ladder.py`), `make business-value` (`simulator/business_value.py`); tests T63 to T66 |
-| | The result | Pending | A small pull request after the golden photo | `make business-value` once, `reports/business_value/result.json` and the README block |
+| F7b Business value | Design (pre-registration) | Done | #60 | D-300 to D-311 ([business_value.md](business_value.md)); four investors, dollars and annual return, same money for all, a new buy rule, a single measurement on 2015-02 to 2015-10 with a criterion fixed in advance |
+| | Metric and ladder | Done | #60, with the design | `credit_risk.value`, tests T60 to T62 |
+| | New rule in the system; single measurement | Done | #60, with the design | D-312 to D-314: the rule with `a`, `c` and the grade baseline (`buy_rule.py`), the threshold of each month (`thresholds.py`, `serving.thresholds`), the monthly table and the dashboard "Business" (`monitoring/ladder.py`), `make business-value` (`simulator/business_value.py`); tests T63 to T66 |
+| | Where the measurement runs | In review | PR after #60 | D-315: the workflow `business-value`, by hand and once, restores the system's database of the photo of 2018-10 on a runner of GitHub with the read-only role and measures there; tests T67 |
+| | The result | Pending | A small pull request after the golden photo | the workflow `business-value` once, `reports/business_value/result.json` and the README block |
 
 ---
 
@@ -615,7 +616,7 @@ promote: noise, segments (with margins, D-093), signs, battery (PD only)
 | `value.py` | F7b business value: reconstructed cash flows of each note and annual return, the four investors and the monthly threshold, the shortfall of K, the paired bootstrap within months and the verdict (D-300 to D-311) |
 | `thresholds.py` | F7b: the threshold of the next month for the model, grade and random investors, from the month's listings and the champions (D-304, D-312) |
 | `monitoring/ladder.py` | F7b: the business value as the system knows it, month by month, in `monitoring.business` (D-311, D-314) |
-| `simulator/business_value.py` | F7b: `make business-value`, the single measurement with the final file (D-305, D-306, D-310, D-311) |
+| `simulator/business_value.py` | F7b: `make business-value`, the single measurement with the final file (D-305, D-306, D-310, D-311); run once by the workflow `business-value` on the photo (D-315), which it refuses if built before the new rule |
 | `tracking.py` | Run records and their check (D-079); the MLflow server of compose |
 | `registry.py` | Storing, registering, promotion, alert and rollback (D-082, D-090) |
 | `pipeline.py` | `make train T=YYYY-MM`: the newest training set version at T, both targets, register and promote |

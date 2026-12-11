@@ -137,8 +137,11 @@ Decided by Juan on 2026-12-10, one at a time, after the nine above:
 - [D-312](decisions.md#d-312), who computes the threshold: a task at the end of every monthly flow writes the threshold of the next month for the model, the grade and the random investor to `serving.thresholds`, by month, pair and rule; the API reads it for the listing month.
 - [D-313](decisions.md#d-313), the investor by grade: each buy rule fits its own grade baseline on the same training set as its `a` and `c`.
 - [D-314](decisions.md#d-314), what Grafana shows: only the cohorts matured at the date of the system and the shortfall of K; the headline only in the README and the F8 demo, from `result.json`.
+- [D-315](decisions.md#d-315), where the single measurement runs: a workflow of GitHub, `business-value`, by hand and once, restores the system's database of the photo of 2018-10 on its runner with the read-only role and measures there; only `result.json` and the log leave the runner, and `result.json` in the repository is the single source (its MLflow is thrown away). The photo reaches 2018-10, so the curve observed so far ends there.
 
 Two smaller points of the implementation: the expected return the API serves uses the table of the rule loaded even when that rule belongs to another pair (the table depends only on the training set; only the threshold needs the very pair), and with no rule at all it is that of D-084. A loan whose outcome has not arrived when its cohort matures is left out of every investor, its note counted as idle.
+
+The tests of the workflow, T67, were approved by Juan on 2026-12-10 before being written.
 
 The tests of pull request 2, T63 to T66, and the changes to T16.8, T17.6, T18.1, T18.10, T18.15, T19.1, T21.1, T31.1, T32.1, T32.2 and T36.5 were approved by Juan on 2026-12-10 before being written.
 
