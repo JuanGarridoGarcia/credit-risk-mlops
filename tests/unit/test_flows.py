@@ -6,7 +6,9 @@ flow itself, with Postgres, MLflow and the Prefect server, is tested in
 ``tests/integration/test_flows.py`` (T16.7 to T16.10).
 """
 
+import http.server
 import os
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -331,6 +333,30 @@ def test_a_process_that_serves_waits_for_the_prefect_server_with_a_limit(
     ticks = iter(range(0, 10_000, 5))
     with pytest.raises(RuntimeError, match=r"did not answer within 60 s: http://prefect\.local"):
         flows.wait_for_prefect(60, lambda _: False, lambda _: None, lambda: next(ticks))
+    # The health is asked over HTTP: 200 is an answer; another code, no server or an address
+    # that is not one is not.
+    codes = iter([200, 503])
+
+    class Health(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(next(codes))
+            self.end_headers()
+
+        def log_message(self, *_: Any) -> None:
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Health)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        url = f"http://127.0.0.1:{server.server_port}/api/health"
+        assert flows._answers(url)
+        assert not flows._answers(url)
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert not flows._answers(f"http://127.0.0.1:{server.server_port}/api/health")
+    assert not flows._answers("not-an-address")
     # Both processes that serve deployments wait first.
     for module in ("flows.py", "simulator/clock.py"):
         text = (Path(flows.__file__).parent / module).read_text()
