@@ -316,6 +316,7 @@ def test_what_the_search_by_tags_still_lists_after_a_delete_is_asked_to_its_serv
     elbv2.delete_target_group(TargetGroupArn=group)
     balancing = "arn:aws:elasticloadbalancing:eu-north-1:123456789012:"
     prefix = "arn:aws:ec2:eu-north-1:123456789012:"
+    task = "arn:aws:ecs:eu-north-1:123456789012:task/credit-risk"
     stale = [
         f"{prefix}security-group/{kept}",
         f"{prefix}security-group/{gone}",
@@ -329,6 +330,11 @@ def test_what_the_search_by_tags_still_lists_after_a_delete_is_asked_to_its_serv
         f"{balancing}listener/app/credit-risk/0000000000000000/0000000000000000",
         "arn:aws:lambda:eu-north-1:123456789012:function:credit-risk-killswitch",
         "arn:aws:ssm:eu-north-1:123456789012:parameter/credit-risk/web-password",
+        # A task of a service that stopped keeps its tags for a while (E-102); one that
+        # ECS no longer knows is gone too, and one still running stays.
+        f"{task}/stopped",
+        f"{task}/forgotten",
+        f"{task}/running",
         # A kind it does not know how to ask stays: nothing is dropped without an answer.
         "arn:aws:scheduler:eu-north-1:123456789012:schedule/default/credit-risk-killswitch",
         "not-an-arn",
@@ -342,15 +348,33 @@ def test_what_the_search_by_tags_still_lists_after_a_delete_is_asked_to_its_serv
 
             return Pages()
 
+    class Tasks:
+        """moto cannot run a task on Fargate: ECS answers for its tasks here."""
+
+        def __init__(self, ecs: Any) -> None:
+            self.ecs = ecs
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(self.ecs, name)
+
+        def describe_tasks(self, cluster: str, tasks: list[str]) -> dict[str, Any]:
+            assert cluster == "credit-risk"
+            status = {f"{task}/stopped": "STOPPED", f"{task}/running": "RUNNING"}
+            return {"tasks": [{"taskArn": a, "lastStatus": status[a]} for a in tasks
+                              if a in status]}  # fmt: skip
+
     class Session:
         def client(self, name: str, **kwargs: Any) -> Any:
             if name == "resourcegroupstaggingapi":
                 return Lagging()
+            if name == "ecs":
+                return Tasks(account.client(name, **kwargs))
             return account.client(name, **kwargs)
 
     left = [item for item in aws.sweep(Session()) if item.startswith("tagged: ")]
 
-    assert left == sorted([f"tagged: {stale[0]}", f"tagged: {stale[-2]}", f"tagged: {stale[-1]}"])
+    kept = [stale[0], f"{task}/running", stale[-2], stale[-1]]
+    assert left == sorted(f"tagged: {arn}" for arn in kept)
 
 
 def test_the_check_asks_us_east_1_only_for_cloudfront(account: Any) -> None:
@@ -667,3 +691,93 @@ def test_the_token_of_github_is_renewed_in_place_while_the_step_runs(tmp_path: P
     tf_aws = (ROOT / "Makefile").read_text().split("\nTF_AWS = ")[1].split("$(TERRAFORM_IMAGE)")[0]
     assert '"$$(dirname "$$AWS_WEB_IDENTITY_TOKEN_FILE"):/aws-token:ro"' in tf_aws
     assert '"$$AWS_WEB_IDENTITY_TOKEN_FILE:' not in tf_aws
+
+
+# T43.12 (E-101): the destroy deletes the logs and the tasks of a failure.
+def test_a_failure_writes_what_ecs_and_the_logs_say_before_the_destroy() -> None:
+    outputs = {"cluster": {"value": "credit-risk"}, "services": {"value": ["api", "worker"]}}
+    stopped = [f"arn:task/{n}" for n in range(101)]
+
+    class Ecs:
+        def describe_services(self, cluster: str, services: list[str]) -> dict[str, Any]:
+            assert cluster == "credit-risk"
+            return {"services": [
+                {"serviceName": "api", "runningCount": 0, "desiredCount": 1,
+                 "deployments": [{"rolloutState": "IN_PROGRESS"}],
+                 "events": [{"createdAt": datetime(2026, 12, 10, 22, 30, tzinfo=UTC),
+                             "message": f"event {n}"} for n in range(20)]},
+                {"serviceName": "worker", "runningCount": 1, "desiredCount": 1,
+                 "deployments": [{"rolloutState": "COMPLETED"}], "events": []},
+            ]}  # fmt: skip
+
+        def get_paginator(self, name: str) -> Any:
+            assert name == "list_tasks"
+
+            class Pages:
+                def paginate(self, cluster: str, desiredStatus: str) -> list[dict[str, Any]]:  # noqa: N803
+                    assert desiredStatus == "STOPPED"
+                    return [{"taskArns": stopped[:100]}, {"taskArns": stopped[100:]}]
+
+            return Pages()
+
+        def describe_tasks(self, cluster: str, tasks: list[str]) -> dict[str, Any]:
+            assert len(tasks) <= 100, "at most a page of the API at once"
+            return {"tasks": [
+                {"taskArn": a, "group": "service:api", "stopCode": "TaskFailedToStart",
+                 "stoppedReason": "Task failed ELB health checks",
+                 "containers": [{"name": "api", "exitCode": 137}]}
+                for a in tasks
+            ]}  # fmt: skip
+
+    class Logs:
+        def __init__(self) -> None:
+            self.asked: list[str] = []
+
+        def describe_log_streams(self, logGroupName: str, **kwargs: Any) -> dict[str, Any]:  # noqa: N803
+            self.asked.append(logGroupName)
+            assert kwargs == {"orderBy": "LastEventTime", "descending": True, "limit": 2}
+            return {"logStreams": [{"logStreamName": "api/api/new"},
+                                   {"logStreamName": "api/api/old"}]}  # fmt: skip
+
+        def get_log_events(self, logStreamName: str, limit: int, **_: Any) -> dict[str, Any]:  # noqa: N803
+            return {"events": [{"message": f"{logStreamName} line {n}\n"} for n in range(limit)]}
+
+    logs = Logs()
+    report = aws.diagnose(Ecs(), logs, outputs)
+    text = "\n".join(report)
+    assert "service api: 0 of 1 running, 1 deployment(s) (IN_PROGRESS)" in text
+    # The newest events of each service, a few of them.
+    assert "22:30:00 event 0" in text
+    assert "event 7" in text
+    assert "event 8" not in text
+    # Every stopped task, why it stopped and the exit code of its container.
+    assert "stopped tasks: 101" in text
+    assert text.count("Task failed ELB health checks [api exit 137]") == 101
+    # The last lines of the two newest tasks, only of the services in trouble.
+    assert logs.asked == ["/credit-risk/api"]
+    assert "api/api/new line 39" in text
+    assert "api/api/old line 0" in text
+
+    # Nothing here stops the destroy: a call that fails is written down, the rest goes on.
+    class Broken(Ecs):
+        def describe_services(self, cluster: str, services: list[str]) -> dict[str, Any]:
+            raise RuntimeError("expired token")
+
+    class Silent(Logs):
+        def describe_log_streams(self, logGroupName: str, **kwargs: Any) -> dict[str, Any]:  # noqa: N803
+            raise RuntimeError("no such group")
+
+    report = aws.diagnose(Broken(), Silent(), outputs)
+    assert "could not read the services: expired token" in report
+    assert "stopped tasks: 101" in report
+    assert "could not read the logs of api: no such group" in report
+
+    # The workflow writes it on a failure or a cancel, before the destroy, and it never
+    # stops the destroy.
+    job = _job("aws-session.yml")
+    runs = [s.get("run", "") for s in job["steps"]]
+    step = job["steps"][_first(runs, "python -m ci.aws diagnose")]
+    assert _first(runs, "python -m ci.aws diagnose") < _first(runs, "make aws-system-destroy")
+    assert step["if"] == "(failure() || cancelled()) && steps.marker.outcome != 'skipped'"
+    assert step["continue-on-error"] is True
+    assert step["timeout-minutes"] <= 5

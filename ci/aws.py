@@ -11,6 +11,8 @@ the Makefile; this module holds the rest, so it can be tested without AWS:
 - ``quota``: whether the account may run the tasks of a session on Fargate (T46.11).
 - ``may-build``: whether a build of the photo may start (T46.9).
 - ``may-measure``: whether the single measurement of the business value may run (T67.1).
+- ``diagnose``: when a session fails, what ECS and the logs say about its services, printed
+  before the destroy deletes them (E-101).
 - ``stop-tasks``: before every destroy, the one-off tasks still running are stopped,
   since ECS cannot delete a cluster that runs one (E-081).
 - ``sweep``: after every destroy, what of the system is left in AWS, by its tags and by
@@ -26,6 +28,7 @@ Usage (from the root of the repository)::
     python -m ci.aws run-task --outputs out.json --task migrate --timeout 900
     python -m ci.aws wait --outputs out.json --timeout 1800
     python -m ci.aws quota --kind build           # before anything is created
+    python -m ci.aws diagnose --outputs out.json  # after a failure, before the destroy
     python -m ci.aws stop-tasks                   # before a destroy
     python -m ci.aws may-build --confirm build --force false --pointer current.json --commit abc1234
     python -m ci.aws may-measure --confirm measure --result result.json --successes 0
@@ -306,6 +309,88 @@ def wait(
         sleep(20)
 
 
+# ---------------------------------------------------------------- what a failure leaves to read
+
+
+def _when(moment: Any) -> str:
+    return moment.strftime("%H:%M:%S") if isinstance(moment, datetime) else str(moment)
+
+
+def diagnose(
+    ecs: Any, logs: Any, outputs: dict[str, Any], events: int = 8, lines: int = 40
+) -> list[str]:
+    """What ECS and the logs say about the services of a session that failed, as lines to
+    print before the destroy deletes them all (E-101).
+
+    For each service: how many of its tasks run, its deployments and its last ``events``;
+    for each task that stopped: why, and the exit code of its container; and for each
+    service that is not healthy or had a task stop, the last ``lines`` of the logs of its
+    two newest tasks. Nothing here may stop the destroy: a call that fails is written down
+    and the rest goes on.
+    """
+    cluster, names = outputs["cluster"]["value"], outputs["services"]["value"]
+    report: list[str] = []
+    troubled: set[str] = set()
+    try:
+        for service in ecs.describe_services(cluster=cluster, services=names)["services"]:
+            name = service["serviceName"]
+            deployments = service.get("deployments", [])
+            states = ", ".join(str(d.get("rolloutState", "?")) for d in deployments)
+            report.append(
+                f"service {name}: {service['runningCount']} of {service['desiredCount']} "
+                f"running, {len(deployments)} deployment(s) ({states})"
+            )
+            if service["runningCount"] != service["desiredCount"] or len(deployments) != 1:
+                troubled.add(name)
+            report += [
+                f"  {_when(e.get('createdAt'))} {e.get('message', '')}"
+                for e in service.get("events", [])[:events]
+            ]
+    except Exception as error:  # noqa: BLE001 - a diagnosis never stops the destroy
+        report.append(f"could not read the services: {error}")
+    try:
+        arns: list[str] = []
+        for page in ecs.get_paginator("list_tasks").paginate(
+            cluster=cluster, desiredStatus="STOPPED"
+        ):
+            arns += page["taskArns"]
+        report.append(f"stopped tasks: {len(arns)}")
+        for start in range(0, len(arns), 100):
+            found = ecs.describe_tasks(cluster=cluster, tasks=arns[start : start + 100])
+            for task in sorted(found["tasks"], key=lambda t: str(t.get("stoppedAt", ""))):
+                group = task.get("group", "")
+                if group.startswith("service:"):
+                    troubled.add(group.removeprefix("service:"))
+                containers = "; ".join(
+                    f"{c.get('name')} exit {c.get('exitCode')} {c.get('reason', '')}".rstrip()
+                    for c in task.get("containers", [])
+                )
+                report.append(
+                    f"  {_when(task.get('stoppedAt'))} {group} {task.get('stopCode', '')}: "
+                    f"{task.get('stoppedReason', '')} [{containers}]"
+                )
+    except Exception as error:  # noqa: BLE001 - a diagnosis never stops the destroy
+        report.append(f"could not read the stopped tasks: {error}")
+    for name in sorted(troubled):
+        group = f"/{PREFIX}/{name}"
+        try:
+            streams = logs.describe_log_streams(
+                logGroupName=group, orderBy="LastEventTime", descending=True, limit=2
+            )["logStreams"]
+            for stream in streams:
+                report.append(f"last lines of {group} {stream['logStreamName']}:")
+                found = logs.get_log_events(
+                    logGroupName=group,
+                    logStreamName=stream["logStreamName"],
+                    limit=lines,
+                    startFromHead=False,
+                )
+                report += [f"  {e.get('message', '').rstrip()}" for e in found["events"]]
+        except Exception as error:  # noqa: BLE001 - a diagnosis never stops the destroy
+            report.append(f"could not read the logs of {name}: {error}")
+    return report
+
+
 # ---------------------------------------------------------------- what is left after a destroy
 
 
@@ -338,6 +423,8 @@ _EC2: Final = {
 }
 #: States in which a resource is gone, or costs nothing and is being removed by AWS itself.
 _GONE_STATES: Final = {"deleted", "deleting", "INACTIVE", "DELETE_IN_PROGRESS"}
+#: States of an ECS task that has ended or is ending: no longer billed (E-102).
+_STOPPED: Final = {"DEACTIVATING", "STOPPING", "DEPROVISIONING", "STOPPED", "DELETED"}
 
 
 def _exists(session: Any, arn: str) -> bool:
@@ -365,6 +452,11 @@ def _exists(session: Any, arn: str) -> bool:
             cluster = name.split("/")[0]
             found = ecs.describe_services(cluster=cluster, services=[arn])["services"]
             return any(s.get("status") not in _GONE_STATES for s in found)
+        if service == "ecs" and kind == "task":
+            # A stopped task keeps its tags for a while, and costs nothing (E-102).
+            ecs = session.client("ecs", region_name=REGIONS[0])
+            found = ecs.describe_tasks(cluster=name.split("/")[0], tasks=[arn])["tasks"]
+            return any(t.get("lastStatus") not in _STOPPED for t in found)
         if service == "ecs" and kind == "task-definition":
             ecs = session.client("ecs", region_name=REGIONS[0])
             definition = ecs.describe_task_definition(taskDefinition=arn)["taskDefinition"]
@@ -490,6 +582,7 @@ def main(argv: list[str] | None = None) -> int:
     waiting = commands.add_parser("wait")
     waiting.add_argument("--outputs", type=Path, required=True)
     waiting.add_argument("--timeout", type=float, default=1800)
+    commands.add_parser("diagnose").add_argument("--outputs", type=Path, required=True)
     commands.add_parser("sweep")
     commands.add_parser("stop-tasks")
     commands.add_parser("quota").add_argument("--kind", choices=sorted(NEEDED_VCPU),
@@ -531,6 +624,11 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "wait":  # pragma: no cover - AWS (T44)
             outputs = json.loads(args.outputs.read_text())
             wait(_session().client("ecs"), outputs, args.timeout)
+        elif args.command == "diagnose":  # pragma: no cover - AWS (T44)
+            outputs = json.loads(args.outputs.read_text())
+            session = _session()
+            for line in diagnose(session.client("ecs"), session.client("logs"), outputs):
+                print(line)
         elif args.command == "stop-tasks":  # pragma: no cover - AWS (T44)
             for arn in stop_tasks(_session().client("ecs")):
                 print(f"stopped: {arn}")

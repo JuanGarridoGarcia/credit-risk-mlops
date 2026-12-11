@@ -108,6 +108,8 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-098](#e-098) | 2026-12-10 | 7.2 | The check after a destroy listed resources already deleted: the search by tags of AWS lags behind deletes | Major |
 | [E-099](#e-099) | 2026-12-10 | 7.2 | The hourly turn-off of GitHub runs only two or three times a day | Major |
 | [E-100](#e-100) | 2026-12-10 | 7.2 | The token of GitHub expired in the middle of a step: it lasts minutes, and each new process that talks to AWS trades it again | Blocking |
+| [E-101](#e-101) | 2026-12-10 | 7.2 | The API never became healthy in AWS, and the destroy deleted the logs that would have said why | Blocking |
+| [E-102](#e-102) | 2026-12-10 | 7.2 | The check after a destroy listed the stopped tasks of ECS as left behind | Minor |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1113,6 +1115,26 @@ Date: 2026-12-10 · Step: 7.2 · Severity: blocking (no system could finish star
 - **Cause**: `ci/aws-token.sh` asked GitHub for its token once, at the start of each step, and its comment said it was valid for an hour. The hour is that of the role AWS gives in exchange; the token of GitHub itself expires about 10 minutes after it is signed. Every new process that talks to AWS trades the token again: the second Terraform command of the step, after an apply of 15 minutes, found it expired. A long Python step would fail the same way when it renews its hour of AWS, so a chunk of the photo (6 hours) could never have finished.
 - **Fix**: `ci/aws-token.sh` writes the first token, fails the step if GitHub refuses it, and leaves a process in the background that asks for a new one every 4 minutes while the step runs (chosen by Juan). Each new token replaces the last whole, by a rename, in a folder of its own; Terraform mounts that folder, since a file mounted in Docker keeps showing its first copy (checked by hand with Docker). A new step stops the renewal of the last.
 - **Prevention**: T43.11 runs the script against a fake GitHub: the token is renewed, whole, after the command that sourced it; one renewal at a time; a refusal fails the step; Terraform mounts the folder.
+
+<a id="e-101"></a>
+### E-101 The API never became healthy in AWS, and the destroy deleted the logs that would have said why
+
+Date: 2026-12-10 · Step: 7.2 · Severity: blocking (no system could finish starting; this run cost roughly 0.3 USD, an estimate)
+
+- **Symptom**: the fourth real `aws-up` (2 hours from T0, images `sha-78ee6c9`) created the system in 16 minutes, migrated the database and started the services. The wait gave up after its 18 minutes: "not healthy after 1080 s: api". The other five services were fine. The destroy removed all 113 resources, and the check after it listed about 20 stopped tasks of the API (E-102), so ECS had started a new API task about once a minute.
+- **Cause**: not known for certain, because the destroy deletes the log groups and the tasks with everything they said, and the workflow printed nothing of them before. The likely cause: the services behind the load balancer had no grace period, so a new task counted as unhealthy as soon as the load balancer's checks failed (5 failures 15 s apart, about 75 s). The API loads its champions from MLflow before it answers `/health/live`, on half a vCPU; if that takes longer, ECS kills the task and starts another, which starts from zero again.
+- **Fix**: two parts (chosen by Juan). First, when a session fails or is cancelled, a step before the destroy prints what ECS and the logs say: each service with its tasks, deployments and last events; each stopped task with its reason and the exit code of its container; and the last lines of the logs of the two newest tasks of each service in trouble. It never stops the destroy: a call that fails is written down, the step may fail, and the destroy runs anyway. Second, the four services behind the load balancer get 300 s of grace: a failed health check of a new task counts only after 5 minutes.
+- **Prevention**: T43.12 checks the diagnosis against a fake ECS and fake logs (events, more than a page of stopped tasks, logs only of the services in trouble, a failing call does not stop the rest) and its place in the workflow; T42.10 checks the grace of the four services. If the next run still fails, its log says why.
+
+<a id="e-102"></a>
+### E-102 The check after a destroy listed the stopped tasks of ECS as left behind
+
+Date: 2026-12-10 · Step: 7.2 · Severity: minor (a false alarm: a stopped task costs nothing)
+
+- **Symptom**: after the destroy of E-101, the check listed about 20 `arn:aws:ecs:...:task/credit-risk/...` as left behind and opened an issue, although the cluster and its services were gone.
+- **Cause**: a task keeps its tags for a while after it stops, and the search by tags keeps listing it, like the resources of E-098. The check asks each ARN to its own service, but knew no way to ask ECS about a task, so it kept it, as it keeps every kind it cannot ask.
+- **Fix**: the check asks ECS about a task. A task that has stopped or is stopping, one ECS no longer knows, and one in a cluster that no longer exists are dropped; a task that still runs stays.
+- **Prevention**: T43.4's test with a search that lags lists a stopped task, a forgotten one and a running one: only the running one stays.
 
 <a id="e-200"></a>
 ### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it
