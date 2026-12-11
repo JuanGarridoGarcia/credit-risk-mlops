@@ -13,6 +13,8 @@ the Makefile; this module holds the rest, so it can be tested without AWS:
 - ``may-measure``: whether the single measurement of the business value may run (T67.1).
 - ``diagnose``: when a session fails, what ECS and the logs say about its services, printed
   before the destroy deletes them (E-101).
+- ``timings``: after the replay, when each of its tasks finished, read from the logs of the
+  clock (E-105).
 - ``stop-tasks``: before every destroy, the one-off tasks still running are stopped,
   since ECS cannot delete a cluster that runs one (E-081).
 - ``sweep``: after every destroy, what of the system is left in AWS, by its tags and by
@@ -29,6 +31,7 @@ Usage (from the root of the repository)::
     python -m ci.aws wait --outputs out.json --timeout 1800
     python -m ci.aws quota --kind build           # before anything is created
     python -m ci.aws diagnose --outputs out.json  # after a failure, before the destroy
+    python -m ci.aws timings                      # after a replay, ended or cut
     python -m ci.aws stop-tasks                   # before a destroy
     python -m ci.aws may-build --confirm build --force false --pointer current.json --commit abc1234
     python -m ci.aws may-measure --confirm measure --result result.json --successes 0
@@ -417,6 +420,35 @@ def diagnose(
     return report
 
 
+FINISHED: Final = "Finished in state"
+
+
+def timings(logs: Any, service: str = "clock") -> list[str]:
+    """When each task and flow of ``service`` finished, oldest first, with the time since
+    the line before, read from its logs while they still exist (E-105).
+
+    A laptop says little about how long a month takes on Fargate; these lines are what
+    the limits of the replay are checked against. Nothing here may stop the run: a call
+    that fails is written down instead.
+    """
+    report: list[str] = []
+    before: datetime | None = None
+    try:
+        events: list[dict[str, Any]] = []
+        for page in logs.get_paginator("filter_log_events").paginate(
+            logGroupName=f"/{PREFIX}/{service}", filterPattern=f'"{FINISHED}"'
+        ):
+            events += page["events"]
+        for event in sorted(events, key=lambda e: int(e["timestamp"])):
+            moment = datetime.fromtimestamp(int(event["timestamp"]) / 1000, UTC)
+            gap = "" if before is None else f" (+{int((moment - before).total_seconds())} s)"
+            report.append(f"{_when(moment)}{gap} {event.get('message', '').strip()}")
+            before = moment
+    except Exception as error:  # noqa: BLE001 - a report never stops the run
+        report.append(f"could not read the logs of {service}: {error}")
+    return report
+
+
 # ---------------------------------------------------------------- what is left after a destroy
 
 
@@ -609,6 +641,7 @@ def main(argv: list[str] | None = None) -> int:
     waiting.add_argument("--outputs", type=Path, required=True)
     waiting.add_argument("--timeout", type=float, default=1800)
     commands.add_parser("diagnose").add_argument("--outputs", type=Path, required=True)
+    commands.add_parser("timings")
     commands.add_parser("sweep")
     commands.add_parser("stop-tasks")
     commands.add_parser("quota").add_argument("--kind", choices=sorted(NEEDED_VCPU),
@@ -654,6 +687,9 @@ def main(argv: list[str] | None = None) -> int:
             outputs = json.loads(args.outputs.read_text())
             session = _session()
             for line in diagnose(session.client("ecs"), session.client("logs"), outputs):
+                print(line)
+        elif args.command == "timings":  # pragma: no cover - AWS (T44)
+            for line in timings(_session().client("logs")):
                 print(line)
         elif args.command == "stop-tasks":  # pragma: no cover - AWS (T44)
             for arn in stop_tasks(_session().client("ecs")):

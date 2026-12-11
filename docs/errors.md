@@ -111,6 +111,8 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-101](#e-101) | 2026-12-10 | 7.2 | The API never became healthy in AWS, and the destroy deleted the logs that would have said why | Blocking |
 | [E-102](#e-102) | 2026-12-10 | 7.2 | The check after a destroy listed the stopped tasks of ECS as left behind | Minor |
 | [E-103](#e-103) | 2026-12-11 | 7.2 | MLflow ran out of memory in AWS, again and again, and the API waited for it | Blocking |
+| [E-104](#e-104) | 2026-12-11 | 7.2 | In AWS, the card of each baseline waited four minutes for a file that does not exist | Major |
+| [E-105](#e-105) | 2026-12-11 | 7.2 | The replay up to T0 did not fit in its 15 minutes on Fargate | Blocking |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1147,6 +1149,27 @@ Date: 2026-12-11 · Step: 7.2 · Severity: blocking (no system could finish star
 - **How it was found**: a rehearsal on this machine, with compose given the images, CPU and memory of each task in AWS, every service starting at once as in ECS, and the real file. It reproduced the failure. One serving process was not enough (killed after 4 minutes); one process without the job runner stayed at about 430 MB. The same rehearsal found a second risk: the worker and the clock failed at once when they started before the Prefect server, as they did once each in AWS; ECS stops starting a service after three failed starts, so the replay would never have run.
 - **Fix**: MLflow runs one process and no job runner, the same in compose and in AWS. The worker and the clock wait for the Prefect server, up to 10 minutes, before they register their deployments. The wait also asks ECS for the health of every task, three checks in a row. The diagnosis also prints the logs of the clock and the worker, where a replay fails. Compose gives each service the memory of its task in AWS, so what does not fit fails here first. With all of it, the rehearsal from nothing had the seven services healthy in 71 s, no restart, the replay to T0 done in 4 minutes on 1 vCPU (the clock used 860 MB of its 3 GB), and the API serving the champions.
 - **Prevention**: T8.5 (one process, no job runner), T16.11 (the wait for Prefect), T42.11 (the memory of compose is that of AWS), T38.3 (no service restarts or runs out of memory on the path of the README), T43.3 (healthy in ECS, three checks in a row) and T43.12 (the logs of the clock and the worker).
+
+<a id="e-104"></a>
+### E-104 In AWS, the card of each baseline waited four minutes for a file that does not exist
+
+Date: 2026-12-11 · Step: 7.2 · Severity: major (about eight minutes lost in every replay from T0; together with E-105 the sixth `aws-up` failed, roughly 0.5 USD, an estimate)
+
+- **Symptom**: the sixth real `aws-up` (2 hours from T0, images `sha-675e1cf`) was the first to have the whole system healthy: migrations, the seven services, ECS and CloudFront. The replay up to T0 was then cut at its limit. The log of the clock showed the PD champion promoted at 09:55:14, then one download of an artefact that stood still for `04:08`, then the alert of the promotion at 09:59:24. The destroy removed all 113 resources and the check after it found nothing.
+- **Cause**: every registered version gets its card (D-095), and the card asked MLflow for `promotion/evidence.json`, going on without it when the request failed. The baseline is never judged, so its run never has that file. With the artefacts on disk, as on this machine and in CI, the server answers "not found" at once. With the artefacts in S3, the server of MLflow 3.18 does not turn the "not found" of S3 into a 404: the error escapes and it answers 500. The client takes a 500 as a passing failure and retries it seven times, waiting 2 + 4 + 8 + 16 + 32 + 64 + 120 = 246 s, the four minutes of the log. It happens once for the PD and once for the LGD.
+- **How it was found**: the times of the log matched the retries of the client to the second. Then the same server ran on this machine, once with the artefacts in a simulated S3 (moto) and once on disk: a file that exists was read in under a tenth of a second in both; the missing one gave three answers 500 with two retries in S3, and an answer in 0.0 s on disk. Letting the role of MLflow list the bucket would not have helped: the simulated S3 already answers 404 and the server still answers 500. No other place of the code asks for an artefact that may be missing.
+- **Fix**: the card reads the evidence only when the run carries the tag of the decision, which is written right after the evidence is stored, so it no longer asks S3 for a file to find out whether it exists. When the tag is there and the file cannot be read, the card now fails with the error of MLflow instead of going on without it.
+- **Prevention**: T14.7. A rehearsal with the artefacts on disk cannot see what S3 does differently: a new read of an artefact that may be missing must first check, by something stored in the run, that it exists.
+
+<a id="e-105"></a>
+### E-105 The replay up to T0 did not fit in its 15 minutes on Fargate
+
+Date: 2026-12-11 · Step: 7.2 · Severity: blocking (no session from T0 could finish)
+
+- **Symptom**: the same sixth `aws-up`: "replay did not end within 1020 s". Training the PD alone took about 12 minutes, from 09:43 to 09:55.
+- **Cause**: the limit of 15 minutes (D-202) came from this machine, where the whole replay up to T0 takes about 4 minutes on 1 CPU. On Fargate, with 1 vCPU and Postgres and the files over the network, the same work took at least three times as long. Without the eight minutes of E-104 it would still not have fitted.
+- **Fix**: the replay of a session from T0 may take 30 minutes; its step 35 and the job of a demo 230 (215 before), so everything still fits (T46.7). The session costs the same: it lasts the hours asked for. A new step after the replay, whether it ended or was cut, prints from the logs of the clock when each task and flow finished, with the time since the one before (`python -m ci.aws timings`). The limits of the replay, the 135 minutes of each year of a build included, are checked against those times before the photo is built. To make room for that step in a chunk of a build, whose job has no minute to spare, the wait for a healthy system gives up at 18 minutes as before but its step is cut at 19 instead of 20.
+- **Prevention**: T43.13 (the times of the replay) and T46.7 (every limit fits in the job). The local rehearsal (E-103) stays the check for memory and starts, not for time.
 
 <a id="e-200"></a>
 ### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it
