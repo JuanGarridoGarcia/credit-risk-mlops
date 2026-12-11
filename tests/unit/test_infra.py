@@ -9,6 +9,8 @@ import re
 from pathlib import Path
 from typing import Final
 
+import yaml
+
 INFRA: Final = Path(__file__).parents[2] / "infra"
 #: What would create or hold a long-lived credential of AWS.
 KEYS: Final = re.compile(
@@ -151,3 +153,27 @@ def test_the_system_reads_the_boundary_of_the_base_by_its_arn_never_by_name() ->
                 # The ARN is the one the base gives the boundary: its path, then its name.
                 assert arn.group(1).endswith(f":policy{path.group(1)}{name.group(1)}"), arn.group(1)
     assert found, "the system reads the boundary of the base"
+
+
+# T42.11 (E-103): compose runs every service in the memory of its task in AWS.
+def test_compose_runs_every_service_in_the_memory_of_its_task_in_aws() -> None:
+    text = (SYSTEM / "services.tf").read_text()
+    block = text[text.index("  services = {\n") : text.index("\n  golden = ")]
+    # The memory of each service in a demo; the clock has more only while a photo is built.
+    aws = {
+        name: int(memory)
+        for name, memory in re.findall(
+            r"^    (\w+) = \{\n.*?^      memory\s+= (?:local\.building \? \d+ : )?(\d+)$",
+            block,
+            re.M | re.S,
+        )
+    }
+    assert set(aws) == {"api", "mlflow", "prefect", "worker", "clock", "grafana"}
+    compose = yaml.safe_load((INFRA.parent / "docker-compose.yml").read_text())["services"]
+    units = {"m": 1, "g": 1024}
+    local = {
+        name: int(service["mem_limit"][:-1]) * units[service["mem_limit"][-1]]
+        for name, service in compose.items()
+        if name in aws
+    }
+    assert local == aws

@@ -6,6 +6,7 @@ import math
 import pytest
 
 from credit_risk import tracking
+from credit_risk.settings import Settings
 from credit_risk.tracking import Interval, MissingFieldError, RunRecord, check
 
 
@@ -51,3 +52,30 @@ def test_log_run_checks_before_writing_anything(monkeypatch: pytest.MonkeyPatch)
     with pytest.raises(MissingFieldError, match="seed"):
         tracking.log_run(_record(seed=None))
     assert called == []
+
+
+# T8.5 (E-103): the server fits in the memory of its task in AWS.
+def test_the_server_runs_one_process_without_the_job_runner() -> None:
+    password = "s3cret-of-the-test"
+    settings = Settings(
+        postgres_host="db.internal",
+        postgres_port=5432,
+        postgres_db="credit_risk",
+        postgres_user="credit_risk",
+        postgres_password=password,
+    )
+    args, env = tracking.command("/bin/mlflow", settings, {"PATH": "/bin"})
+    assert args[args.index("--workers") + 1] == "1"
+    assert env["MLFLOW_SERVER_ENABLE_JOB_EXECUTION"] == "false"
+    # The password goes only in the environment, never in the command line (`ps`).
+    assert password in env["MLFLOW_BACKEND_STORE_URI"]
+    assert not any(password in arg for arg in args)
+    assert env["PATH"] == "/bin"
+    assert args[args.index("--artifacts-destination") + 1] == tracking.ARTIFACTS
+    # In AWS the artefacts go to the folder of the session (D-194).
+    _, aws = tracking.command("/bin/mlflow", settings, {"MLFLOW_ARTIFACTS_DESTINATION": "s3://b/x"})
+    assert aws["MLFLOW_SERVER_ENABLE_JOB_EXECUTION"] == "false"
+    args, _ = tracking.command(
+        "/bin/mlflow", settings, {"MLFLOW_ARTIFACTS_DESTINATION": "s3://b/x"}
+    )
+    assert args[args.index("--artifacts-destination") + 1] == "s3://b/x"

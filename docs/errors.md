@@ -110,6 +110,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-100](#e-100) | 2026-12-10 | 7.2 | The token of GitHub expired in the middle of a step: it lasts minutes, and each new process that talks to AWS trades it again | Blocking |
 | [E-101](#e-101) | 2026-12-10 | 7.2 | The API never became healthy in AWS, and the destroy deleted the logs that would have said why | Blocking |
 | [E-102](#e-102) | 2026-12-10 | 7.2 | The check after a destroy listed the stopped tasks of ECS as left behind | Minor |
+| [E-103](#e-103) | 2026-12-11 | 7.2 | MLflow ran out of memory in AWS, again and again, and the API waited for it | Blocking |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1135,6 +1136,17 @@ Date: 2026-12-10 · Step: 7.2 · Severity: minor (a false alarm: a stopped task 
 - **Cause**: a task keeps its tags for a while after it stops, and the search by tags keeps listing it, like the resources of E-098. The check asks each ARN to its own service, but knew no way to ask ECS about a task, so it kept it, as it keeps every kind it cannot ask.
 - **Fix**: the check asks ECS about a task. A task that has stopped or is stopping, one ECS no longer knows, and one in a cluster that no longer exists are dropped; a task that still runs stays.
 - **Prevention**: T43.4's test with a search that lags lists a stopped task, a forgotten one and a running one: only the running one stays.
+
+<a id="e-103"></a>
+### E-103 MLflow ran out of memory in AWS, again and again, and the API waited for it
+
+Date: 2026-12-11 · Step: 7.2 · Severity: blocking (no system could finish starting; this run cost roughly 0.4 USD, an estimate)
+
+- **Symptom**: the fifth real `aws-up` (2 hours from T0, images `sha-78ee6c9`) failed like the fourth: "not healthy after 1080 s: api". This time the diagnosis of E-101 was printed before the destroy. MLflow had been killed five times in 18 minutes, "OutOfMemoryError: container killed due to memory usage" (exit 137). The API, which asks MLflow for its champions before it answers, kept retrying and failed the checks of the load balancer. The destroy removed all 113 resources and the check after it found nothing.
+- **Cause**: `mlflow server` (MLflow 3.18) starts four processes that serve and, by default, a job runner with about ten processes of its own for features this project does not use; each loads MLflow. Together they passed the 1 GB of the task. Compose sets no limit of memory, so it never showed on this machine or in CI. The wait did not see it either: through CloudFront, MLflow answers 401 before any request reaches it, so only the API showed as unhealthy.
+- **How it was found**: a rehearsal on this machine, with compose given the images, CPU and memory of each task in AWS, every service starting at once as in ECS, and the real file. It reproduced the failure. One serving process was not enough (killed after 4 minutes); one process without the job runner stayed at about 430 MB. The same rehearsal found a second risk: the worker and the clock failed at once when they started before the Prefect server, as they did once each in AWS; ECS stops starting a service after three failed starts, so the replay would never have run.
+- **Fix**: MLflow runs one process and no job runner, the same in compose and in AWS. The worker and the clock wait for the Prefect server, up to 10 minutes, before they register their deployments. The wait also asks ECS for the health of every task, three checks in a row. The diagnosis also prints the logs of the clock and the worker, where a replay fails. Compose gives each service the memory of its task in AWS, so what does not fit fails here first. With all of it, the rehearsal from nothing had the seven services healthy in 71 s, no restart, the replay to T0 done in 4 minutes on 1 vCPU (the clock used 860 MB of its 3 GB), and the API serving the champions.
+- **Prevention**: T8.5 (one process, no job runner), T16.11 (the wait for Prefect), T42.11 (the memory of compose is that of AWS), T38.3 (no service restarts or runs out of memory on the path of the README), T43.3 (healthy in ECS, three checks in a row) and T43.12 (the logs of the clock and the worker).
 
 <a id="e-200"></a>
 ### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it

@@ -66,6 +66,9 @@ services:
       retries: 40
       start_period: 10s
     restart: unless-stopped
+    # The memory of its task in AWS (infra/system/services.tf): what does not fit there
+    # fails here first (E-103, T42.11).
+    mem_limit: 1g
 
   prefect:
     # Prefect server (API and web interface) of the monthly flow (D-099). Like MLflow it
@@ -92,6 +95,9 @@ services:
       retries: 60
       start_period: 15s
     restart: unless-stopped
+    # The memory of its task in AWS (infra/system/services.tf): what does not fit there
+    # fails here first (E-103, T42.11).
+    mem_limit: 1g
 
   worker:
     # Serves the deployment monthly/monthly: runs what the Prefect server sends it, with
@@ -126,6 +132,9 @@ services:
       retries: 40
       start_period: 10s
     restart: unless-stopped
+    # The memory of its task in AWS (infra/system/services.tf): what does not fit there
+    # fails here first (E-103, T42.11).
+    mem_limit: 2g
 
   clock:
     # The simulated world (D-107): serves advance/advance (schedule paused) and
@@ -170,6 +179,9 @@ services:
       retries: 40
       start_period: 10s
     restart: unless-stopped
+    # The memory of its task in AWS (infra/system/services.tf): what does not fit there
+    # fails here first (E-103, T42.11).
+    mem_limit: 3g
 
   api:
     # The prediction API, the single prediction path (D-008), from the light serve image
@@ -206,6 +218,9 @@ services:
       retries: 40
       start_period: 5s
     restart: unless-stopped
+    # The memory of its task in AWS (infra/system/services.tf): what does not fit there
+    # fails here first (E-103, T42.11).
+    mem_limit: 1g
 
   grafana:
     # Dashboards and delivery of the alerts (D-147, D-152, D-153). Everything it shows and
@@ -253,6 +268,9 @@ services:
       retries: 40
       start_period: 10s
     restart: unless-stopped
+    # The memory of its task in AWS (infra/system/services.tf): what does not fit there
+    # fails here first (E-103, T42.11).
+    mem_limit: 512m
 
 volumes:
   pgdata:

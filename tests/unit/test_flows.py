@@ -6,7 +6,9 @@ flow itself, with Postgres, MLflow and the Prefect server, is tested in
 ``tests/integration/test_flows.py`` (T16.7 to T16.10).
 """
 
+import http.server
 import os
+import threading
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -308,3 +310,55 @@ def test_the_lgd_gets_the_terms_of_the_pd_and_the_same_models(
             getattr(direct, predict)(validation).to_numpy(),
         )
         assert set(verdicts) == {"pd", "lgd"}
+
+
+# T16.11 (E-103): in ECS every service starts at once, and a worker or clock that failed
+# three starts in a row would never be started again.
+def test_a_process_that_serves_waits_for_the_prefect_server_with_a_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PREFECT_API_URL", "http://prefect.local:4200/api/")
+    asked: list[str] = []
+    pauses: list[float] = []
+    ticks = iter(range(0, 10_000, 5))
+
+    def answers_on_the_fourth(url: str) -> bool:
+        asked.append(url)
+        return len(asked) == 4
+
+    flows.wait_for_prefect(600, answers_on_the_fourth, pauses.append, lambda: next(ticks))
+    assert asked == ["http://prefect.local:4200/api/health"] * 4
+    assert pauses == [5, 5, 5]
+    # A server that never answers fails the start at the limit, with its address.
+    ticks = iter(range(0, 10_000, 5))
+    with pytest.raises(RuntimeError, match=r"did not answer within 60 s: http://prefect\.local"):
+        flows.wait_for_prefect(60, lambda _: False, lambda _: None, lambda: next(ticks))
+    # The health is asked over HTTP: 200 is an answer; another code, no server or an address
+    # that is not one is not.
+    codes = iter([200, 503])
+
+    class Health(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(next(codes))
+            self.end_headers()
+
+        def log_message(self, *_: Any) -> None:
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Health)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        url = f"http://127.0.0.1:{server.server_port}/api/health"
+        assert flows._answers(url)
+        assert not flows._answers(url)
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert not flows._answers(f"http://127.0.0.1:{server.server_port}/api/health")
+    assert not flows._answers("not-an-address")
+    # Both processes that serve deployments wait first.
+    for module in ("flows.py", "simulator/clock.py"):
+        text = (Path(flows.__file__).parent / module).read_text()
+        serve = text[text.index("def serve() -> None:") :]
+        assert "wait_for_prefect()" in serve.split("\ndef ")[0], module
