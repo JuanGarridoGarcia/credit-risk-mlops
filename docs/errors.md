@@ -111,8 +111,8 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-101](#e-101) | 2026-12-10 | 7.2 | The API never became healthy in AWS, and the destroy deleted the logs that would have said why | Blocking |
 | [E-102](#e-102) | 2026-12-10 | 7.2 | The check after a destroy listed the stopped tasks of ECS as left behind | Minor |
 | [E-103](#e-103) | 2026-12-11 | 7.2 | MLflow ran out of memory in AWS, again and again, and the API waited for it | Blocking |
-| [E-104](#e-104) | 2026-12-11 | 7.2 | In AWS, the card of each baseline waited four minutes for a file that does not exist | Major |
-| [E-105](#e-105) | 2026-12-11 | 7.2 | The replay up to T0 did not fit in its 15 minutes on Fargate | Blocking |
+| [E-104](#e-104) | 2026-12-11 | 7.2 | In AWS, the card of each baseline waited four minutes for a file that does not exist | Blocking |
+| [E-105](#e-105) | 2026-12-11 | 7.2 | The replay up to T0 did not fit in its 15 minutes on Fargate | Major |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1153,7 +1153,7 @@ Date: 2026-12-11 · Step: 7.2 · Severity: blocking (no system could finish star
 <a id="e-104"></a>
 ### E-104 In AWS, the card of each baseline waited four minutes for a file that does not exist
 
-Date: 2026-12-11 · Step: 7.2 · Severity: major (about eight minutes lost in every replay from T0; together with E-105 the sixth `aws-up` failed, roughly 0.5 USD, an estimate)
+Date: 2026-12-11 · Step: 7.2 · Severity: blocking (about eight minutes lost in every replay from T0, enough to cut the sixth `aws-up` at its 15 minutes; roughly 0.5 USD, an estimate)
 
 - **Symptom**: the sixth real `aws-up` (2 hours from T0, images `sha-675e1cf`) was the first to have the whole system healthy: migrations, the seven services, ECS and CloudFront. The replay up to T0 was then cut at its limit. The log of the clock showed the PD champion promoted at 09:55:14, then one download of an artefact that stood still for `04:08`, then the alert of the promotion at 09:59:24. The destroy removed all 113 resources and the check after it found nothing.
 - **Cause**: every registered version gets its card (D-095), and the card asked MLflow for `promotion/evidence.json`, going on without it when the request failed. The baseline is never judged, so its run never has that file. With the artefacts on disk, as on this machine and in CI, the server answers "not found" at once. With the artefacts in S3, the server of MLflow 3.18 does not turn the "not found" of S3 into a 404: the error escapes and it answers 500. The client takes a 500 as a passing failure and retries it seven times, waiting 2 + 4 + 8 + 16 + 32 + 64 + 120 = 246 s, the four minutes of the log. It happens once for the PD and once for the LGD.
@@ -1164,11 +1164,12 @@ Date: 2026-12-11 · Step: 7.2 · Severity: major (about eight minutes lost in ev
 <a id="e-105"></a>
 ### E-105 The replay up to T0 did not fit in its 15 minutes on Fargate
 
-Date: 2026-12-11 · Step: 7.2 · Severity: blocking (no session from T0 could finish)
+Date: 2026-12-11 · Step: 7.2 · Severity: major (with E-104 fixed, the replay fits in 15 minutes only by a little)
 
-- **Symptom**: the same sixth `aws-up`: "replay did not end within 1020 s". Training the PD alone took about 12 minutes, from 09:43 to 09:55.
-- **Cause**: the limit of 15 minutes (D-202) came from this machine, where the whole replay up to T0 takes about 4 minutes on 1 CPU. On Fargate, with 1 vCPU and Postgres and the files over the network, the same work took at least three times as long. Without the eight minutes of E-104 it would still not have fitted.
+- **Symptom**: the same sixth `aws-up`: "replay did not end within 1020 s". The first PD champion came 12 minutes after the replay started, from 09:43 to 09:55. (At first this was read as 12 minutes of training; the times of the seventh run showed it was almost all the load of the history, see below.)
+- **Cause**: the limit of 15 minutes (D-202) came from this machine, where the whole replay up to T0 takes about 4 minutes on 1 CPU. On Fargate, with 1 vCPU and Postgres and the files over the network, the same work took at least three times as long. Without the eight minutes of E-104 it would have fitted, with little room: the seventh run took 12 min 50 s against 15, and the times of a session depend on the database and the network of that day.
 - **Fix**: the replay of a session from T0 may take 30 minutes; its step 35 and the job of a demo 230 (215 before), so everything still fits (T46.7). The session costs the same: it lasts the hours asked for. A new step after the replay, whether it ended or was cut, prints from the logs of the clock when each task and flow finished, with the time since the one before (`python -m ci.aws timings`). The limits of the replay, the 135 minutes of each year of a build included, are checked against those times before the photo is built. To make room for that step in a chunk of a build, whose job has no minute to spare, the wait for a healthy system gives up at 18 minutes as before but its step is cut at 19 instead of 20.
+- **Measured** (seventh `aws-up`, 2026-12-11, images `sha-31db1db`, the times printed by the new step): the replay up to T0 took 12 min 50 s, inside its 30. The load of the history from 2007 into Postgres took 538 s, almost all of it: the database of a session is the smallest of RDS (`db.t4g.micro`) and is reached over the network. Then `version` 38 s, `train-pd` 54 s, `train-lgd` 7 s, `reference` 18 s, and every other task under 5 s. Training is not what is slow on Fargate; the first load is, and it happens once, at T0. Each later month loads only its own month, so the limit of a year of a build is checked on the times of its first chunk.
 - **Prevention**: T43.13 (the times of the replay) and T46.7 (every limit fits in the job). The local rehearsal (E-103) stays the check for memory and starts, not for time.
 
 <a id="e-200"></a>
