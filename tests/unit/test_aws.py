@@ -174,13 +174,15 @@ def test_aws_up_writes_the_end_first_waits_with_a_limit_and_destroys_everything_
 def test_the_wait_gives_up_at_its_limit_and_passes_only_on_a_healthy_system() -> None:
     outputs = {
         "cluster": {"value": "credit-risk"},
-        "services": {"value": ["api", "worker"]},
+        "services": {"value": ["api", "mlflow"]},
         "urls": {"value": {name: f"https://{name}.example" for name in aws.EXPECTED}},
     }
 
     class Ecs:
-        def __init__(self, running: int) -> None:
+        def __init__(self, running: int, health: list[str] | None = None) -> None:
             self.running = running
+            # The health of the task of MLflow at each check, by its own health check.
+            self.health = iter(health or [])
 
         def describe_services(self, cluster: str, services: list[str]) -> dict[str, Any]:
             return {
@@ -191,22 +193,39 @@ def test_the_wait_gives_up_at_its_limit_and_passes_only_on_a_healthy_system() ->
                 ]
             }  # fmt: skip
 
-    ticks = iter(range(0, 10_000, 20))
+        def list_tasks(self, cluster: str, serviceName: str, desiredStatus: str) -> Any:  # noqa: N803
+            assert desiredStatus == "RUNNING"
+            return {"taskArns": [f"arn:task/{serviceName}"]}
+
+        def describe_tasks(self, cluster: str, tasks: list[str]) -> dict[str, Any]:
+            (arn,) = tasks
+            health = next(self.health, "HEALTHY") if arn.endswith("mlflow") else "HEALTHY"
+            return {"tasks": [{"taskArn": arn, "healthStatus": health}]}
+
+    def run(ecs: Ecs, status: dict[str, int]) -> list[float]:
+        """The pauses between checks of a wait that passed."""
+        ticks = iter(range(0, 10_000, 20))
+        pauses: list[float] = []
+        aws.wait(ecs, outputs, 600, status=status.__getitem__, sleep=pauses.append,
+                 clock=lambda: next(ticks))  # fmt: skip
+        return pauses
+
     healthy = {f"https://{n}.example{p}": c for n, (p, c) in aws.EXPECTED.items()}
-    aws.wait(Ecs(1), outputs, 600, status=healthy.__getitem__, sleep=lambda _: None,
-             clock=lambda: next(ticks))  # fmt: skip
+    # Healthy three checks in a row, 20 s apart: it passes on the third.
+    assert run(Ecs(1), healthy) == [20, 20]
 
     # A task restarting in a loop never reaches running: the wait stops at its limit.
-    ticks = iter(range(0, 10_000, 20))
-    with pytest.raises(aws.SessionError, match="not healthy after 600 s: api, worker"):
-        aws.wait(Ecs(0), outputs, 600, status=healthy.__getitem__, sleep=lambda _: None,
-                 clock=lambda: next(ticks))  # fmt: skip
+    with pytest.raises(aws.SessionError, match="not healthy after 600 s: api, mlflow"):
+        run(Ecs(0), healthy)
     # Running, but MLflow open without a password: not healthy either.
-    ticks = iter(range(0, 10_000, 20))
-    open_mlflow = {**healthy, "https://mlflow.example/": 200}
     with pytest.raises(aws.SessionError, match="mlflow"):
-        aws.wait(Ecs(1), outputs, 600, status=open_mlflow.__getitem__, sleep=lambda _: None,
-                 clock=lambda: next(ticks))  # fmt: skip
+        run(Ecs(1), {**healthy, "https://mlflow.example/": 200})
+    # Behind its password MLflow cannot be seen from outside: its own health check is what
+    # counts, and a task healthy for a moment between restarts does not pass (E-103).
+    with pytest.raises(aws.SessionError, match="not healthy after 600 s: mlflow"):
+        run(Ecs(1, ["UNHEALTHY"] * 1000), healthy)
+    flapping = ["HEALTHY", "HEALTHY", "UNKNOWN", "HEALTHY", "HEALTHY", "HEALTHY"]
+    assert len(run(Ecs(1, flapping), healthy)) == 5
 
 
 # T43.4
@@ -726,6 +745,10 @@ def test_a_failure_writes_what_ecs_and_the_logs_say_before_the_destroy() -> None
                 {"taskArn": a, "group": "service:api", "stopCode": "TaskFailedToStart",
                  "stoppedReason": "Task failed ELB health checks",
                  "containers": [{"name": "api", "exitCode": 137}]}
+                if a != stopped[-1] else
+                {"taskArn": a, "group": "family:credit-risk-replay",
+                 "stopCode": "EssentialContainerExited", "stoppedReason": "exited",
+                 "containers": [{"name": "replay", "exitCode": 1}]}
                 for a in tasks
             ]}  # fmt: skip
 
@@ -752,9 +775,12 @@ def test_a_failure_writes_what_ecs_and_the_logs_say_before_the_destroy() -> None
     assert "event 8" not in text
     # Every stopped task, why it stopped and the exit code of its container.
     assert "stopped tasks: 101" in text
-    assert text.count("Task failed ELB health checks [api exit 137]") == 101
-    # The last lines of the two newest tasks, only of the services in trouble.
-    assert logs.asked == ["/credit-risk/api"]
+    assert text.count("Task failed ELB health checks [api exit 137]") == 100
+    assert "family:credit-risk-replay EssentialContainerExited: exited [replay exit 1]" in text
+    # The last lines of the two newest tasks of the services in trouble, of the one-off
+    # task that stopped, and always of the worker and the clock, where the flows run (here
+    # the worker; this session has no clock): a healthy service in no trouble is not read.
+    assert logs.asked == ["/credit-risk/api", "/credit-risk/replay", "/credit-risk/worker"]
     assert "api/api/new line 39" in text
     assert "api/api/old line 0" in text
 
@@ -771,6 +797,7 @@ def test_a_failure_writes_what_ecs_and_the_logs_say_before_the_destroy() -> None
     assert "could not read the services: expired token" in report
     assert "stopped tasks: 101" in report
     assert "could not read the logs of api: no such group" in report
+    assert "could not read the logs of worker: no such group" in report
 
     # The workflow writes it on a failure or a cancel, before the destroy, and it never
     # stops the destroy.

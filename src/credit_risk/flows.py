@@ -686,8 +686,42 @@ def server() -> None:  # pragma: no cover - replaces the process; covered by T16
     os.execve(executable, args, env)  # noqa: S606
 
 
+#: How long a process that serves deployments waits for the Prefect server at its start.
+PREFECT_WAIT_SECONDS: Final = 600
+
+
+def _answers(url: str) -> bool:
+    try:
+        with urllib.request.urlopen(url, timeout=5) as answer:  # noqa: S310 - our own server
+            return int(answer.status) == 200
+    except (OSError, ValueError):
+        return False
+
+
+def wait_for_prefect(
+    timeout: float = PREFECT_WAIT_SECONDS,
+    answers: Callable[[str], bool] = _answers,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+) -> None:
+    """Wait until the Prefect server of ``PREFECT_API_URL`` answers its health check, or
+    fail at ``timeout``.
+
+    In ECS every service starts at once (compose has its ``depends_on``): a worker or clock
+    that started before the server failed at once, and after three failed starts ECS stops
+    starting it again (the circuit breaker, D-197), so the session would never replay."""
+    url = os.environ.get("PREFECT_API_URL", "").rstrip("/") + "/health"
+    deadline = clock() + timeout
+    while not answers(url):
+        if clock() >= deadline:
+            raise RuntimeError(f"the Prefect server did not answer within {timeout:.0f} s: {url}")
+        log.info("waiting for the Prefect server at %s", url)
+        sleep(5)
+
+
 def serve() -> None:  # pragma: no cover - runs until stopped; covered by T16.10
     """Register the deployment ``monthly/monthly`` and run what the server sends it."""
+    wait_for_prefect()
     monthly.serve(name=FLOW)
 
 

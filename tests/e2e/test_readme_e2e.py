@@ -9,6 +9,7 @@ and CI runs it on a fresh runner (job ``e2e``).
 """
 
 import os
+import subprocess
 from datetime import date
 from typing import Any, Final
 
@@ -127,3 +128,21 @@ def test_grafana_answers_through_its_read_only_role(system: dict[str, str]) -> N
         health = grafana.get("/api/datasources/uid/credit-risk-postgres/health")
     assert health.status_code == 200, health.text
     assert health.json()["status"] == "OK"
+
+
+def test_no_service_restarted_or_ran_out_of_memory(system: dict[str, str]) -> None:
+    # Compose gives every service the memory of its task in AWS (T42.11): one that does not
+    # fit is killed and restarted here first, not in AWS (E-103).
+    ids = subprocess.run(
+        ["docker", "compose", "ps", "-a", "-q"], capture_output=True, text=True, check=True
+    ).stdout.split()
+    assert len(ids) == 7, ids
+    found = subprocess.run(
+        ["docker", "inspect", "--format",
+         "{{.Name}} {{.RestartCount}} {{.State.OOMKilled}} {{.HostConfig.Memory}}", *ids],
+        capture_output=True, text=True, check=True,
+    ).stdout.split("\n")  # fmt: skip
+    rows = [line.split() for line in found if line]
+    assert [r[0] for r in rows if r[1] != "0" or r[2] != "false"] == [], rows
+    # Every service but Postgres (RDS in AWS) runs inside its limit.
+    assert [r[0] for r in rows if r[3] == "0"] == [r[0] for r in rows if "postgres" in r[0]]

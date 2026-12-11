@@ -145,6 +145,31 @@ def create_database(settings: Settings) -> bool:
         return True
 
 
+def command(
+    executable: str, settings: Settings, environ: Mapping[str, str]
+) -> tuple[list[str], dict[str, str]]:
+    """The command line and environment of ``mlflow server`` (E-103).
+
+    One process that serves, and no job runner: MLflow 3 starts by default four of the
+    first and, for features this project does not use, a job runner with about ten
+    processes of its own, each loading MLflow. Together they passed the 1 GB of the task
+    in AWS, which killed it again and again.
+    """
+    # The address goes through the environment, so the password never shows in `ps`.
+    env = {
+        **environ,
+        "MLFLOW_BACKEND_STORE_URI": backend_uri(settings),
+        "MLFLOW_SERVER_ENABLE_JOB_EXECUTION": "false",
+    }
+    args = [
+        executable, "server", "--host", "0.0.0.0", "--port", str(PORT),  # noqa: S104
+        "--workers", "1",
+        "--serve-artifacts", "--artifacts-destination",
+        environ.get("MLFLOW_ARTIFACTS_DESTINATION") or ARTIFACTS,
+    ]  # fmt: skip
+    return args, env
+
+
 def server() -> None:  # pragma: no cover - replaces the process; covered by T8.1 and T8.2
     """Create the metadata database if needed and become ``mlflow server``."""
     settings = Settings()
@@ -153,13 +178,7 @@ def server() -> None:  # pragma: no cover - replaces the process; covered by T8.
     executable = shutil.which("mlflow")
     if executable is None:
         raise RuntimeError("mlflow is not installed (it is in the train image)")
-    # The address goes through the environment, so the password never shows in `ps`.
-    env = {**os.environ, "MLFLOW_BACKEND_STORE_URI": backend_uri(settings)}
-    args = [
-        executable, "server", "--host", "0.0.0.0", "--port", str(PORT),  # noqa: S104
-        "--serve-artifacts", "--artifacts-destination",
-        os.environ.get("MLFLOW_ARTIFACTS_DESTINATION") or ARTIFACTS,
-    ]  # fmt: skip
+    args, env = command(executable, settings, os.environ)
     os.execve(executable, args, env)  # noqa: S606
 
 

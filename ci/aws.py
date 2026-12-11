@@ -275,6 +275,21 @@ EXPECTED: Final = {"api": ("/health/live", 200), "mlflow": ("/", 401), "prefect"
                    "grafana": ("/", 401)}  # fmt: skip
 
 
+def _unhealthy(ecs: Any, cluster: str, names: list[str]) -> list[str]:
+    """The services whose running tasks are not all healthy by their own health check.
+
+    Through CloudFront, MLflow, Prefect and Grafana answer 401 before any request reaches
+    them, so only ECS knows whether they run well (E-103)."""
+    found: list[str] = []
+    for name in names:
+        arns = ecs.list_tasks(cluster=cluster, serviceName=name, desiredStatus="RUNNING")
+        tasks = ecs.describe_tasks(cluster=cluster, tasks=arns["taskArns"])["tasks"] if (
+            arns["taskArns"]) else []  # fmt: skip
+        if not tasks or any(t.get("healthStatus") != "HEALTHY" for t in tasks):
+            found.append(name)
+    return found
+
+
 def wait(
     ecs: Any,
     outputs: dict[str, Any],
@@ -282,14 +297,18 @@ def wait(
     status: Callable[[str], int] = _status,
     sleep: Callable[[float], None] = time.sleep,
     clock: Callable[[], float] = time.monotonic,
+    steady: int = 3,
 ) -> None:
-    """Wait until every service runs its one task and answers through CloudFront as
-    ``EXPECTED`` says, or fail at ``timeout`` (T43.3): a task restarting in a loop is never
-    left to restart for ever."""
+    """Wait until every service runs its one task, healthy by its own health check, and
+    answers through CloudFront as ``EXPECTED`` says, ``steady`` checks in a row, 20 s
+    apart; or fail at ``timeout`` (T43.3): a task restarting in a loop is never left to
+    restart for ever, and one that is healthy for a moment between two restarts does not
+    pass (E-103)."""
     deadline = clock() + timeout
     cluster, names = outputs["cluster"]["value"], outputs["services"]["value"]
     urls = outputs["urls"]["value"]
     missing: list[str] = []
+    passed = 0
     while True:
         services = ecs.describe_services(cluster=cluster, services=names)["services"]
         missing = [
@@ -297,15 +316,19 @@ def wait(
             for s in services
             if s["runningCount"] != s["desiredCount"] or len(s.get("deployments", [])) != 1
         ]
+        if not missing:
+            missing = _unhealthy(ecs, cluster, names)
         missing += [
             name
             for name, (path, code) in EXPECTED.items()
             if not missing and status(urls[name] + path) != code
         ]
-        if not missing:
+        passed = 0 if missing else passed + 1
+        if passed >= steady:
             return
         if clock() >= deadline:
-            raise SessionError(f"not healthy after {timeout:.0f} s: {', '.join(missing)}")
+            what = ", ".join(missing) or "not steady"
+            raise SessionError(f"not healthy after {timeout:.0f} s: {what}")
         sleep(20)
 
 
@@ -323,14 +346,15 @@ def diagnose(
     print before the destroy deletes them all (E-101).
 
     For each service: how many of its tasks run, its deployments and its last ``events``;
-    for each task that stopped: why, and the exit code of its container; and for each
-    service that is not healthy or had a task stop, the last ``lines`` of the logs of its
-    two newest tasks. Nothing here may stop the destroy: a call that fails is written down
-    and the rest goes on.
+    for each task that stopped: why, and the exit code of its container; and the last
+    ``lines`` of the logs of the two newest tasks of each service that is not healthy or
+    had a task stop, of each one-off task that stopped, and always of the clock and the
+    worker, where the flows run: a replay that fails says why only there (E-103). Nothing
+    here may stop the destroy: a call that fails is written down and the rest goes on.
     """
     cluster, names = outputs["cluster"]["value"], outputs["services"]["value"]
     report: list[str] = []
-    troubled: set[str] = set()
+    troubled: set[str] = {"clock", "worker"} & set(names)
     try:
         for service in ecs.describe_services(cluster=cluster, services=names)["services"]:
             name = service["serviceName"]
@@ -361,6 +385,8 @@ def diagnose(
                 group = task.get("group", "")
                 if group.startswith("service:"):
                     troubled.add(group.removeprefix("service:"))
+                elif group.startswith(f"family:{PREFIX}-"):
+                    troubled.add(group.removeprefix(f"family:{PREFIX}-"))
                 containers = "; ".join(
                     f"{c.get('name')} exit {c.get('exitCode')} {c.get('reason', '')}".rstrip()
                     for c in task.get("containers", [])

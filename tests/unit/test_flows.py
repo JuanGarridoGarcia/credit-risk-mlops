@@ -308,3 +308,31 @@ def test_the_lgd_gets_the_terms_of_the_pd_and_the_same_models(
             getattr(direct, predict)(validation).to_numpy(),
         )
         assert set(verdicts) == {"pd", "lgd"}
+
+
+# T16.11 (E-103): in ECS every service starts at once, and a worker or clock that failed
+# three starts in a row would never be started again.
+def test_a_process_that_serves_waits_for_the_prefect_server_with_a_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PREFECT_API_URL", "http://prefect.local:4200/api/")
+    asked: list[str] = []
+    pauses: list[float] = []
+    ticks = iter(range(0, 10_000, 5))
+
+    def answers_on_the_fourth(url: str) -> bool:
+        asked.append(url)
+        return len(asked) == 4
+
+    flows.wait_for_prefect(600, answers_on_the_fourth, pauses.append, lambda: next(ticks))
+    assert asked == ["http://prefect.local:4200/api/health"] * 4
+    assert pauses == [5, 5, 5]
+    # A server that never answers fails the start at the limit, with its address.
+    ticks = iter(range(0, 10_000, 5))
+    with pytest.raises(RuntimeError, match=r"did not answer within 60 s: http://prefect\.local"):
+        flows.wait_for_prefect(60, lambda _: False, lambda _: None, lambda: next(ticks))
+    # Both processes that serve deployments wait first.
+    for module in ("flows.py", "simulator/clock.py"):
+        text = (Path(flows.__file__).parent / module).read_text()
+        serve = text[text.index("def serve() -> None:") :]
+        assert "wait_for_prefect()" in serve.split("\ndef ")[0], module

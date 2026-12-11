@@ -180,6 +180,7 @@ def serve() -> None:  # pragma: no cover - runs until stopped; covered by T17.8
     from prefect import serve as serve_all
     from prefect.deployments.runner import RunnerDeployment
 
+    flows.wait_for_prefect()  # in ECS the services start at once (E-103)
     deployments = [
         advance.to_deployment(name="advance", interval=INTERVAL_SECONDS, paused=True),
         replay.to_deployment(name="replay"),
