@@ -198,12 +198,13 @@ AWS_JOBS = {
         "contents": "read", "id-token": "write", "actions": "read", "issues": "write",
     },
     ("aws-golden.yml", "check"): {"contents": "read", "id-token": "write"},
-    **{
-        ("aws-golden.yml", f"year-{year}"): {
-            "contents": "read", "id-token": "write", "actions": "read", "issues": "write",
-        }
-        for year in range(2014, 2019)
+    ("aws-golden.yml", "start"): {
+        "contents": "read", "id-token": "write", "actions": "read", "issues": "write",
     },
+    # The watches only read ECS and the logs of the build (T46.18).
+    **{("aws-golden.yml", f"watch-{n}"): {"contents": "read", "id-token": "write"}
+       for n in range(1, 5)},
+    ("aws-golden.yml", "end"): {"contents": "read", "id-token": "write", "issues": "write"},
     ("aws-golden.yml", "promote"): {"contents": "read", "id-token": "write", "issues": "write"},
     ("aws-down.yml", "down"): {"contents": "read", "id-token": "write", "issues": "write"},
     ("aws-ttl.yml", "ttl"): {"contents": "read", "id-token": "write", "issues": "write"},

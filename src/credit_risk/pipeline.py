@@ -24,7 +24,7 @@ import polars as pl
 import psycopg
 from mlflow import MlflowClient
 
-from credit_risk import card, registry
+from credit_risk import card, logs, registry
 from credit_risk.compare import interval
 from credit_risk.lgd import LGDTraining, fit_level, lgd_rows, train_lgd
 from credit_risk.model import MONOTONE, LGDModel, PDModel
@@ -372,7 +372,7 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - thin comm
     parser.add_argument("cutoff", help="YYYY-MM")
     parser.add_argument("--root", type=Path, default=ROOT)
     args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    logs.setup()
     cutoff = date.fromisoformat(f"{args.cutoff}-01")
     with psycopg.connect(Settings().postgres_conninfo(), autocommit=True) as conn:
         version = newest_version(conn, cutoff)

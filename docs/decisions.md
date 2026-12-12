@@ -191,7 +191,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-181](#d-181) | 2026-12-01 | 7.2 | GitHub enters AWS with OpenID Connect and no stored key; plans are read-only, only main applies, and Claude may launch the workflows while building | Active |
 | [D-182](#d-182) | 2026-12-01 | 7.2 | The infrastructure is written in Terraform | Active |
 | [D-183](#d-183) | 2026-12-01 | 7.2 | The Terraform states live in an S3 bucket of the account, versioned and encrypted, with the lock in S3 itself | Active |
-| [D-184](#d-184) | 2026-12-01 | 7.2 | Spending is watched by a budget that warns and by an expiry that destroys the system by itself | Active |
+| [D-184](#d-184) | 2026-12-01 | 7.2 | Spending is watched by a budget that warns and by an expiry that destroys the system by itself | Active (amended by D-218) |
 | [D-185](#d-185) | 2026-12-01 | 7.2 | AWS pulls the images straight from GitHub Container Registry; no copy in ECR | Active |
 | [D-186](#d-186) | 2026-12-01 | 7.2 | Every part of the system goes to AWS | Active |
 | [D-187](#d-187) | 2026-12-01 | 7.2 | The containers live in private subnets and reach the internet through one NAT gateway | Active |
@@ -209,11 +209,11 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-199](#d-199) | 2026-12-01 | 7.2 | The photo of the system lives up to 2018-10; the demo lives November and December live | Active |
 | [D-200](#d-200) | 2026-12-01 | 7.2 | The databases of the photo are a pg_dump in the data bucket, restored by a one-off task at each start | Active |
 | [D-201](#d-201) | 2026-12-01 | 7.2 | The files of the photo are read-only under golden/; each session gets a copy made by S3 in its own folder | Active |
-| [D-202](#d-202) | 2026-12-01 | 7.2 | The photo is built in five chunks of a year, each a session of its own | Active |
-| [D-203](#d-203) | 2026-12-01 | 7.2 | Photos are versions with a manifest; a pointer moves to a new one only after the whole build, and the last two are kept | Active |
+| [D-202](#d-202) | 2026-12-01 | 7.2 | The photo is built in five chunks of a year, each a session of its own | Superseded by D-214 |
+| [D-203](#d-203) | 2026-12-01 | 7.2 | Photos are versions with a manifest; a pointer moves to a new one only after the whole build, and the last two are kept | Active (amended by D-220) |
 | [D-204](#d-204) | 2026-12-01 | 7.2 | aws-up starts from the current photo by default, or from T0 | Active |
 | [D-205](#d-205) | 2026-12-01 | 7.2 | While a photo is built, the clock has 4 vCPU and 8 GB | Active |
-| [D-206](#d-206) | 2026-12-01 | 7.2 | Each chunk of a build saves its own version of the photo | Active |
+| [D-206](#d-206) | 2026-12-01 | 7.2 | Each chunk of a build saves its own version of the photo | Superseded by D-216 |
 | [D-207](#d-207) | 2026-12-01 | 7.2 | Every session checks the quota of Fargate of the account before creating anything | Active |
 | [D-208](#d-208) | 2026-12-01 | 7.2 | Grafana moves to 13.3.2 with only its Postgres data source plugin | Active |
 | [D-209](#d-209) | 2026-12-03 | 7.2 | The base images of the Dockerfile go in FROM lines of their own, and dbmate has one source | Active |
@@ -221,6 +221,13 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-211](#d-211) | 2026-12-03 | 7.2 | One region, Stockholm (eu-north-1), the region of the account | Active |
 | [D-212](#d-212) | 2026-12-09 | 7.2 | Dependabot sends one pull request a week for every ecosystem together | Superseded by D-213 |
 | [D-213](#d-213) | 2026-12-09 | 7.2 | Dependabot goes back to one group per ecosystem, majors one by one | Active |
+| [D-214](#d-214) | 2026-12-12 | 7.2 | The photo is built in one long session, driven month by month by a task inside AWS | Active |
+| [D-215](#d-215) | 2026-12-12 | 7.2 | While a photo is built, the database is a db.t4g.large; demos keep the db.t4g.micro | Active |
+| [D-216](#d-216) | 2026-12-12 | 7.2 | A checkpoint once 90 minutes of work have passed since the last photo | Active |
+| [D-217](#d-217) | 2026-12-12 | 7.2 | Checkpoints live under checkpoints/, which S3 empties after 7 days | Active |
+| [D-218](#d-218) | 2026-12-12 | 7.2 | A session that builds the photo lasts 20 hours at most; demos keep 1 to 12 | Active |
+| [D-219](#d-219) | 2026-12-12 | 7.2 | A build gives up when a month does not end within 120 minutes | Active |
+| [D-220](#d-220) | 2026-12-12 | 7.2 | A failed build is resumed by hand, from its newest whole checkpoint made with the same commit | Active |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -2223,13 +2230,13 @@ Date: 2026-12-01 · Step: 7.2 · Status: Active
 <a id="d-184"></a>
 ### D-184 Spending is watched by a budget that warns and by an expiry that destroys the system by itself
 
-Date: 2026-12-01 · Step: 7.2 · Status: Active
+Date: 2026-12-01 · Step: 7.2 · Status: Active (amended by D-218: a build lasts 20 hours)
 
 - **Context**: the free plan cannot charge, but the risk is burning the credits: a system forgotten on spends about 5 USD a day. After the free plan, it would be real money. A budget of AWS only warns, hours late; an expiry acts.
 - **Decision**: (B) both. A budget of 10 USD a month, counted before credits (otherwise it would stay at zero and never warn), e-mailing at 25, 50 and 100 % of the actual cost and 100 % of the forecast. And, with the system (second pull request of 7.2), `aws-up` takes how many hours the system lives (4 by default, 12 at most), and a workflow destroys every hour what has expired.
 - **Alternatives considered**: (A) only the budget: simple, but a forgotten system is noticed late and nothing stops; (C) B plus budget actions that cut permissions at the limit: stopping services really needs AWS Organizations, which the free plan lacks.
 - **Why**: chosen by Juan. The budget warns and the expiry acts: forgetting costs a few hours, about 1 USD, without relying on memory. It is also a concrete answer to "how do you control the cost?", the interview question of step 7.2.
-- **Consequences**: the address of the alerts is never in the repository: it is given to `bootstrap.sh` and kept as the GitHub secret `BUDGET_ALERT_EMAIL` for the drift check.
+- **Consequences**: the address of the alerts is never in the repository: it is given to `bootstrap.sh` and kept as the GitHub secret `BUDGET_ALERT_EMAIL` for the drift check. Amended on 2026-12-12 by D-218: a session that builds the photo lasts 20 hours, set by `aws-golden`.
 
 <a id="d-185"></a>
 ### D-185 AWS pulls the images straight from GitHub Container Registry; no copy in ECR
@@ -2421,7 +2428,7 @@ Date: 2026-12-01 · Step: 7.2 · Status: Active
 <a id="d-202"></a>
 ### D-202 The photo is built in five chunks of a year, each a session of its own
 
-Date: 2026-12-01 · Step: 7.2 · Status: Active
+Date: 2026-12-01 · Step: 7.2 · Status: Superseded by D-214 (from 2016 a year did not fit in the 135 minutes of a chunk)
 
 - **Context**: GitHub stops a job after 6 hours, and living 2014-01 to 2018-10 takes about that long in the cloud machine, more in AWS.
 - **Decision**: (B) one workflow, `aws-golden`, with five chained jobs, one per year: each turns a session on through the same path as `aws-up`, restores the photo of the one before (the first starts from T0), replays its year, saves its photo and is destroyed. The only new piece is the save.
@@ -2432,13 +2439,13 @@ Date: 2026-12-01 · Step: 7.2 · Status: Active
 <a id="d-203"></a>
 ### D-203 Photos are versions with a manifest; a pointer moves to a new one only after the whole build, and the last two are kept
 
-Date: 2026-12-01 · Step: 7.2 · Status: Active
+Date: 2026-12-01 · Step: 7.2 · Status: Active (amended by D-220: no second attempt; a failed build is resumed in a new run)
 
 - **Context**: a build can fail halfway, and a demo must never start from half a photo.
 - **Decision**: (B) each build writes `golden/<version>/` with a manifest written last (commit, month, hash of each dump, size of each file); `golden/current.json` points to the photo the demos use and moves only after the whole build ended well; the current photo and the one before are kept; builds are started by hand. The summary of `aws-up` shows the photo, its commit and its age, and the migrations the photo lacks are applied on top.
 - **Alternatives considered**: (A) one fixed folder, overwritten: a failed build breaks the demos; (C) rebuilt by itself on every change of main: hours of AWS that nobody asked for.
 - **Why**: chosen by Juan. A failed build never touches what the demos use, and costs only when Juan decides.
-- **Consequences**: the version is the run's id, so "Re-run failed jobs" continues the same build. `aws-golden` asks for the word `build` and refuses to build again for the commit of the current photo unless forced (T46.9).
+- **Consequences**: the version is the run's id, so "Re-run failed jobs" continues the same build (amended by D-220: a second attempt is refused, and a failed build goes on in a new run that resumes it). `aws-golden` asks for the word `build` and refuses to build again for the commit of the current photo unless forced (T46.9).
 
 <a id="d-204"></a>
 ### D-204 aws-up starts from the current photo by default, or from T0
@@ -2460,12 +2467,12 @@ Date: 2026-12-01 · Step: 7.2 · Status: Active
 - **Decision**: (A) while a photo is built (a session that saves one), the clock has 4 vCPU and 8 GB; the demos keep 1 vCPU and 3 GB.
 - **Alternatives considered**: (B) 4 vCPU always, demos included: faster live months, about 0.14 USD an hour more in every demo; (C) keep 1 vCPU and measure first: if it does not fit, chunks paid for nothing.
 - **Why**: chosen by Juan. The build costs about 0.14 USD an hour more but ends sooner, and every hour saved of the whole system (about 0.31 USD) pays for it; the demos cost the same.
-- **Consequences**: T42.8 allows that size only in a build, and T46.4 checks it. T47.3 measures a live month with 1 vCPU, which decides whether the demos need more.
+- **Consequences**: T42.8 allows that size only in a build, and T46.4 checks it. T47.3 measures a live month with 1 vCPU, which decides whether the demos need more. Since D-214 there are no chunks: the clock keeps this size for the whole session that builds, and the database is bigger too (D-215).
 
 <a id="d-206"></a>
 ### D-206 Each chunk of a build saves its own version of the photo
 
-Date: 2026-12-01 · Step: 7.2 · Status: Active
+Date: 2026-12-01 · Step: 7.2 · Status: Superseded by D-216 (no more chunks; checkpoints instead)
 
 - **Context**: in D-203 the five chunks saved into the same version: each restored the photo of the one before and overwrote it. A save starts by deleting the manifest, so a save cut halfway would leave neither the photo before nor its own whole, and the build would start again from 2014 (about 7 USD lost).
 - **Decision**: (B) chunks 1 to 4 save `v<run>-1` to `v<run>-4`, the last one `v<run>`. Each chunk reads only the photo of the one before and writes only its own, and IAM enforces it. Pruning keeps the current photo and the newest other of 2018-10, and deletes the chunks and the remains of failed builds.
@@ -2549,6 +2556,83 @@ Date: 2026-12-09 · Step: 7.2 · Status: Active
 - **Alternatives considered**: (2) keep D-212 and take majors in the weekly pull request: always one pull request, but a major, or any update that fails, holds back every other one.
 - **Why**: chosen by Juan. Majors stay apart, as he asked in D-212; the behaviour is documented; a failure in one ecosystem does not stop the others.
 - **Consequences**: a busy week can bring up to five grouped pull requests plus one per major. New digests of an image may still come in a pull request of their own, as #47 did. The rules of main still ask each pull request to be up to date before merging, so they are merged one by one.
+
+<a id="d-214"></a>
+### D-214 The photo is built in one long session, driven month by month by a task inside AWS
+
+Date: 2026-12-12 · Step: 7.2 · Status: Active (supersedes D-202)
+
+- **Context**: the full local rehearsal of 2014-01 to 2018-10 (after E-107 and E-109) took about 7.5 hours on 4 cores, and its later years grow with each retraining: 2015 took 25 minutes, 2016 71, 2017 136 and the ten months of 2018 212. In AWS the first months of the second build (E-107) were 2 to 3 minutes against 20 seconds locally, mostly the database. A chunk of D-202 gives a year 135 minutes of replay, because GitHub cuts a job at 6 hours and a chunk must also create, restore, save and destroy within it; from 2016 a year cannot fit.
+- **Decision**: (D) one session of AWS lives the whole world, from T0 (or a checkpoint, D-220) to 2018-10. Inside it a one-off task, `build` (1 vCPU and 2 GB, the train image, `python -m credit_risk.simulator.build`), asks the clock for one month at a time through the deployment `replay/replay` of Prefect, takes the checkpoints of D-216 and the photo at the end, in the same process. GitHub only starts the session, watches the task (T46.18) and destroys everything at the end, whatever happened.
+- **Alternatives considered**: (A) chunks of half a year from 2016 (8 chunks, about 20 to 26 hours of wall time, 13 to 16 USD); (B) chunks cut by time (each replays while it has time and saves where it reached); (C) wait and decide later. For the driver itself: (A') a smaller driver that launches a save task for each photo (needs to run tasks and pass roles); (B') the jobs of GitHub drive it (each job hands the month to the next).
+- **Why**: chosen by Juan, one piece at a time. One session pays the start (create, restore, wait) once instead of 5 to 8 times, no job of GitHub has to fit a year, and the driver inside AWS keeps going between the jobs that watch it. The start of a session stays the same steps as a demo's (`aws-session.yml`), so they cannot drift apart.
+- **Consequences**: about 9 to 11 hours and 6 to 8 USD if the bigger database of D-215 speeds up the slow months, about 16 hours and 10 to 12 USD if it does not; at most 20 hours (D-218), about 14.5 USD. The build role writes and never deletes (T46.3). `aws-golden` chains check, start, four watches, end (always) and promote (T46.7). E-111 was found while writing these jobs.
+
+<a id="d-215"></a>
+### D-215 While a photo is built, the database is a db.t4g.large; demos keep the db.t4g.micro
+
+Date: 2026-12-12 · Step: 7.2 · Status: Active
+
+- **Context**: the database of the system was a db.t4g.micro: 1 GB of memory, and its disk reads at a baseline of about 11 MB/s (87 Mbps), with a burst of 30 minutes a day. At 2018-10 the databases hold about 10 GB, so most reads go to that slow disk: the monthly load took 66 seconds in AWS against 4 locally.
+- **Decision**: (B) a db.t4g.large (8 GB of memory, a disk baseline of 695 Mbps) only in a session that builds a photo; demos keep the micro.
+- **Alternatives considered**: (A) the micro always: cheapest per hour, likely the slowest build; (C) a db.m7g.large (0.177 USD an hour, no credits to run out of).
+- **Why**: chosen by Juan. The large costs 0.13 USD an hour against 0.016 (Stockholm, official price list of 2026-12-12); if it shortens the build by more than about an hour it pays for itself, and if it does not help the loss is about 2 to 3 USD.
+- **Consequences**: a T4g database runs in unlimited mode: past its CPU credits each extra vCPU-hour costs 0.075 USD, which earlier estimates did not count (E-110); the estimates of D-214 include it. T42.8 allows the large only when building.
+
+<a id="d-216"></a>
+### D-216 A checkpoint once 90 minutes of work have passed since the last photo
+
+Date: 2026-12-12 · Step: 7.2 · Status: Active (supersedes D-206)
+
+- **Context**: in one long session a failure late in 2018 would lose everything since T0. A photo is consistent only between months, when no flow runs, and takes a few minutes (pg_dump of about 10 GB: 165 seconds locally).
+- **Decision**: (A) after each month, the driver saves a checkpoint `checkpoints/v<run>/<YYYY-MM>` when at least 90 minutes of work have passed since the last photo; never after the last month, which is the photo of the build itself, `golden/v<run>`.
+- **Alternatives considered**: (B) every 6 months; (C) every year.
+- **Why**: chosen by Juan. A failure costs at most about 90 minutes of work again, whatever the speed of each year, with about 6 to 8 checkpoints in all.
+- **Consequences**: the driver writes a line for each month and each photo (`build: ...`), which the watch of GitHub reads (T46.18) and the end of the run prints with their times. T46.13.
+
+<a id="d-217"></a>
+### D-217 Checkpoints live under checkpoints/, which S3 empties after 7 days
+
+Date: 2026-12-12 · Step: 7.2 · Status: Active
+
+- **Context**: checkpoints are only useful to resume a failed build (D-220); kept, they would cost about 2 GB each, every month.
+- **Decision**: (A) a rule of the data bucket deletes everything under `checkpoints/` 7 days after it was written; nothing else expires but the sessions (D-189). The bucket keeps no old versions, so what expires is gone (T46.17).
+- **Alternatives considered**: (B) keep the last two of each build, deleted by the code; (C) keep them all.
+- **Why**: chosen by Juan. No code deletes them, so the build role never needs to delete anything (T46.3), and a failed build has a week to be resumed.
+- **Consequences**: the rule is applied by the workflow `aws-data` (stack `infra/data`). `prune` never touches checkpoints.
+
+<a id="d-218"></a>
+### D-218 A session that builds the photo lasts 20 hours at most; demos keep 1 to 12
+
+Date: 2026-12-12 · Step: 7.2 · Status: Active (amends D-184)
+
+- **Context**: the end of a session is written before anything is created, and the kill switch (D-197) stops what costs at that moment. Demos may ask for 1 to 12 hours; a build needs more than 12.
+- **Decision**: (A) 20 hours for a build, set by `aws-golden` itself, not asked. The marker of the session says its kind (`demo` or `build`), and the check of the hourly turn-off accepts each kind up to its own longest (12 or 20 hours); an unknown kind counts as ended.
+- **Alternatives considered**: (B) 14 hours (worst case about 10 USD, but a slow build would be cut); (C) 24 hours (about 17 USD worst case).
+- **Why**: chosen by Juan. It covers the slow estimate (about 16 hours) with room, and bounds the worst case at about 14.5 USD.
+- **Consequences**: the four watches of `aws-golden` cover more than 20 hours (T46.7); the last fails if the build still runs, and the end destroys everything. T43.1, T43.2.
+
+<a id="d-219"></a>
+### D-219 A build gives up when a month does not end within 120 minutes
+
+Date: 2026-12-12 · Step: 7.2 · Status: Active
+
+- **Context**: a month that hangs would hold the whole system, paid by the hour, until the session ends. The slowest month of the local rehearsal (a retraining month of 2018) took 35 minutes.
+- **Decision**: (A) the driver gives each month 120 minutes; past them it cancels the run on the Prefect server, so nothing goes on without anyone waiting for it, and fails with its reason (T46.14). The watch of GitHub fails on its own when the build writes nothing for 130 minutes after a line, or 40 after the line that starts a photo (30 for the photo and 10 of margin), so the build says why first; a watch also fails when AWS keeps failing for 5 minutes, never going on blind (T46.18).
+- **Alternatives considered**: (B) 90 minutes; (C) 180 minutes.
+- **Why**: chosen by Juan, after asking whether 120 minutes would cover the months of 2018: the limit is per month and starts again each month.
+- **Consequences**: the limit of each month and of the watch are read from the code, so they cannot drift (T46.7). The watch measures the quiet time from the last line of any kind, not only between months: a slow month, its checkpoint and the next month can take more than 130 minutes between two months that ended, and the build is healthy all along.
+
+<a id="d-220"></a>
+### D-220 A failed build is resumed by hand, from its newest whole checkpoint made with the same commit
+
+Date: 2026-12-12 · Step: 7.2 · Status: Active (amends D-203)
+
+- **Context**: with checkpoints, a failed build need not start again from T0. But a photo made by two versions of the code would hold decisions no single commit takes, and the fingerprint of D-316 compares it month by month with the rehearsal.
+- **Decision**: (A) `aws-golden` takes an input `resume`, the number of the run that failed: the check finds its newest whole checkpoint and refuses one made with another commit, or none. The session restores it and the driver goes on from its month; the manifest of the photo says from where it resumed. A run of `aws-golden` never runs a second attempt: it would write over names the first one used (T46.9).
+- **Alternatives considered**: (B) allow another commit with a forced input; (C) no resume, always from T0.
+- **Why**: chosen by Juan. Never mixes code in one photo, and costs nothing until it is needed.
+- **Consequences**: D-203's "Re-run failed jobs continues the same build" no longer holds: a new run with `resume` does. Within the 7 days of D-217. T46.15, T46.9.
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle

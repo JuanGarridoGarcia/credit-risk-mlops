@@ -1,7 +1,11 @@
-"""The golden state of the system in AWS (D-191, D-199 to D-204): a photo of the system
-after living 2014-01 to 2018-10, restored by every session that starts from it.
+"""The golden state of the system in AWS (D-191, D-199 to D-204, D-214 to D-220): a photo
+of the system after living 2014-01 to 2018-10, restored by every session that starts from it.
 
-A photo is a version under ``golden/<version>/`` in the data bucket:
+A photo is a version under ``golden/<version>/`` in the data bucket, ``v`` and the run of
+GitHub that built it. While it is built, safety photos (checkpoints, D-216) of the same
+form are kept under ``checkpoints/<version>/<month>/``, a folder the bucket empties by
+itself after 7 days (D-217): a build that failed resumes from one of them (D-220). Each
+holds:
 
 - ``db/<database>.dump``: a ``pg_dump`` of each database of the system (the system's own,
   MLflow's and Prefect's), in the custom format, without owners (D-200);
@@ -12,10 +16,12 @@ A photo is a version under ``golden/<version>/`` in the data bucket:
 ``golden/current.json`` names the photo the demos restore. It moves only to a complete
 photo that reached the last month, and only when the whole build ended well (D-203).
 
-``save`` runs as a one-off task at the end of each yearly chunk of a build (D-202);
-``restore`` runs as a one-off task at the start of a session (D-204). Both run inside AWS
-next to the database, since nothing else can reach it; the files never leave S3 (the
-copies are made by S3 itself). The credentials come from the role of the task.
+``save`` runs inside the task that builds the photo (``credit_risk.simulator.build``,
+D-214), for each checkpoint and for the photo itself; ``restore`` runs as a one-off task
+at the start of a session (D-204). Both run inside AWS next to the database, since nothing
+else can reach it; the files never leave S3 (the copies are made by S3 itself). The
+credentials come from the role of the task, which may write a photo but never delete
+anything: a photo is written once, into a place that holds nothing (T46.3).
 
 ``download`` is the one exception, for the single measurement of the business value
 (D-315): a runner of GitHub, with the read-only role, takes only the dump of the system's
@@ -40,7 +46,7 @@ from typing import Any, Final, Protocol
 import psycopg
 from psycopg import sql
 
-from credit_risk import files
+from credit_risk import files, logs
 from credit_risk.monitoring.grafana import READER
 from credit_risk.settings import Settings
 
@@ -48,6 +54,8 @@ log = logging.getLogger(__name__)
 
 #: Where the photos live in the data bucket, and the name of the pointer.
 GOLDEN: Final = "golden"
+#: Where the checkpoints of a build live, emptied by the bucket after 7 days (D-217).
+CHECKPOINTS: Final = "checkpoints"
 CURRENT: Final = f"{GOLDEN}/current.json"
 MANIFEST: Final = "manifest.json"
 #: Where the files of a session live in the data bucket (deleted after 2 days, D-189).
@@ -65,9 +73,13 @@ MAX_SHARE: Final = 0.70
 KEEP: Final = 2
 #: Exit code of ``save`` when the photo was written but the database is too full.
 TOO_FULL: Final = 3
-#: A version: the photo of a build, ``v<run>``, or of one of its first chunks,
-#: ``v<run>-<chunk>`` (D-206), as Terraform also checks.
-VERSION: Final = re.compile(r"v[0-9]{1,20}(-[1-4])?")
+#: The name of a photo: ``v`` and the run of GitHub that built it (D-214).
+FINAL: Final = re.compile(r"v[0-9]{1,20}")
+#: The name of a checkpoint: the photo it belongs to and its month (D-216).
+CHECKPOINT: Final = re.compile(r"v[0-9]{1,20}/[0-9]{4}-(0[1-9]|1[0-2])")
+#: Either: what a session may start from. Terraform, the roles and the workflows check
+#: the same patterns (T46.16).
+VERSION: Final = re.compile(rf"(?:{FINAL.pattern})(?:/[0-9]{{4}}-(?:0[1-9]|1[0-2]))?")
 
 #: The role Grafana reads with, as its migration creates it (D-155). A role belongs to the
 #: whole server, not to a database, so a dump does not carry it; it must exist before the
@@ -108,6 +120,8 @@ class Manifest:
     database_bytes: int
     databases: dict[str, dict[str, Any]] = field(default_factory=dict)
     files: dict[str, int] = field(default_factory=dict)
+    #: The checkpoint the build resumed from (D-220), or empty for a build from T0.
+    resumed_from: str = ""
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), indent=2, sort_keys=True)
@@ -115,15 +129,25 @@ class Manifest:
     @classmethod
     def from_json(cls, text: str) -> "Manifest":
         found = json.loads(text)
-        return cls(**{name: found[name] for name in cls.__dataclass_fields__})
+        # A manifest written before a field existed has its default.
+        optional = {"resumed_from"}
+        names = [n for n in cls.__dataclass_fields__ if n in found or n not in optional]
+        return cls(**{name: found[name] for name in names})
 
 
 def version_prefix(version: str) -> str:
-    """Where a photo lives in the data bucket: ``v`` and the run that built it, and for a
-    chunk before the last, ``-`` and its number (D-206)."""
-    if not VERSION.fullmatch(version):
-        raise GoldenError(f"not a version: {version!r}")
-    return f"{GOLDEN}/{version}"
+    """Where a photo lives in the data bucket: ``golden/v<run>`` for the photo of a build,
+    ``checkpoints/v<run>/<month>`` for one of its checkpoints (D-214, D-216)."""
+    if FINAL.fullmatch(version):
+        return f"{GOLDEN}/{version}"
+    if CHECKPOINT.fullmatch(version):
+        return f"{CHECKPOINTS}/{version}"
+    raise GoldenError(f"not a version: {version!r}")
+
+
+def same_commit(one: str, other: str) -> bool:
+    """Whether two commits, each short or long, are the same."""
+    return bool(one) and bool(other) and (one.startswith(other) or other.startswith(one))
 
 
 # ---------------------------------------------------------------- S3
@@ -307,19 +331,22 @@ def save(
     commit: str,
     storage_bytes: int,
     workdir: Path,
+    resumed_from: str = "",
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> Manifest:
     """Photograph the session at ``root`` and its ``databases`` as ``version``.
 
-    The manifest of the version goes first and comes back last: a save cut halfway
-    leaves the version incomplete, never a photo that looks whole. Once written, the
-    photo fails the build if the databases fill more than ``MAX_SHARE`` of
-    ``storage_bytes`` (T46.10): the next chunk would not fit.
+    A photo is written once, into a place that holds nothing (T46.3): the task that saves
+    may not delete, and a name is never reused. The manifest comes last: a save cut
+    halfway leaves the version incomplete, never a photo that looks whole. Once written,
+    the photo fails the build if the databases fill more than ``MAX_SHARE`` of
+    ``storage_bytes`` (T46.10): the months still to come would not fit.
     """
     bucket, session = _session(root)
     target = version_prefix(version)
+    if _objects(s3, bucket, target):
+        raise GoldenError(f"the photo {version} already holds files: a photo is written once")
     month = db.month()
-    s3.delete_object(Bucket=bucket, Key=f"{target}/{MANIFEST}")
 
     dumps: dict[str, dict[str, Any]] = {}
     workdir.mkdir(parents=True, exist_ok=True)
@@ -335,8 +362,6 @@ def save(
     found = _objects(s3, bucket, session)
     for relative in sorted(found):
         _copy(s3, bucket, f"{session}/{relative}", f"{target}/files/{relative}")
-    stale = set(_objects(s3, bucket, f"{target}/files")) - set(found)
-    _delete(s3, bucket, (f"{target}/files/{relative}" for relative in stale))
     log.info("saved %d files of %s", len(found), session)
 
     manifest = Manifest(
@@ -347,12 +372,13 @@ def save(
         database_bytes=db.size(databases),
         databases=dumps,
         files=found,
+        resumed_from=resumed_from,
     )
     s3.put_object(Bucket=bucket, Key=f"{target}/{MANIFEST}", Body=manifest.to_json().encode())
     if manifest.database_bytes > MAX_SHARE * storage_bytes:
         raise TooFullError(
             f"the databases take {manifest.database_bytes} bytes, more than "
-            f"{MAX_SHARE:.0%} of {storage_bytes}: the next chunk would not fit"
+            f"{MAX_SHARE:.0%} of {storage_bytes}: the months still to come would not fit"
         )
     return manifest
 
@@ -426,6 +452,34 @@ def restore(
     return manifest
 
 
+# ---------------------------------------------------------------- resuming a build
+
+
+def resume_point(s3: Any, bucket: str, run: str, commit: str) -> Manifest:
+    """The checkpoint a failed build ``run`` resumes from (D-220): its newest whole one,
+    and only if it was made with ``commit``, the commit of the images that will continue
+    it. A checkpoint cut halfway is skipped; none at all (or none left after the 7 days
+    of D-217) is refused, as is one of other code: a photo comes from one commit (T46.15).
+    """
+    if not re.fullmatch(r"[0-9]{1,20}", run):
+        raise GoldenError(f"not the number of a run: {run!r}")
+    if not re.fullmatch(r"[0-9a-f]{7,40}", commit):
+        raise GoldenError(f"not a commit: {commit!r}")
+    months = {key.split("/", 1)[0] for key in _objects(s3, bucket, f"{CHECKPOINTS}/v{run}")}
+    for month in sorted(months, reverse=True):
+        try:
+            manifest = complete(s3, bucket, f"v{run}/{month}")
+        except GoldenError:
+            continue  # cut halfway, or not a checkpoint
+        if not same_commit(manifest.commit, commit):
+            raise GoldenError(
+                f"the checkpoint v{run}/{month} was made with {manifest.commit}, not {commit}: "
+                "a photo comes from one commit, so a build with other code starts from T0"
+            )
+        return manifest
+    raise GoldenError(f"the build {run} left no whole checkpoint (they last 7 days)")
+
+
 # ---------------------------------------------------------------- the pointer
 
 
@@ -441,7 +495,11 @@ def current(s3: Any, bucket: str) -> str | None:
 
 
 def promote(s3: Any, bucket: str, version: str, final: str = FINAL_MONTH) -> Manifest:
-    """Point the demos at ``version``: only a whole photo that reached ``final``."""
+    """Point the demos at ``version``: only the whole photo of a build that reached
+    ``final``, never one of its checkpoints."""
+    if not FINAL.fullmatch(version):
+        version_prefix(version)  # what is no name at all says so
+        raise GoldenError(f"{version!r} is a checkpoint, not the photo of a build")
     manifest = complete(s3, bucket, version)
     if manifest.month != final:
         raise GoldenError(f"the photo {version} reaches {manifest.month}, not {final}")
@@ -454,8 +512,9 @@ def prune(s3: Any, bucket: str, keep: int = KEEP, final: str = FINAL_MONTH) -> l
     """Delete every photo but the current one and the newest other whole ones that reached
     ``final``, ``keep`` in all, with everything they hold; return the versions deleted.
 
-    The photos of the chunks of a build and those of builds that failed go, whole or not
-    (D-206). The current photo is never deleted, and nothing is without one.
+    The photos of builds that failed go, whole or not, and so do the yearly chunks older
+    builds left under golden/ (D-206). Checkpoints are not touched: they expire by
+    themselves (D-217). The current photo is never deleted, and nothing is without one.
     """
     pointed = current(s3, bucket)
     if pointed is None:
@@ -512,11 +571,34 @@ def _databases(settings: Settings) -> list[str]:  # pragma: no cover - inside th
     return named or [settings.postgres_db, *OTHER_DATABASES]
 
 
-def main(argv: list[str] | None = None) -> int:  # pragma: no cover - tasks and runs (T46)
-    """``python -m credit_risk.simulator.golden
-    save|restore|check|promote|prune|pointer|download``."""
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    commands = parser.add_subparsers(dest="command", required=True)
+def _workdir() -> Path:  # pragma: no cover - inside the image (T46.1)
+    return Path(os.environ.get("GOLDEN_WORKDIR") or "/tmp/golden")  # noqa: S108
+
+
+def data_bucket() -> str:  # pragma: no cover - inside the image (T46.12)
+    """The bucket of the session this task runs in (``DATA_LOCATION``)."""
+    return _session(files.data_root())[0]
+
+
+def save_here(  # pragma: no cover - inside the image (T46.1, T46.12)
+    version: str, *, s3: Any, resumed_from: str = ""
+) -> Manifest:
+    """``save`` of the session and the databases this task runs with, from its
+    environment: the storage of the database and the commit of its images come from
+    Terraform (``DB_STORAGE_GB``, ``CREDIT_RISK_COMMIT``)."""
+    settings = Settings()
+    return save(
+        version, s3=s3, root=files.data_root(), databases=_databases(settings),
+        db=Postgres(settings), commit=os.environ.get("CREDIT_RISK_COMMIT", ""),
+        storage_bytes=int(os.environ["DB_STORAGE_GB"]) * 1024**3, workdir=_workdir(),
+        resumed_from=resumed_from,
+    )  # fmt: skip
+
+
+def parser() -> argparse.ArgumentParser:
+    """The command line, as the tasks and the workflows run it (T43.16)."""
+    found = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    commands = found.add_subparsers(dest="command", required=True)
     for name in ("save", "restore"):
         commands.add_parser(name).add_argument("--version", required=True)
     for name in ("check", "promote"):
@@ -525,27 +607,30 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - tasks and 
         command.add_argument("--version", required=True, help="a version, or 'current'")
     commands.add_parser("prune").add_argument("--bucket", required=True)
     commands.add_parser("pointer").add_argument("--bucket", required=True)
+    resume = commands.add_parser("resume-point")
+    resume.add_argument("--bucket", required=True)
+    resume.add_argument("--run", required=True)
+    resume.add_argument("--commit", required=True)
     fetch = commands.add_parser("download")
     fetch.add_argument("--bucket", required=True)
     fetch.add_argument("--to", type=Path, required=True)
-    args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    return found
+
+
+def main(argv: list[str] | None = None) -> int:  # pragma: no cover - tasks and runs (T46)
+    """``python -m credit_risk.simulator.golden
+    save|restore|check|promote|prune|pointer|download|resume-point``."""
+    args = parser().parse_args(argv)
+    logs.setup()
     s3 = _client()
     try:
-        if args.command in ("save", "restore"):
+        if args.command == "save":
+            manifest = save_here(args.version, s3=s3)
+        elif args.command == "restore":
             settings = Settings()
-            root, databases = files.data_root(), _databases(settings)
-            workdir = Path(os.environ.get("GOLDEN_WORKDIR") or "/tmp/golden")  # noqa: S108
-            if args.command == "save":
-                manifest = save(
-                    args.version, s3=s3, root=root, databases=databases,
-                    db=Postgres(settings), commit=os.environ.get("CREDIT_RISK_COMMIT", ""),
-                    storage_bytes=int(os.environ["DB_STORAGE_GB"]) * 1024**3,
-                    workdir=workdir,
-                )  # fmt: skip
-            else:
-                manifest = restore(args.version, s3=s3, root=root, databases=databases,
-                                   db=Postgres(settings), workdir=workdir)  # fmt: skip
+            manifest = restore(args.version, s3=s3, root=files.data_root(),
+                               databases=_databases(settings), db=Postgres(settings),
+                               workdir=_workdir())  # fmt: skip
         elif args.command == "check":
             version = current(s3, args.bucket) if args.version == "current" else args.version
             if version is None:
@@ -553,6 +638,8 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - tasks and 
             manifest = complete(s3, args.bucket, version)
         elif args.command == "promote":
             manifest = promote(s3, args.bucket, args.version)
+        elif args.command == "resume-point":
+            manifest = resume_point(s3, args.bucket, args.run, args.commit)
         elif args.command == "download":
             manifest, name, path = download_system(s3, args.bucket, args.to)
             found = {"version": manifest.version, "commit": manifest.commit,

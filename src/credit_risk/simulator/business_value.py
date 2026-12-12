@@ -44,6 +44,7 @@ import polars as pl
 import psycopg
 from psycopg import Connection
 
+from credit_risk import logs
 from credit_risk.business import NOTE
 from credit_risk.cleaning import clean_outcomes
 from credit_risk.contracts import OUTCOME_COLUMNS
@@ -447,7 +448,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - thin comma
     parser.add_argument("--photo-version", default="", help="the photo measured (D-315)")
     parser.add_argument("--photo-commit", default="", help="refused before the new rule")
     args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    logs.setup()
     if args.out.exists():
         raise AlreadyMeasuredError(f"{args.out} exists: the measurement runs once (D-305)")
     if args.photo_commit:

@@ -7,8 +7,10 @@ lose a rule that keeps the bill small.
 """
 
 import json
+import os
 import re
 import subprocess
+import sys
 import tomllib
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
@@ -63,10 +65,26 @@ def test_aws_up_is_started_by_hand_from_main_for_one_to_twelve_hours() -> None:
     assert _job("aws-up.yml")["uses"] == "./.github/workflows/aws-session.yml"
     for good in ("1", "4", "12"):
         assert aws.hours(good) == int(good)
-    for bad in ("0", "13", "4h", "1.5", "-1", "", " ", "04x", "100"):
+    for bad in ("0", "13", "20", "4h", "1.5", "-1", "", " ", "04x", "100"):
         with pytest.raises(aws.SessionError):
             aws.hours(bad)
+    # Only a build lasts up to 20 hours (D-218), and aws-golden asks for them itself: a
+    # person dispatching it types no hours, and aws-up offers no other kind.
+    for good in ("1", "12", "20"):
+        assert aws.hours(good, "build") == int(good)
+    for bad in ("0", "21", "24", "20h"):
+        with pytest.raises(aws.SessionError):
+            aws.hours(bad, "build")
+    golden = _load("aws-golden.yml")
+    assert "hours" not in golden["on"]["workflow_dispatch"]["inputs"]
+    assert golden["jobs"]["start"]["with"]["hours"] == "20"
+    assert golden["jobs"]["start"]["with"]["save_version"]
+    assert "save_version" not in _job("aws-up.yml")["with"]
+    session = _job("aws-session.yml")
+    assert session["env"]["KIND"] == "${{ inputs.save_version != '' && 'build' || 'demo' }}"
     steps = _runs("aws-session.yml")
+    assert '--hours "$HOURS" --kind "$KIND"' in steps[_first(steps, "ci.aws marker")]
+    assert 'hours "$HOURS" --kind "$KIND"' in steps[_first(steps, "python -m ci.aws hours")]
     # Both checks come before anything is asked of AWS.
     first_aws = _first(steps, "aws-token.sh")
     assert _first(steps, "python -m ci.aws hours") < first_aws
@@ -89,6 +107,44 @@ def test_aws_up_refuses_to_start_when_the_hourly_turn_off_is_disabled() -> None:
         ({"started_at": "2026-12-03T12:00:00Z", "expires_at": "2026-12-03T13:59:59Z"}, NOW, True),
         # More than 12 hours after the start: nobody asked for that.
         ({"started_at": "2026-12-03T12:00:00Z", "expires_at": "2026-12-04T00:00:01Z"}, NOW, True),
+        (
+            {
+                "kind": "demo",
+                "started_at": "2026-12-03T12:00:00Z",
+                "expires_at": "2026-12-04T00:00:01Z",
+            },
+            NOW,
+            True,
+        ),
+        # A build lasts up to 20 hours (D-218), and not a second more.
+        (
+            {
+                "kind": "build",
+                "started_at": "2026-12-03T12:00:00Z",
+                "expires_at": "2026-12-04T08:00:00Z",
+            },
+            NOW,
+            False,
+        ),
+        (
+            {
+                "kind": "build",
+                "started_at": "2026-12-03T12:00:00Z",
+                "expires_at": "2026-12-04T08:00:01Z",
+            },
+            NOW,
+            True,
+        ),
+        # A kind nobody knows: nobody asked for that either.
+        (
+            {
+                "kind": "forever",
+                "started_at": "2026-12-03T12:00:00Z",
+                "expires_at": "2026-12-03T16:00:00Z",
+            },
+            NOW,
+            True,
+        ),
         # An end before the start.
         ({"started_at": "2026-12-03T12:00:00Z", "expires_at": "2026-12-03T11:00:00Z"}, NOW, True),
         # Not UTC, or missing.
@@ -122,13 +178,17 @@ def test_a_session_without_a_readable_end_has_ended() -> None:
 def test_the_marker_says_when_the_session_ends_in_utc() -> None:
     written = aws.marker("gh-1", 4, NOW.astimezone())
     assert written == {
-        "session": "gh-1", "started_at": "2026-12-03T14:00:00Z",
+        "session": "gh-1", "kind": "demo", "started_at": "2026-12-03T14:00:00Z",
         "expires_at": "2026-12-03T18:00:00Z",
     }  # fmt: skip
     assert not aws.expired(json.dumps(written), NOW + timedelta(hours=3, minutes=59))
     assert aws.expired(json.dumps(written), NOW + timedelta(hours=4))
     with pytest.raises(aws.SessionError):
         aws.marker("gh-1", 13, NOW)
+    built = aws.marker("gh-2", 20, NOW, "build")
+    assert (built["kind"], built["expires_at"]) == ("build", "2026-12-04T10:00:00Z")
+    assert not aws.expired(json.dumps(built), NOW + timedelta(hours=19, minutes=59))
+    assert aws.expired(json.dumps(built), NOW + timedelta(hours=20))
 
 
 def test_the_command_line_answers_ended_or_still_on(tmp_path: Path) -> None:
@@ -139,7 +199,10 @@ def test_the_command_line_answers_ended_or_still_on(tmp_path: Path) -> None:
     assert aws.main(["expired", str(marker)]) == aws.STILL_ON
     assert aws.main(["hours", "13"]) == 1
     assert aws.main(["hours", "3"]) == 0
+    assert aws.main(["hours", "20", "--kind", "build"]) == 0
     assert aws.main(["marker", "--session", "gh-1", "--hours", "2"]) == 0
+    assert aws.main(["marker", "--session", "gh-1", "--hours", "20"]) == 1
+    assert aws.main(["marker", "--session", "gh-1", "--hours", "20", "--kind", "build"]) == 0
 
 
 # T43.3
@@ -161,11 +224,9 @@ def test_aws_up_writes_the_end_first_waits_with_a_limit_and_destroys_everything_
     job = _job("aws-session.yml")
     destroy = [s for s in job["steps"] if "make aws-system-destroy" in s.get("run", "")]
     assert len(destroy) == 1
-    # Also when the run is cancelled or cut by a limit (E-078); a chunk of a build always.
-    assert destroy[0]["if"] == (
-        "(failure() || cancelled() || inputs.save_version != '') "
-        "&& steps.marker.outcome != 'skipped'"
-    )
+    # Also when the run is cancelled or cut by a limit (E-078). A build that started well
+    # is destroyed by the last job of aws-golden, whatever happens (T46.7).
+    assert destroy[0]["if"] == "(failure() || cancelled()) && steps.marker.outcome != 'skipped'"
     assert "python -m ci.aws sweep" in destroy[0]["run"]
     alert = [s for s in job["steps"] if "aws-alert.sh" in s.get("run", "")]
     assert [s["if"] for s in alert] == ["failure() || cancelled()"]
@@ -550,10 +611,23 @@ def test_the_workflows_of_the_system_take_turns_have_limits_and_clear_a_stale_lo
     for name in APPLY:
         if name != "aws-session.yml":  # its limits are T46.7's
             assert 0 < _job(name)["timeout-minutes"] <= 120, name
-        runs = _runs(name)
-        clear = _first(runs, ".tflock")
-        assert clear < _first(runs, "make aws-"), name
-        assert "aws s3 rm" in runs[clear], name
+    # Every job that changes the system clears a stale lock first: in each workflow of
+    # the system, whichever job it is (the end of aws-golden too).
+    changing = re.compile(r"make aws-(system-apply|system-destroy|data)\b")
+    found = set()
+    for name in (*SYSTEM, "aws-session.yml"):
+        for job_name, job in _load(name)["jobs"].items():
+            runs = [f"{s.get('name', '')}\n{s.get('run', '')}" for s in job.get("steps", [])]
+            text = "\n".join(runs)
+            if not changing.search(text):
+                continue
+            found.add(name)
+            clear = re.search(r'aws s3 rm "\S+/terraform\.tfstate\.tflock"', text)
+            change = changing.search(text)
+            assert clear, (name, job_name)
+            assert change, (name, job_name)
+            assert clear.start() < change.start(), (name, job_name)
+    assert found >= {*APPLY, "aws-golden.yml"}
 
 
 # T43.7
@@ -793,6 +867,15 @@ def test_a_failure_writes_what_ecs_and_the_logs_say_before_the_destroy() -> None
         def describe_log_streams(self, logGroupName: str, **kwargs: Any) -> dict[str, Any]:  # noqa: N803
             raise RuntimeError("no such group")
 
+    # While the photo is built, the task build is read too, even still running: a build
+    # that hangs says why only there (T46.18).
+    logs = Logs()
+    building = outputs | {"one_off_tasks": {"value": {"build": "arn:def/build", "save": "x"}}}
+    aws.diagnose(Ecs(), logs, building)
+    assert logs.asked == [
+        "/credit-risk/api", "/credit-risk/build", "/credit-risk/replay", "/credit-risk/worker",
+    ]  # fmt: skip
+
     report = aws.diagnose(Broken(), Silent(), outputs)
     assert "could not read the services: expired token" in report
     assert "stopped tasks: 101" in report
@@ -842,6 +925,11 @@ def test_after_the_replay_the_times_of_its_tasks_are_written_from_the_logs() -> 
         "09:59:35 (+11 s) Task run 'train-lgd' - Finished in state Completed()",
     ]
     assert asked == [{"logGroupName": "/credit-risk/clock", "filterPattern": '"Finished in state"'}]
+    # Those of the build: each month and photo, from the lines of the task build (D-214).
+    asked.clear()
+    pages = [{"events": [{"timestamp": at("10:00:00"), "message": "build: month 2014-01 done"}]}]
+    assert aws.timings(Logs(), "build") == ["10:00:00 build: month 2014-01 done"]
+    assert asked == [{"logGroupName": "/credit-risk/build", "filterPattern": '"build: "'}]
 
     class Broken:
         def get_paginator(self, name: str) -> Paginator:
@@ -897,8 +985,8 @@ def test_a_session_stops_when_terraform_did_not_build_what_it_asked_for(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     asked = {
-        "session": "gh-1-1-2", "expires_at": "2026-12-12T12:00:00Z", "image_tag": "sha-abc1234",
-        "photo_version": "v1-1", "save_version": "v1-2", "replay_to": "2015-12",
+        "session": "gh-1", "expires_at": "2026-12-12T12:00:00Z", "image_tag": "sha-abc1234",
+        "photo_version": "v1/2015-12", "save_version": "v1", "replay_to": "2018-10",
         "replay_minutes": "135",
     }  # fmt: skip
     environ = {f"TF_VAR_{k}": v for k, v in asked.items()} | {"TF_VAR_services_running": "true"}
@@ -907,10 +995,10 @@ def test_a_session_stops_when_terraform_did_not_build_what_it_asked_for(
     defaults = asked | {"replay_to": "2014-01", "replay_minutes": "20", "save_version": "",
                         "photo_version": ""}  # fmt: skip
     assert aws.not_as_asked({"asked": {"value": defaults}}, environ) == [
-        "photo_version: asked 'v1-1', Terraform got ''",
+        "photo_version: asked 'v1/2015-12', Terraform got ''",
         "replay_minutes: asked '135', Terraform got '20'",
-        "replay_to: asked '2015-12', Terraform got '2014-01'",
-        "save_version: asked 'v1-2', Terraform got ''",
+        "replay_to: asked '2018-10', Terraform got '2014-01'",
+        "save_version: asked 'v1', Terraform got ''",
     ]
     # A variable the workflow did not set is not compared (a demo from T0 has no photo).
     del environ["TF_VAR_photo_version"]
@@ -924,7 +1012,7 @@ def test_a_session_stops_when_terraform_did_not_build_what_it_asked_for(
         for name, value in environ.items():
             patch.setenv(name, value)
         assert aws.main(["asked", "--outputs", str(outputs)]) == 1
-        assert "not as asked: replay_to: asked '2015-12'" in capsys.readouterr().err
+        assert "not as asked: replay_to: asked '2018-10'" in capsys.readouterr().err
         outputs.write_text(json.dumps({"asked": {"value": only_photo}}))
         assert aws.main(["asked", "--outputs", str(outputs)]) == 0
 
@@ -948,3 +1036,110 @@ def test_a_session_stops_when_terraform_did_not_build_what_it_asked_for(
         assert (
             lines[1] == "uv run --frozen python -m ci.aws asked --outputs infra/system/outputs.json"
         )
+
+
+#: A command substitution on its own line, as the whole value of a variable: its failure
+#: fails the step (bash -e), unlike one inside the arguments of a command (E-111).
+ASSIGNED = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*="\$\([^()]*(\([^()]*\)[^()]*)*\)"$')
+
+
+# T43.17 (E-111): a value handed to a later step or job never hides a failure.
+def test_a_value_handed_to_a_later_step_is_never_the_output_of_a_failure_lost_in_an_echo() -> None:
+    # Why: GitHub runs each step with bash -e, which stops on a failed assignment and not
+    # on a failure inside the arguments of echo.
+    def runs(script: str) -> bool:
+        done = subprocess.run(["bash", "-e", "-c", script], capture_output=True, check=False)
+        return done.returncode == 0
+
+    assert runs('echo "state=$(false)"; true')
+    assert not runs('state="$(false)"; echo "state=$state"')
+
+    checked, wrong = 0, []
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        for name, job in _load(path.name)["jobs"].items():
+            for step in job.get("steps", []):
+                script = step.get("run", "")
+                if "GITHUB_OUTPUT" not in script and "GITHUB_ENV" not in script:
+                    continue
+                checked += 1
+                for line in script.splitlines():
+                    text = line.strip()
+                    if re.search(r"\$\((?!\()", text) and not ASSIGNED.match(text):
+                        wrong.append(f"{path.name} {name}: {text}")
+    assert checked >= 6, "the steps that hand values on are found"
+    assert wrong == [], "\n".join(wrong)
+
+
+#: Values each variable of the system may take in a session that builds, to read the
+#: commands of its tasks as ECS runs them.
+SAMPLE = {"save_version": "v42", "photo_version": "v41/2016-07", "replay_to": "2018-10",
+          "replay_minutes": "30"}  # fmt: skip
+
+
+def _commands() -> dict[str, list[str]]:
+    """The command of each one-off task of the system, with sample values in place of its
+    variables, from services.tf."""
+    text = (ROOT / "infra" / "system" / "services.tf").read_text()
+    found = {}
+    for name, body in re.findall(r"^      (\w+) = \{\n(.*?)^      \}", text, re.M | re.S):
+        command = re.search(r"command = \[(.*?)\]\n", body, re.S)
+        if not command or name not in {"migrate", "replay", "restore", "build"}:
+            continue
+        words = []
+        for word in re.findall(r'"[^"]*"|tostring\([^)]*\)|var\.\w+', command[1]):
+            if word.startswith("tostring("):
+                (variable, factor) = re.fullmatch(r"tostring\(var\.(\w+) \* (\d+)\)", word).groups()  # type: ignore[union-attr]
+                words.append(str(int(SAMPLE[variable]) * int(factor)))
+            elif word.startswith("var."):
+                words.append(SAMPLE[word.removeprefix("var.")])
+            else:
+                words.append(re.sub(r"\$\{var\.(\w+)\}", lambda m: SAMPLE[m[1]], word[1:-1]))
+        found[name] = words
+    return found
+
+
+# T43.16 (E-106, E-107): what Terraform asks a task to run is what its code understands,
+# and every deployment of Prefect asked for by name is one the clock serves.
+def test_every_one_off_task_runs_a_command_its_code_parses_and_a_deployment_that_exists() -> None:
+    from credit_risk import flows, migrate
+    from credit_risk.simulator import build, clock, golden
+
+    commands = _commands()
+    assert set(commands) == {"migrate", "replay", "restore", "build"}
+    # Each python command is parsed by the parser of its module, as the task would.
+    assert commands["migrate"] == ["python", "-m", "credit_risk.migrate"]
+    assert callable(migrate.main)
+    args = build.parser().parse_args(commands["build"][3:])
+    assert commands["build"][:3] == ["python", "-m", "credit_risk.simulator.build"]
+    assert (args.version, args.final) == ("v42", "2018-10")
+    assert (args.every_minutes, args.month_limit_minutes) == (90, 120)  # the defaults
+    args = golden.parser().parse_args(commands["restore"][3:])
+    assert commands["restore"][:3] == ["python", "-m", "credit_risk.simulator.golden"]
+    assert (args.command, args.version) == ("restore", "v41/2016-07")
+    # The replay is Prefect's own command line: every option it is given exists.
+    replay = commands["replay"]
+    assert replay[:3] == ["prefect", "deployment", "run"]
+    assert replay[4:] == ["--param", "until=2018-10", "--watch", "--watch-timeout", "1800"]
+    prefect = Path(sys.executable).parent / "prefect"
+    # Without colours: CI sets FORCE_COLOR, and its escape codes stick to each option.
+    plain = {k: v for k, v in os.environ.items() if k != "FORCE_COLOR"} | {"NO_COLOR": "1"}
+    usage = subprocess.run([str(prefect), "deployment", "run", "--help"], capture_output=True,
+                           text=True, check=True, env=plain).stdout  # fmt: skip
+    usage = re.sub(r"\x1b\[[0-9;]*m", "", usage)
+    for option in ("--param", "--watch", "--watch-timeout"):
+        assert re.search(rf"(^|\s){re.escape(option)}(\s|$)", usage, re.M), option
+
+    # Every deployment named anywhere is one the clock or the worker serves.
+    served = {f"{d.flow_name}/{d.name}" for d in clock.deployments()}
+    assert served == {"advance/advance", "replay/replay"}
+    served.add(f"{flows.monthly.name}/{flows.FLOW}")
+    named = {replay[3], build.REPLAY}
+    for path in (ROOT / "infra" / "system" / "services.tf", ROOT / "docker-compose.yml"):
+        text = path.read_text()
+        for health in re.findall(r"for d in \(([^)]*)\)", text):
+            named |= set(re.findall(r"'([^']+)'", health))
+        named |= set(re.findall(r"/deployments/name/([\w-]+/[\w-]+)'", text))
+    makefile = (ROOT / "Makefile").read_text()
+    named |= set(re.findall(r"prefect deployment run (\S+)", makefile))
+    assert named <= served, named - served
+    assert named == served, "the healthchecks wait for every deployment served"

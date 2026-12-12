@@ -60,7 +60,7 @@ from psycopg import sql
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from credit_risk import alerts, buy_rule, files, level, pipeline, registry, thresholds
+from credit_risk import alerts, buy_rule, files, level, logs, pipeline, registry, thresholds
 from credit_risk.files import Mirror
 from credit_risk.ingest import catch_up
 from credit_risk.monitoring import alerting, ladder
@@ -735,7 +735,7 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - thin comm
     parser.add_argument("action", choices=["run", "serve", "server"])
     parser.add_argument("period", nargs="?", help="YYYY-MM (run)")
     args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    logs.setup()
     if args.action == "server":
         server()
     elif args.action == "serve":

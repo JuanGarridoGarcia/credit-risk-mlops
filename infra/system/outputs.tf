@@ -9,7 +9,7 @@ output "cluster" {
 }
 
 output "one_off_tasks" {
-  description = "Task definitions run once by aws-up: the migrations, then the replay up to T0."
+  description = "Task definitions run once by the workflows: the restore, the migrations, the replay of a demo, the build of the photo."
   value       = { for name in keys(local.one_off) : name => aws_ecs_task_definition.task[name].arn }
 }
 

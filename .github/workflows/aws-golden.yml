@@ -1,15 +1,17 @@
-# Build the photo of the system (step 7.2, D-191, D-199 to D-203, D-206): by hand, from
-# main only, about 20 hours of AWS. Five chained sessions, one per year: the first starts
-# from T0, each of the others restores the photo of the one before; each replays its year,
-# saves its own photo and is destroyed (aws-session.yml). The pointer moves to the last
-# photo, of 2018-10, only once the five ended well, and then the old photos are pruned.
-# A failed chunk can be run again ("Re-run failed jobs"): the version is the run's, and
-# the photo it starts from is never written (D-206).
+# Build the photo of the system (step 7.2, D-191, D-199, D-203, D-214 to D-220): by hand,
+# from main only, about 10 hours of AWS (20 at most). One long session lives the world
+# from T0 up to 2018-10: the task build, inside AWS, asks the clock for one month at a
+# time, saves a checkpoint every 90 minutes of work and the photo at the end (D-214,
+# D-216). The jobs of GitHub only start it, watch it a few hours each (a job lasts 6 at
+# most) and destroy everything at the end, whatever happened. The pointer moves to the new
+# photo only once it is whole, and then the old photos are pruned.
 #
 # It asks for the word "build", and refuses to build again for the commit of the current
-# photo unless forced (T46.9). The system is off between chunks; the shared group keeps
-# every other workflow of the system waiting, aws-ttl included, so each chunk lasts at most
-# its 6 hours and the kill switch stops it at their end (D-197, E-099).
+# photo unless forced, and refuses a second attempt of the same run (T46.9). A build that
+# failed goes on in a new run that resumes from its newest whole checkpoint, made with the
+# same commit, within the 7 days the checkpoints last (D-217, D-220). The shared group
+# keeps every other workflow of the system waiting, aws-ttl included; the kill switch
+# stops the session at its end, 20 hours after it started, if nothing else did (D-218).
 
 name: AWS golden
 
@@ -17,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: "Write build: it runs about 20 hours of AWS"
+        description: "Write build: it runs about 10 hours of AWS, 20 at most"
         required: true
         default: ""
       force:
@@ -26,6 +28,10 @@ on:
         default: false
       image_tag:
         description: "Images to run: sha- and the commit of main that published them (empty: this commit)"
+        required: false
+        default: ""
+      resume:
+        description: "The number of a run that failed, to go on from its newest checkpoint (empty: from T0)"
         required: false
         default: ""
 
@@ -50,10 +56,14 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    outputs:
+      photo: ${{ steps.resume.outputs.photo }}
     env:
       CONFIRM: ${{ inputs.confirm }}
       FORCE: ${{ inputs.force }}
       IMAGE_TAG: ${{ inputs.image_tag }}
+      RESUME: ${{ inputs.resume }}
+      ATTEMPT: ${{ github.run_attempt }}
       BUCKET: credit-risk-data-${{ vars.AWS_ACCOUNT_ID }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -62,18 +72,32 @@ jobs:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
       - run: uv sync --frozen
-      - name: Asked for with the word build, before anything is asked of AWS
-        run: uv run --frozen python -m ci.aws may-build --confirm "$CONFIRM" --force true --pointer none --commit "${GITHUB_SHA::7}"
+      - name: Asked for with the word build, as the first attempt, before anything is asked of AWS
+        run: uv run --frozen python -m ci.aws may-build --confirm "$CONFIRM" --force true --pointer none --commit "${GITHUB_SHA::7}" --attempt "$ATTEMPT"
       - name: Not again for the commit of the current photo, unless forced
         run: |
           . ci/aws-token.sh
           # Empty when there is no photo yet; any other failure to read it stops the build.
           uv run --frozen python -m credit_risk.simulator.golden pointer --bucket "$BUCKET" > current.json
           tag="${IMAGE_TAG:-sha-${GITHUB_SHA::7}}"
-          uv run --frozen python -m ci.aws may-build --confirm "$CONFIRM" --force "$FORCE" --pointer current.json --commit "${tag#sha-}"
+          uv run --frozen python -m ci.aws may-build --confirm "$CONFIRM" --force "$FORCE" --pointer current.json --commit "${tag#sha-}" --attempt "$ATTEMPT"
+      # A build that resumes starts from the newest whole checkpoint of the run it names,
+      # made with the commit of these images (D-220, T46.15).
+      - name: The checkpoint to resume from, if any
+        id: resume
+        run: |
+          if [ -z "$RESUME" ]; then
+            echo "photo=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          . ci/aws-token.sh
+          tag="${IMAGE_TAG:-sha-${GITHUB_SHA::7}}"
+          uv run --frozen python -m credit_risk.simulator.golden resume-point --bucket "$BUCKET" --run "$RESUME" --commit "${tag#sha-}" > point.json
+          photo="$(jq -r .version point.json)"
+          echo "photo=$photo" >> "$GITHUB_OUTPUT"
 
-  year-2014:
-    name: 2014 (from T0)
+  start:
+    name: start (create, restore, wait, start the build)
     needs: check
     if: github.ref == 'refs/heads/main'
     permissions:
@@ -83,89 +107,204 @@ jobs:
       issues: write
     uses: ./.github/workflows/aws-session.yml
     with:
-      session: gh-${{ github.run_id }}-${{ github.run_attempt }}-1
-      hours: "6"
+      session: gh-${{ github.run_id }}
+      hours: "20"
       image_tag: ${{ inputs.image_tag }}
-      photo: ""
-      replay_to: 2014-12
-      save_version: v${{ github.run_id }}-1
-
-  year-2015:
-    name: 2015
-    needs: year-2014
-    if: github.ref == 'refs/heads/main'
-    permissions:
-      contents: read
-      id-token: write
-      actions: read
-      issues: write
-    uses: ./.github/workflows/aws-session.yml
-    with:
-      session: gh-${{ github.run_id }}-${{ github.run_attempt }}-2
-      hours: "6"
-      image_tag: ${{ inputs.image_tag }}
-      photo: v${{ github.run_id }}-1
-      replay_to: 2015-12
-      save_version: v${{ github.run_id }}-2
-
-  year-2016:
-    name: 2016
-    needs: year-2015
-    if: github.ref == 'refs/heads/main'
-    permissions:
-      contents: read
-      id-token: write
-      actions: read
-      issues: write
-    uses: ./.github/workflows/aws-session.yml
-    with:
-      session: gh-${{ github.run_id }}-${{ github.run_attempt }}-3
-      hours: "6"
-      image_tag: ${{ inputs.image_tag }}
-      photo: v${{ github.run_id }}-2
-      replay_to: 2016-12
-      save_version: v${{ github.run_id }}-3
-
-  year-2017:
-    name: 2017
-    needs: year-2016
-    if: github.ref == 'refs/heads/main'
-    permissions:
-      contents: read
-      id-token: write
-      actions: read
-      issues: write
-    uses: ./.github/workflows/aws-session.yml
-    with:
-      session: gh-${{ github.run_id }}-${{ github.run_attempt }}-4
-      hours: "6"
-      image_tag: ${{ inputs.image_tag }}
-      photo: v${{ github.run_id }}-3
-      replay_to: 2017-12
-      save_version: v${{ github.run_id }}-4
-
-  # Up to 2018-10: the October retraining is inside the photo (D-199).
-  year-2018:
-    name: 2018 (up to October)
-    needs: year-2017
-    if: github.ref == 'refs/heads/main'
-    permissions:
-      contents: read
-      id-token: write
-      actions: read
-      issues: write
-    uses: ./.github/workflows/aws-session.yml
-    with:
-      session: gh-${{ github.run_id }}-${{ github.run_attempt }}-5
-      hours: "6"
-      image_tag: ${{ inputs.image_tag }}
-      photo: v${{ github.run_id }}-4
+      photo: ${{ needs.check.outputs.photo }}
       replay_to: 2018-10
       save_version: v${{ github.run_id }}
 
+  # Each watches the build for a little under 6 hours and hands it to the next; four of
+  # them cover the 20 hours of the session (T46.7). Once the build ended, the rest pass at
+  # once. A build that fails, or stops moving, fails the job (T46.18).
+  watch-1:
+    name: watch (hours 0 to 6)
+    needs: start
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      state: ${{ steps.watch.outputs.state }}
+    env:
+      TASK: ${{ needs.start.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Watch the build
+        id: watch
+        timeout-minutes: 340
+        # An assignment, so a watch that fails fails the step: inside the echo its failure
+        # would be lost and the build left on, unwatched (E-111).
+        run: |
+          . ci/aws-token.sh
+          state="$(uv run --frozen python -m ci.aws watch --task "$TASK" --minutes 330)"
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+
+  watch-2:
+    name: watch (hours 6 to 12)
+    needs: [start, watch-1]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      state: ${{ steps.watch.outputs.state || needs.watch-1.outputs.state }}
+    env:
+      TASK: ${{ needs.start.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.watch-1.outputs.state != 'done'
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: needs.watch-1.outputs.state != 'done'
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --frozen
+        if: needs.watch-1.outputs.state != 'done'
+      - name: Watch the build
+        id: watch
+        if: needs.watch-1.outputs.state != 'done'
+        timeout-minutes: 340
+        # An assignment, so a watch that fails fails the step: inside the echo its failure
+        # would be lost and the build left on, unwatched (E-111).
+        run: |
+          . ci/aws-token.sh
+          state="$(uv run --frozen python -m ci.aws watch --task "$TASK" --minutes 330)"
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+
+  watch-3:
+    name: watch (hours 12 to 18)
+    needs: [start, watch-2]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      state: ${{ steps.watch.outputs.state || needs.watch-2.outputs.state }}
+    env:
+      TASK: ${{ needs.start.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.watch-2.outputs.state != 'done'
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: needs.watch-2.outputs.state != 'done'
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --frozen
+        if: needs.watch-2.outputs.state != 'done'
+      - name: Watch the build
+        id: watch
+        if: needs.watch-2.outputs.state != 'done'
+        timeout-minutes: 340
+        # An assignment, so a watch that fails fails the step: inside the echo its failure
+        # would be lost and the build left on, unwatched (E-111).
+        run: |
+          . ci/aws-token.sh
+          state="$(uv run --frozen python -m ci.aws watch --task "$TASK" --minutes 330)"
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+
+  # The last one fails if the build still runs at its end: by then the session is at its
+  # 20 hours, and the kill switch stops it (D-218).
+  watch-4:
+    name: watch (hours 18 to 20)
+    needs: [start, watch-3]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TASK: ${{ needs.start.outputs.build }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.watch-3.outputs.state != 'done'
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        if: needs.watch-3.outputs.state != 'done'
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --frozen
+        if: needs.watch-3.outputs.state != 'done'
+      - name: Watch the build
+        if: needs.watch-3.outputs.state != 'done'
+        timeout-minutes: 340
+        run: |
+          . ci/aws-token.sh
+          state="$(uv run --frozen python -m ci.aws watch --task "$TASK" --minutes 330)"
+          if [ "$state" != done ]; then
+            echo "::error::the build still runs at the end of its watch: the session is over"
+            exit 1
+          fi
+
+  # Whatever happened, once the check passed: what failed is written down, the times of
+  # each month and photo too, and everything is destroyed (E-078, E-101).
+  end:
+    name: end (destroy everything)
+    needs: [check, start, watch-1, watch-2, watch-3, watch-4]
+    if: always() && needs.check.result == 'success' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    # Every step at its limit, the destroy included, fits in the job (T46.7).
+    timeout-minutes: 80
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    env:
+      STATE: s3://credit-risk-tfstate-${{ vars.AWS_ACCOUNT_ID }}/system
+      FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        timeout-minutes: 3
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --frozen
+        timeout-minutes: 5
+      # The destroy deletes the logs and the tasks: what they say is written here first
+      # (E-101). None of this ever stops the destroy.
+      - name: What the services said before the failure
+        if: env.FAILED == 'true'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          . ci/aws-token.sh && make aws-system-outputs
+          . ci/aws-token.sh && uv run --frozen python -m ci.aws diagnose --outputs infra/system/outputs.json
+      - name: How long each month and photo took
+        continue-on-error: true
+        timeout-minutes: 2
+        run: . ci/aws-token.sh && uv run --frozen python -m ci.aws timings --service build
+      - name: Destroy everything this run made
+        timeout-minutes: 45
+        run: |
+          . ci/aws-token.sh && aws s3 rm "$STATE/terraform.tfstate.tflock"
+          . ci/aws-token.sh && make aws-system-destroy
+          . ci/aws-token.sh && uv run --frozen python -m ci.aws sweep
+          . ci/aws-token.sh && aws s3 rm "$STATE/session.json"
+      - name: Tell the owner
+        if: failure() || cancelled() || env.FAILED == 'true'
+        timeout-minutes: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ci/aws-alert.sh
+
   promote:
     name: promote (the demos start from the new photo)
-    needs: year-2018
+    needs: [end, watch-1, watch-2, watch-3, watch-4]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30

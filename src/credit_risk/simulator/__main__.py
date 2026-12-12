@@ -1,10 +1,10 @@
 """Command line: ``python -m credit_risk.simulator --until 2014-01``."""
 
 import argparse
-import logging
 from datetime import date
 from pathlib import Path
 
+from credit_risk import logs
 from credit_risk.simulator.publish import load_prepared, publish
 
 
@@ -22,7 +22,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--landing", type=Path, default=Path("data/landing"))
     parser.add_argument("--cache", type=Path, default=Path("data/simulator"))
     args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    logs.setup()
     prepared = load_prepared(args.source, args.cache)
     publish(prepared, args.landing, args.until)
 

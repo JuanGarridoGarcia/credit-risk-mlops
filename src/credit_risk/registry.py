@@ -34,7 +34,7 @@ import polars as pl
 from mlflow import MlflowClient
 from mlflow.exceptions import MlflowException
 
-from credit_risk import alerts, battery
+from credit_risk import alerts, battery, logs
 from credit_risk.compare import (
     LGD_MARGINS,
     PD_MARGINS,
@@ -425,7 +425,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("action", choices=["rollback", "champion"])
     parser.add_argument("model", choices=["pd", "lgd"])
     args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    logs.setup()
     if args.action == "rollback":
         current, previous = rollback(
             args.model, notify=lambda c, p: alerts.record(alerts.rolled_back(args.model, c, p))

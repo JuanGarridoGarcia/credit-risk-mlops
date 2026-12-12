@@ -28,8 +28,9 @@ class LocalS3:
 
     def objects(self) -> list[str]:
         client = boto3.client("s3", endpoint_url=self.endpoint, region_name="eu-north-1")
-        found = client.list_objects_v2(Bucket=self.bucket).get("Contents", [])
-        return sorted(item["Key"] for item in found)
+        # Every page: one listing stops at 1,000 keys, and a photo alone has more.
+        pages = client.get_paginator("list_objects_v2").paginate(Bucket=self.bucket)
+        return sorted(item["Key"] for page in pages for item in page.get("Contents", []))
 
 
 @contextmanager

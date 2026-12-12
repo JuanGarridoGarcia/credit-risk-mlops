@@ -31,7 +31,7 @@ TFLINT := $(TF_RUN) -e TFLINT_PLUGIN_DIR=/infra/.tflint.d/plugins -e GITHUB_TOKE
 # Loads .env into the environment of a recipe line (the Python settings read it from there).
 LOAD_ENV := set -a && . ./.env && set +a
 
-.PHONY: help install lint format test build test-image up down test-integration test-e2e test-reproducibility infra-check infra-drift aws-check aws-data aws-system-apply aws-system-destroy clean audit check data synthetic publish test-data migrate ingest snapshot diff-cover coverage notebooks train advance replay rollback exam exam-level exam-level-report calibrate features business-value
+.PHONY: help install lint format test build test-image up down test-integration test-e2e test-reproducibility infra-check infra-drift aws-check aws-data aws-system-apply aws-system-outputs aws-system-destroy clean audit check data synthetic publish test-data migrate ingest snapshot diff-cover coverage notebooks train advance replay rollback exam exam-level exam-level-report calibrate features business-value
 
 help: ## List the available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -203,6 +203,10 @@ aws-data: aws-check ## Create or update the data bucket in AWS (D-189); run by t
 aws-system-apply: aws-check ## Create or update the system in AWS (TF_VAR_session, TF_VAR_expires_at, TF_VAR_image_tag, TF_VAR_services_running); its outputs go to infra/system/outputs.json
 	STACK=system && $(TF_AWS) $(TF_INIT_AWS)
 	STACK=system && $(TF_AWS) apply -input=false -auto-approve
+	STACK=system && $(TF_AWS) output -json > infra/system/outputs.json
+
+aws-system-outputs: aws-check ## Read the outputs of the system in AWS into infra/system/outputs.json, changing nothing (aws-golden, after a build)
+	STACK=system && $(TF_AWS) $(TF_INIT_AWS)
 	STACK=system && $(TF_AWS) output -json > infra/system/outputs.json
 
 aws-system-destroy: aws-check ## Destroy the system in AWS, never the data (T43.4); nothing to do if its state is empty

@@ -3,7 +3,7 @@
 
 locals {
   # A session that starts from a photo restores it before anything else; a session that
-  # saves one is a chunk of a build (D-202, D-204).
+  # builds one runs the task build (D-204, D-214).
   restoring = var.photo_version != ""
   building  = var.save_version != ""
 
@@ -53,7 +53,7 @@ locals {
   # Size of each task: 3.5 vCPU and 8.5 GB in all (T42.8). The clock runs the monthly flow
   # in its own process, training included (E-056), so it has the most memory. While a
   # photo is built it has the 4 vCPU and 8 GB the training was measured with (4 threads,
-  # D-205): with 1 vCPU a year would not fit in a chunk.
+  # D-205): with 1 vCPU the months of 2018 would not end within their 2 hours (D-219).
   services = {
     api = {
       image   = local.images.serve
@@ -167,7 +167,8 @@ locals {
 
   # Tasks run once by the workflows, not services: the photo restored before anything
   # else, the migrations before any service starts (on top of the photo, D-203), the
-  # replay of the world once everything runs, and the photo saved at the end of a chunk.
+  # replay of the world once everything runs, and in a session that builds the photo, the
+  # task that lives the world month by month and saves its checkpoints and the photo.
   one_off = merge(
     {
       migrate = {
@@ -209,18 +210,24 @@ locals {
         health  = null
       }
     } : {},
+    # 1 vCPU and 2 GB for all of the build: the photos (pg_dump and its compression)
+    # need them, and the whole system waits while one is taken (D-214).
     local.building ? {
-      save = {
+      build = {
         image   = local.images.train
-        command = ["python", "-m", "credit_risk.simulator.golden", "save", "--version", var.save_version]
+        command = ["python", "-m", "credit_risk.simulator.build", "--version", var.save_version, "--final", var.replay_to]
         cpu     = 1024
         memory  = 2048
-        role    = "save"
+        role    = "build"
         env = merge(local.golden, {
-          # The share of its storage the databases may fill (T46.10), and the commit the
-          # photo was made with (D-203).
+          # The share of its storage the databases may fill (T46.10), the commit the
+          # photo is made with (D-203), the checkpoint it resumes from (D-220), where it
+          # asks for each month and where an empty clock starts.
           DB_STORAGE_GB      = tostring(aws_db_instance.main.allocated_storage)
           CREDIT_RISK_COMMIT = trimprefix(var.image_tag, "sha-")
+          RESUMED_FROM       = var.photo_version
+          PREFECT_API_URL    = local.url.prefect
+          SIM_T0             = var.sim_t0
         })
         secrets = local.postgres_password
         health  = null

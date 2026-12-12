@@ -30,6 +30,7 @@ from typing import Any, Final
 import psycopg
 from psycopg import Connection
 
+from credit_risk import logs
 from credit_risk.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -109,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - the workfl
     parser.add_argument("--reference", type=Path, default=REFERENCE)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    logs.setup()
     with psycopg.connect(Settings().postgres_conninfo()) as conn:
         found = take(conn)
     return record(found, args.reference, args.out)

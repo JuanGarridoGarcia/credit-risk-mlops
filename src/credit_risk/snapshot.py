@@ -34,6 +34,7 @@ import polars as pl
 import psycopg
 from psycopg import sql
 
+from credit_risk import logs
 from credit_risk.cleaning import DTYPES, LISTING_RULES, OUTCOME_RULES
 from credit_risk.contracts import LISTING_COLUMNS, OUTCOME_COLUMNS
 from credit_risk.ingest import file_sha256
@@ -371,7 +372,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("cutoff", nargs="?", help="YYYY-MM (build)")
     parser.add_argument("--root", type=Path, default=ROOT)
     args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    logs.setup()
     with psycopg.connect(Settings().postgres_conninfo(), autocommit=True) as conn:
         if args.action == "build":
             if args.cutoff is None:

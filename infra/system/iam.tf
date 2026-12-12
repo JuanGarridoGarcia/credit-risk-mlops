@@ -66,34 +66,45 @@ resource "aws_iam_role_policy" "execution" {
 
 # The roles of the tasks themselves. The API, Prefect, Grafana, the migrations and the
 # replay have none: they touch nothing of AWS. No service can read or write a photo: only
-# the task that restores one reads it, and only the task that saves one writes it (D-201).
+# the task that restores one reads it, and only the task that builds one writes it, and
+# never deletes anything (D-201, D-214, T46.4).
 locals {
+  # Where the photo a session starts from lives: a photo under golden/, the checkpoint of
+  # a build that resumes under checkpoints/ (D-216, D-220).
+  photo_prefix = length(regexall("/", var.photo_version)) > 0 ? "checkpoints/${var.photo_version}" : "golden/${var.photo_version}"
+
   task_roles = merge(
     {
       # The worker and the clock: read the source and the prepared copy, keep the prepared
       # copy if it is missing, and read and write the files of their own session.
       flow = {
-        read  = ["raw/*", "simulator/*", "sessions/${var.session}/*"]
-        write = ["simulator/*", "sessions/${var.session}/*"]
+        read   = ["raw/*", "simulator/*", "sessions/${var.session}/*"]
+        write  = ["simulator/*", "sessions/${var.session}/*"]
+        delete = ["simulator/*", "sessions/${var.session}/*"]
       }
       # MLflow: the artefacts of the models of this session.
       mlflow = {
-        read  = ["sessions/${var.session}/mlflow/*"]
-        write = ["sessions/${var.session}/mlflow/*"]
+        read   = ["sessions/${var.session}/mlflow/*"]
+        write  = ["sessions/${var.session}/mlflow/*"]
+        delete = ["sessions/${var.session}/mlflow/*"]
       }
     },
     # Restore: reads the photo it was given, and fills the folder of its session.
     local.restoring ? {
       restore = {
-        read  = ["golden/${var.photo_version}/*", "sessions/${var.session}/*"]
-        write = ["sessions/${var.session}/*"]
+        read   = ["${local.photo_prefix}/*", "sessions/${var.session}/*"]
+        write  = ["sessions/${var.session}/*"]
+        delete = ["sessions/${var.session}/*"]
       }
     } : {},
-    # Save: reads the folder of its session, and writes only the photo it was given.
+    # Build: reads the folder of its session and writes only its own checkpoints and its
+    # photo, which it reads back to check them whole. A photo is written once, so it
+    # deletes nothing (T46.3).
     local.building ? {
-      save = {
-        read  = ["sessions/${var.session}/*", "golden/${var.save_version}/*"]
-        write = ["golden/${var.save_version}/*"]
+      build = {
+        read   = ["sessions/${var.session}/*", "checkpoints/${var.save_version}/*", "golden/${var.save_version}/*"]
+        write  = ["checkpoints/${var.save_version}/*", "golden/${var.save_version}/*"]
+        delete = []
       }
     } : {},
   )
@@ -116,26 +127,36 @@ resource "aws_iam_role_policy" "task" {
 
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
-      {
-        Sid       = "List"
-        Effect    = "Allow"
-        Action    = "s3:ListBucket"
-        Resource  = data.aws_s3_bucket.data.arn
-        Condition = { StringLike = { "s3:prefix" = concat(each.value.read, [for p in each.value.read : trimsuffix(p, "*")]) } }
-      },
-      {
-        Sid      = "Read"
-        Effect   = "Allow"
-        Action   = "s3:GetObject"
-        Resource = [for p in each.value.read : "${data.aws_s3_bucket.data.arn}/${p}"]
-      },
-      {
-        Sid      = "Write"
-        Effect   = "Allow"
-        Action   = ["s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"]
-        Resource = [for p in each.value.write : "${data.aws_s3_bucket.data.arn}/${p}"]
-      },
-    ]
+    Statement = concat(
+      [
+        {
+          Sid       = "List"
+          Effect    = "Allow"
+          Action    = "s3:ListBucket"
+          Resource  = data.aws_s3_bucket.data.arn
+          Condition = { StringLike = { "s3:prefix" = concat(each.value.read, [for p in each.value.read : trimsuffix(p, "*")]) } }
+        },
+        {
+          Sid      = "Read"
+          Effect   = "Allow"
+          Action   = "s3:GetObject"
+          Resource = [for p in each.value.read : "${data.aws_s3_bucket.data.arn}/${p}"]
+        },
+        {
+          Sid      = "Write"
+          Effect   = "Allow"
+          Action   = ["s3:PutObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"]
+          Resource = [for p in each.value.write : "${data.aws_s3_bucket.data.arn}/${p}"]
+        },
+      ],
+      length(each.value.delete) > 0 ? [
+        {
+          Sid      = "Delete"
+          Effect   = "Allow"
+          Action   = "s3:DeleteObject"
+          Resource = [for p in each.value.delete : "${data.aws_s3_bucket.data.arn}/${p}"]
+        },
+      ] : [],
+    )
   })
 }

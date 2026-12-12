@@ -75,29 +75,29 @@ variable "sim_t0" {
 }
 
 variable "photo_version" {
-  description = "The photo the session starts from (D-204): a version under golden/ in the data bucket, or empty to start from T0."
+  description = "The photo the session starts from (D-204): a version under golden/ in the data bucket, a checkpoint under checkpoints/ for a build that resumes (D-220), or empty to start from T0."
   type        = string
   default     = ""
 
   validation {
-    condition     = can(regex("^(v[0-9]{1,20}(-[1-4])?)?$", var.photo_version))
-    error_message = "A version is v and the id of the run that built it, and -1 to -4 for a chunk before the last (D-206), or empty."
+    condition     = can(regex("^(v[0-9]{1,20}(/[0-9]{4}-(0[1-9]|1[0-2]))?)?$", var.photo_version))
+    error_message = "A version is v and the id of the run that built it; a checkpoint, that and /YYYY-MM (D-216); or empty."
   }
 }
 
 variable "save_version" {
-  description = "The photo this session saves at its end, a chunk of a build (D-202), or empty for a session that saves nothing."
+  description = "The photo this session builds (D-214): a session that builds runs the task build, with its checkpoints; empty for a demo, which saves nothing."
   type        = string
   default     = ""
 
   validation {
-    condition     = can(regex("^(v[0-9]{1,20}(-[1-4])?)?$", var.save_version))
-    error_message = "A version is v and the id of the run that builds it, and -1 to -4 for a chunk before the last (D-206), or empty."
+    condition     = can(regex("^(v[0-9]{1,20})?$", var.save_version))
+    error_message = "A version is v and the id of the run that builds it, or empty."
   }
 }
 
 variable "replay_to" {
-  description = "The month the replay of the session reaches (YYYY-MM): T0 for a session from T0, the end of its year for a chunk of a build."
+  description = "The month the session reaches (YYYY-MM): T0 for a demo from T0 (its replay), the last month of the photo for a build (D-199)."
   type        = string
   default     = "2014-01"
 
@@ -108,7 +108,7 @@ variable "replay_to" {
 }
 
 variable "replay_minutes" {
-  description = "How long the replay may take before the session gives up (D-202): minutes for T0, about two hours for a year."
+  description = "How long the replay of a demo may take before the session gives up (E-105); a build gives up month by month instead (D-219)."
   type        = number
   default     = 20
 

@@ -5,6 +5,8 @@ locals {
   # How long the files of a session are kept after it is turned off: long enough to look
   # at them the next day, short enough to cost nothing (D-189).
   session_days = 2
+  # How long the checkpoints of a build are kept (D-217).
+  checkpoint_days = 7
 }
 
 provider "aws" {

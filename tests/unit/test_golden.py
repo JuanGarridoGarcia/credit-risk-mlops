@@ -1,7 +1,9 @@
 """T46.3, T46.4, T46.8 and T46.10: the photo of the system (D-200 to D-204), approved by
-Juan on 2026-12-01. S3 is moto's, in this process; Postgres is a fake that records what
-it was asked, since what Postgres does with a dump is T46.1 and T46.2."""
+Juan on 2026-12-01, and T46.15, resuming a build from its checkpoint (D-220), approved on
+2026-12-12. S3 is moto's, in this process; Postgres is a fake that records what it was
+asked, since what Postgres does with a dump is T46.1 and T46.2."""
 
+import re
 from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -71,8 +73,8 @@ def _put(s3: Any, key: str, body: str = "x") -> None:
 
 def _keys(s3: Any, prefix: str = "") -> dict[str, str]:
     """Every object under ``prefix`` with its ETag (its content, for small objects)."""
-    found = s3.list_objects_v2(Bucket=BUCKET, Prefix=prefix).get("Contents", [])
-    return {item["Key"]: item["ETag"] for item in found}
+    pages = s3.get_paginator("list_objects_v2").paginate(Bucket=BUCKET, Prefix=prefix)
+    return {item["Key"]: item["ETag"] for page in pages for item in page.get("Contents", [])}
 
 
 def _session(s3: Any, name: str = "gh-1") -> None:
@@ -111,19 +113,38 @@ def test_a_photo_is_whole_only_once_its_manifest_is_written_last(s3: Any, tmp_pa
     assert sorted(manifest.files) == sorted(
         k.removeprefix("sessions/gh-1/") for k in _keys(s3, "sessions/gh-1/")
     )
-    # The next chunk saves the same version again and is cut halfway, after its dumps
-    # and files: the version has no manifest, so it is no photo at all.
+    # The next photo is cut halfway, after its dumps and files: it has no manifest, so it
+    # is no photo at all.
     db.clock, db.fail_size = "2015-12", True
     with pytest.raises(RuntimeError):
-        _save(s3, db, "v1", tmp_path)
-    assert "golden/v1/db/mlflow.dump" in _keys(s3, "golden/v1/")
+        _save(s3, db, "v2", tmp_path)
+    assert "golden/v2/db/mlflow.dump" in _keys(s3, "golden/v2/")
     with pytest.raises(GoldenError, match="no manifest"):
-        golden.complete(s3, BUCKET, "v1")
+        golden.complete(s3, BUCKET, "v2")
     target = _empty_target()
     with pytest.raises(GoldenError, match="no manifest"):
-        _restore(s3, target, "v1", tmp_path, f"s3://{BUCKET}/sessions/gh-2")
+        _restore(s3, target, "v2", tmp_path, f"s3://{BUCKET}/sessions/gh-2")
     assert target.done == []
     assert _keys(s3, "sessions/gh-2/") == {}
+
+
+# T46.3 (a photo is written once: the task that builds may not delete, D-214)
+@pytest.mark.parametrize("name", ["v1", "v1/2016-07"])
+def test_a_photo_is_written_once_and_never_over_another(s3: Any, tmp_path: Path, name: str) -> None:
+    _session(s3)
+    _save(s3, FakePostgres("2016-07"), name, tmp_path)
+    before = _keys(s3)
+    # Whole or cut halfway, a photo that holds anything is never written again: the
+    # second save is refused before it dumps, copies or deletes anything.
+    db = FakePostgres("2016-08")
+    with pytest.raises(GoldenError, match="already holds files: a photo is written once"):
+        _save(s3, db, name, tmp_path)
+    assert _keys(s3) == before
+    prefix = golden.version_prefix(name)
+    s3.delete_object(Bucket=BUCKET, Key=f"{prefix}/manifest.json")
+    with pytest.raises(GoldenError, match="already holds files"):
+        _save(s3, db, name, tmp_path)
+    assert not (tmp_path / "work").exists() or list((tmp_path / "work").iterdir()) == []
 
 
 def test_a_photo_that_lacks_a_file_of_its_manifest_is_not_whole(s3: Any, tmp_path: Path) -> None:
@@ -247,17 +268,18 @@ def test_the_pointer_moves_only_to_a_whole_photo_of_the_last_month(s3: Any, tmp_
         golden.promote(s3, BUCKET, "v1")
     with pytest.raises(GoldenError, match="no manifest"):
         golden.promote(s3, BUCKET, "v9")
-    # A chunk before the last never becomes the photo of the demos.
-    _save(s3, FakePostgres("2017-12"), "v2-4", tmp_path)
-    with pytest.raises(GoldenError, match="reaches 2017-12, not 2018-10"):
-        golden.promote(s3, BUCKET, "v2-4")
-    for name in ("current.json", "v1-5", "v1-0", "1", "v", "v1/x", "../raw", "v1-1-1"):
+    # A checkpoint never becomes the photo of the demos, whatever its month; nor do the
+    # names of the chunks of before (D-206), which are names no more.
+    _save(s3, FakePostgres("2018-10"), "v2/2018-10", tmp_path)
+    with pytest.raises(GoldenError, match="not the photo of a build"):
+        golden.promote(s3, BUCKET, "v2/2018-10")
+    for name in ("current.json", "v1-1", "v1-4", "1", "v", "v1/x", "v1/2018-13", "../raw"):
         with pytest.raises(GoldenError, match="not a version"):
             golden.promote(s3, BUCKET, name)
     assert golden.current(s3, BUCKET) is None
-    _save(s3, FakePostgres("2018-10"), "v1", tmp_path)
-    golden.promote(s3, BUCKET, "v1")
-    assert golden.current(s3, BUCKET) == "v1"
+    _save(s3, FakePostgres("2018-10"), "v3", tmp_path)
+    golden.promote(s3, BUCKET, "v3")
+    assert golden.current(s3, BUCKET) == "v3"
 
 
 def test_pruning_keeps_the_current_photo_and_the_one_before_and_deletes_all_of_the_rest(
@@ -270,12 +292,16 @@ def test_pruning_keeps_the_current_photo_and_the_one_before_and_deletes_all_of_t
     for day, version in enumerate(["v1", "v2", "v3", "v4"]):
         _save(s3, FakePostgres("2018-10"), version, tmp_path,
               now=lambda day=day: start + timedelta(days=day))  # fmt: skip
-    # v5: a build that failed in its third chunk. Its first two chunks left whole photos,
-    # newer than every other, that never reached 2018-10 (D-206); its last one, a dump.
-    for chunk, month in ((1, "2014-12"), (2, "2015-12")):
-        _save(s3, FakePostgres(month), f"v5-{chunk}", tmp_path,
-              now=lambda chunk=chunk: start + timedelta(days=9 + chunk))  # fmt: skip
+    # The remains of builds of before (D-206): whole chunks newer than every other, that
+    # never reached 2018-10, and a build that left only a dump.
+    for chunk in (1, 2):
+        for key, body in ((f"golden/v5-{chunk}/manifest.json", "{}"),
+                          (f"golden/v5-{chunk}/db/credit_risk.dump", "rows")):  # fmt: skip
+            _put(s3, key, body)
     _put(s3, "golden/v5/db/credit_risk.dump")
+    # The checkpoints of a build live apart and are no business of pruning (D-217).
+    _save(s3, FakePostgres("2016-07"), "v6/2016-07", tmp_path)
+    checkpoints = _keys(s3, "checkpoints/")
     # v2 is current, v4 the newest other photo of the last month.
     golden.promote(s3, BUCKET, "v2")
     assert golden.prune(s3, BUCKET) == ["v1", "v3", "v5", "v5-1", "v5-2"]
@@ -284,6 +310,7 @@ def test_pruning_keeps_the_current_photo_and_the_one_before_and_deletes_all_of_t
     assert golden.current(s3, BUCKET) == "v2"
     golden.complete(s3, BUCKET, "v2")
     golden.complete(s3, BUCKET, "v4")
+    assert _keys(s3, "checkpoints/") == checkpoints
     # Pruning again changes nothing.
     assert golden.prune(s3, BUCKET) == []
 
@@ -295,10 +322,10 @@ def test_a_build_stops_once_the_databases_fill_more_than_70_percent_of_their_sto
     _session(s3)
     # Exactly 70 %: the photo is saved and the build goes on.
     _save(s3, FakePostgres("2014-12", size=14 * GB), "v1", tmp_path)
-    # Above: the photo is saved (the year is not lost), and the build stops.
+    # Above: the photo is saved (what was lived is not lost), and the build stops.
     with pytest.raises(TooFullError, match="more than 70%"):
-        _save(s3, FakePostgres("2015-12", size=14 * GB + 1), "v1", tmp_path)
-    manifest = golden.complete(s3, BUCKET, "v1")
+        _save(s3, FakePostgres("2015-12", size=14 * GB + 1), "v2", tmp_path)
+    manifest = golden.complete(s3, BUCKET, "v2")
     assert (manifest.month, manifest.database_bytes) == ("2015-12", 14 * GB + 1)
 
 
@@ -380,8 +407,8 @@ def test_the_measurement_downloads_only_the_systems_database_of_a_whole_photo_of
     path.unlink()
 
     # A pointer moved by hand to a photo of another month is refused.
-    _save(s3, FakePostgres("2017-12"), "v2-4", tmp_path)
-    _put(s3, golden.CURRENT, '{"version": "v2-4", "commit": "c", "month": "2017-12"}')
+    _save(s3, FakePostgres("2017-12"), "v2", tmp_path)
+    _put(s3, golden.CURRENT, '{"version": "v2", "commit": "c", "month": "2017-12"}')
     with pytest.raises(GoldenError, match="reaches 2017-12, not 2018-10"):
         golden.download_system(s3, BUCKET, work)
     # A photo without the system's own database is refused.
@@ -395,3 +422,112 @@ def test_the_measurement_downloads_only_the_systems_database_of_a_whole_photo_of
     with pytest.raises(GoldenError, match="does not match its manifest"):
         golden.download_system(s3, BUCKET, work)
     assert list(work.iterdir()) == []
+
+
+# T46.15
+def test_a_build_resumes_from_its_newest_whole_checkpoint_made_with_the_same_commit(
+    s3: Any, tmp_path: Path
+) -> None:
+    _session(s3)
+    long, short = "c" * 40, "c" * 7
+    with pytest.raises(GoldenError, match="left no whole checkpoint"):
+        golden.resume_point(s3, BUCKET, "7", short)
+    for month in ("2015-06", "2016-01"):
+        _save(s3, FakePostgres(month), f"v7/{month}", tmp_path)
+    # The newest one was cut halfway: no manifest, so it is skipped.
+    _put(s3, "checkpoints/v7/2016-09/db/credit_risk.dump")
+    # Another build's newer checkpoint is no business of this one.
+    _save(s3, FakePostgres("2017-03"), "v8/2017-03", tmp_path)
+    found = golden.resume_point(s3, BUCKET, "7", short)
+    assert (found.version, found.month) == ("v7/2016-01", "2016-01")
+    assert golden.resume_point(s3, BUCKET, "7", long).version == "v7/2016-01"
+    # Made with other code: refused, a photo comes from one commit (D-220).
+    with pytest.raises(GoldenError, match="made with " + "c" * 40 + ", not " + "d" * 7):
+        golden.resume_point(s3, BUCKET, "7", "d" * 7)
+    # What is not the number of a run, or not a commit, is refused before S3 is asked.
+    for run in ("v7", "7/2016-01", "", "../7", "7 "):
+        with pytest.raises(GoldenError, match="not the number of a run"):
+            golden.resume_point(s3, BUCKET, run, short)
+    with pytest.raises(GoldenError, match="not a commit"):
+        golden.resume_point(s3, BUCKET, "7", "main")
+
+
+def test_the_photo_of_a_build_that_resumed_says_from_where(s3: Any, tmp_path: Path) -> None:
+    _session(s3)
+    manifest = _save(s3, FakePostgres("2018-10"), "v9", tmp_path, resumed_from="v7/2016-01")
+    assert golden.complete(s3, BUCKET, "v9").resumed_from == "v7/2016-01" == manifest.resumed_from
+    # A manifest written before the field existed reads as a build from T0.
+    old = golden.Manifest.from_json(
+        '{"version": "v1", "commit": "c", "month": "2018-10", "created_at": "x", '
+        '"database_bytes": 1, "databases": {}, "files": {}}'
+    )
+    assert old.resumed_from == ""
+
+
+# T46.16: one pattern of names wherever a photo is named, so that what one part writes the
+# others accept, find and may touch (D-214, D-216).
+REPO = Path(__file__).parents[2]
+FINALS = ["v1", "v48939259159", "v" + "9" * 20]
+CHECKPOINTS = ["v1/2014-01", "v48939259159/2018-12", "v7/2016-10"]
+NOT_NAMES = [
+    "", "v", "1", "V1", "va", "v1 ", " v1", "v-1", "v1-1", "v1-4", "v" + "9" * 21, "current",
+    "v1/", "v1/2014-13", "v1/2014-00", "v1/14-01", "v1/2014-1", "v1/2014-01/x", "../v1",
+    "v1/../v2", "v1\n",
+]  # fmt: skip
+
+
+def _terraform_pattern(variable: str) -> re.Pattern[str]:
+    text = (REPO / "infra" / "system" / "variables.tf").read_text()
+    block = text[text.index(f'variable "{variable}"') :]
+    found = re.search(r'can\(regex\("(.+)", var\.' + variable + r"\)\)", block)
+    assert found, variable
+    # In RE2, as Terraform runs it, $ is the end of the text; in Python that is \Z.
+    return re.compile(found[1].replace("\\\\", "\\").removesuffix("$") + r"\Z")
+
+
+def test_a_photo_is_named_the_same_way_by_the_code_terraform_iam_and_the_workflows() -> None:
+    photo, save = _terraform_pattern("photo_version"), _terraform_pattern("save_version")
+    for name in FINALS + CHECKPOINTS + NOT_NAMES:
+        final = golden.FINAL.fullmatch(name) is not None
+        checkpoint = golden.CHECKPOINT.fullmatch(name) is not None
+        assert (final, checkpoint) == (name in FINALS, name in CHECKPOINTS), name
+        assert (golden.VERSION.fullmatch(name) is not None) == (final or checkpoint), name
+        # A session starts from either; a build saves only the photo of a build.
+        empty = name == ""  # no photo: a demo from T0, a demo that saves nothing
+        assert (photo.search(name) is not None) == (final or checkpoint or empty), name
+        assert (save.search(name) is not None) == (final or empty), name
+        if final or checkpoint:
+            # IAM tells one from the other by a "/": as the code does.
+            assert ("/" in name) == checkpoint, name
+            assert golden.version_prefix(name) == (
+                f"{golden.CHECKPOINTS}/{name}" if checkpoint else f"{golden.GOLDEN}/{name}"
+            )
+        else:
+            with pytest.raises(GoldenError, match="not a version"):
+                golden.version_prefix(name)
+
+    # IAM: a session reads the photo it starts from where the code keeps it; the task that
+    # builds writes where the code writes its checkpoints and its photo, and nowhere else.
+    iam = (REPO / "infra" / "system" / "iam.tf").read_text()
+    for prefix in (golden.CHECKPOINTS, golden.GOLDEN):
+        assert f'"{prefix}/${{var.photo_version}}"' in iam, prefix
+    (write,) = re.findall(r"^\s+write\s+=\s+\[(.*\$\{var\.save_version\}.*)\]$", iam, re.M)
+    allowed = [w.replace("${var.save_version}", "v42") for w in re.findall(r'"([^"]+)"', write)]
+    for written in (golden.version_prefix("v42/2016-07"), golden.version_prefix("v42")):
+        assert any(f"{written}/".startswith(a.removesuffix("*")) for a in allowed), written
+    assert not any(golden.version_prefix("v43").startswith(a.removesuffix("/*")) for a in allowed)
+    # The bucket expires the checkpoints, and only them, under the same folder.
+    bucket = (REPO / "infra" / "data" / "bucket.tf").read_text()
+    assert f'prefix = "{golden.CHECKPOINTS}/"' in bucket
+
+    # The workflows name the photo of a build after its run, which is a number.
+    text = (REPO / ".github" / "workflows" / "aws-golden.yml").read_text()
+    named = re.findall(r"v\$\{\{ github\.run_id \}\}\S*", text)
+    assert named, "aws-golden names the photo after its run"
+    for name in named:
+        assert golden.FINAL.fullmatch(name.replace("${{ github.run_id }}", "48939259159")), name
+    # The names of the yearly chunks of before (D-206) are left nowhere in the code.
+    chunk = re.compile(r"run_id \}\}-\d|\(-\[1-4\]\)|v\d+-[1-4]\b")
+    places = [*(REPO / ".github" / "workflows").glob("*.yml"), *(REPO / "infra").rglob("*.tf"),
+              *(REPO / "src").rglob("*.py"), *(REPO / "ci").glob("*.py")]  # fmt: skip
+    assert [str(p) for p in places if chunk.search(p.read_text())] == []

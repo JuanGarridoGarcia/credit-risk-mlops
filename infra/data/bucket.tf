@@ -45,7 +45,8 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "data" {
 }
 
 # The files of each session expire by themselves (T42.9): nothing of a session is left
-# that costs, even if the session ended badly.
+# that costs, even if the session ended badly. Nothing else expires: the photos under
+# golden/, the source and its prepared copy stay (T46.17).
 resource "aws_s3_bucket_lifecycle_configuration" "data" {
   bucket = aws_s3_bucket.data.id
 
@@ -59,6 +60,22 @@ resource "aws_s3_bucket_lifecycle_configuration" "data" {
 
     expiration {
       days = local.session_days
+    }
+  }
+
+  # The checkpoints of a build expire by themselves too (D-217): a build that failed and
+  # was never resumed leaves nothing that costs month after month. A build resumes from
+  # them within these days, or starts again from T0 (D-220).
+  rule {
+    id     = "checkpoints-expire"
+    status = "Enabled"
+
+    filter {
+      prefix = "checkpoints/"
+    }
+
+    expiration {
+      days = local.checkpoint_days
     }
   }
 
