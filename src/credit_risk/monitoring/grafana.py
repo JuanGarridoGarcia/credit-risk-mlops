@@ -22,6 +22,7 @@ from psycopg import sql
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from credit_risk import logs
 from credit_risk.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -97,7 +98,7 @@ def runnable(text: str, variables: dict[str, str] | None = None) -> str:
 
 
 def main() -> None:  # pragma: no cover - thin command line, run by make migrate
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    logs.setup()
     with psycopg.connect(Settings().postgres_conninfo(), autocommit=True) as conn:
         set_login(conn, GrafanaSettings().db_password)
     log.info("role %s can log in", READER)

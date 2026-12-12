@@ -117,6 +117,10 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-107](#e-107) | 2026-12-12 | 7.2 | On the real data, the business value of the third month failed: Polars guessed the type of a column from 100 loans with no outcome yet | Blocking |
 | [E-108](#e-108) | 2026-12-12 | 7.2 | Publishing the images of main failed once: the registry of GitHub answered "unknown blob" | Minor |
 | [E-109](#e-109) | 2026-12-12 | 7.2 | In the local rehearsal, the business value of 2018-01 failed: loans paid off in their month of issue had no month to be paid in | Blocking |
+| [E-110](#e-110) | 2026-12-12 | 7.2 | The estimates of the cost of AWS left out the CPU credits of the database | Minor |
+| [E-111](#e-111) | 2026-12-12 | 7.2 | A watch of the build that failed would have passed: its failure was lost inside an echo | Blocking |
+| [E-112](#e-112) | 2026-12-12 | 7.2 | The build wrote none of its lines: importing Prefect silenced every INFO log | Blocking |
+| [E-113](#e-113) | 2026-12-12 | 7.2 | The S3 of the tests listed only the first 1,000 objects of a bucket | Minor |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1215,6 +1219,46 @@ Date: 2026-12-12 · Step: 7.2 · Severity: blocking (every build of the photo wo
 - **Cause**: the cash flows of a note are rebuilt month by month from the month of issue to `last_pymnt_d` (D-301). Some loans were paid off in their month of issue, with a little interest (5,500 $ lent, 5,528.39 $ back): `last_pymnt_d` is the month of issue, so the note had no month to be paid in, and the code refused it. They are not errors of the data. The made-up loans of T60 never had this shape. Run on every resolved loan of the final file (1,348,099, cleaned as the system cleans them), it is the only case that fails: 8,965 loans (0.66%), with no other error and no annual return that is not a number. The single measurement of F7b (window 2015-02 to 2015-10) uses the same function, so it would have failed too.
 - **Fix**: chosen by Juan. Such a payment counts in the month after issue, the first a monthly calendar allows: no loan is left out, and the note lives one month. Recoveries, if any, come 5 months after that, as for any other loan. A last payment before the month of issue, which the file never has, is still refused.
 - **Prevention**: T60.8 (by hand: a loan paid off in its month of issue, also charged off after that payment, and a last payment before issue refused) and T60.9 (a data test: every resolved loan of the real file gets its flows and a finite annual return). The full local rehearsal, which found it at no cost, goes on from 2018-01 to 2018-10 before the next build.
+
+<a id="e-110"></a>
+### E-110 The estimates of the cost of AWS left out the CPU credits of the database
+
+Date: 2026-12-12 · Step: 7.2 · Severity: minor (estimates only: up to about 0.12 USD an hour more than said for a micro, nothing was charged unexpectedly)
+
+- **Symptom**: while choosing the database for the build (D-215), the official price list of Stockholm showed a line no estimate had counted: the CPU credits of T4g databases.
+- **Cause**: RDS runs T4g instances in unlimited mode: when the database uses more CPU than its baseline for longer than its credits last, each extra vCPU-hour costs 0.075 USD. A db.t4g.micro has 2 vCPU, so a busy micro can cost up to about 0.135 USD an hour, not 0.016. The estimates of D-184, D-205 and of each session took only the price of the instance.
+- **Fix**: every estimate from D-214 on counts the credits (a build: about 0.62 USD an hour, 0.72 with credits); the estimates of the demos were small enough that the change does not alter any decision taken.
+- **Prevention**: no automatic check can read a bill before it exists. The rule is written in the "where can money escape" review that every change with AWS money gets before Juan sees it: every line of the official price list of each resource, not only its hourly price. The budget of D-184 still warns at 25, 50 and 100 %.
+
+<a id="e-111"></a>
+### E-111 A watch of the build that failed would have passed: its failure was lost inside an echo
+
+Date: 2026-12-12 · Step: 7.2 · Severity: blocking (found before any run: a build that failed early would have stayed on, unwatched, for up to about 18 hours, about 11 USD)
+
+- **Symptom**: found while reviewing the jobs of `aws-golden` before the pull request. Each watch saved its result with `echo "state=$(python -m ci.aws watch ...)" >> "$GITHUB_OUTPUT"`.
+- **Cause**: GitHub runs each step with `bash -e`, which stops on a command that fails, but a command substitution inside the arguments of another command (here `echo`) does not count: the echo succeeds, and the failure is lost. `bash -e -c 'echo "x=$(false)"'` goes on; `bash -e -c 'x="$(false)"'` stops. So a watch that found the build failed would have ended green with an empty state, the next watch would have watched a stopped task, and only the last one, about 18 hours later, would have failed and let the end destroy everything. The same pattern chose the checkpoint to resume from (an empty answer would have started again from T0 without saying so), and two lines of `aws-session.yml` (the photo version and the end of the session).
+- **Fix**: each of those values is first assigned to a variable on its own line (`state="$(...)"`), so its failure fails the step, and then written out.
+- **Prevention**: T43.17, across every workflow of the repository: a step that hands a value to a later step or job (it writes `GITHUB_OUTPUT` or `GITHUB_ENV`) uses a command substitution only as the whole value of an assignment on its own line. It runs bash itself to show why. It failed on the six places before the fix.
+
+<a id="e-112"></a>
+### E-112 The build wrote none of its lines: importing Prefect silenced every INFO log
+
+Date: 2026-12-12 · Step: 7.2 · Severity: blocking (found before any run: the watch would have stopped a healthy build after 130 minutes, about 1.5 USD each try, and the photo would never have been built)
+
+- **Symptom**: in T46.12, run on this machine with the train image, both builds ended well (two whole photos, the resumed one identical), but their output held none of the lines `build: month ... done` or `build: starting with ...`, only the last `print`.
+- **Cause**: the driver imports `credit_risk.flows`, which imports Prefect, and Prefect puts its own handler on the root logger, at level WARNING, when it is imported. `logging.basicConfig` does nothing when the root logger already has a handler, so the level INFO asked for afterwards never took effect, and every INFO line was dropped. The watch of `aws-golden` decides whether the build lives by reading those lines in CloudWatch (D-219): with none, it would have taken a healthy build for a stuck one. The same cause drops the INFO lines of `flows serve`, `clock serve` and the measurement of `business_value`; nothing reads those, so it only cost lines in their logs.
+- **Fix**: chosen by Juan, for every command, not the build alone. Each command line sets up its logs with one function, `credit_risk.logs.setup`, which calls `logging.basicConfig(..., force=True)`: force replaces the handler of Prefect. A command of the build adds the time to each line.
+- **Prevention**: T46.12 found it, which is what it was written for. T49.1 runs a process with Prefect imported, before or after the setup, and checks that a line of the build is written (and that the old setup loses it). T49.2 keeps the rule for the whole code: only `logs.py` calls `basicConfig`, and every command line calls `logs.setup`.
+
+<a id="e-113"></a>
+### E-113 The S3 of the tests listed only the first 1,000 objects of a bucket
+
+Date: 2026-12-12 · Step: 7.2 · Severity: minor (in the tests only: the code that lists photos in AWS already reads every page)
+
+- **Symptom**: once E-112 was fixed, T46.12 failed on `golden/v1/` missing from the bucket, although the log showed every file of that photo uploaded.
+- **Cause**: `LocalS3.objects()` in `tests/s3_support.py` asked S3 for its listing once, and S3 answers at most 1,000 keys a time. Three checkpoints filled the first 1,000 in alphabetical order, so the photo was never seen. The helper `_keys` of `tests/unit/test_golden.py` had the same shape. Earlier tests had a handful of objects, so it never showed.
+- **Fix**: both read every page with the paginator of boto3, as `golden.py` already does.
+- **Prevention**: across the repository, every listing of S3, in the code and in the tests, now goes through the paginator (checked by hand: `golden.py`, `tests/integration/test_golden.py`, the two helpers).
 
 <a id="e-200"></a>
 ### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it

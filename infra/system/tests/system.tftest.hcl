@@ -344,7 +344,7 @@ run "what_costs_money_has_a_fixed_size" {
       && aws_db_instance.main.performance_insights_enabled == false
       && aws_db_instance.main.monitoring_interval == 0
     )
-    error_message = "One micro database in one zone, 20 GB that never grow."
+    error_message = "One micro database in one zone, 20 GB that never grow (a larger one only while a photo is built, D-215)."
   }
   assert {
     condition     = alltrue([for service in aws_ecs_service.service : service.desired_count == 1])
@@ -489,7 +489,7 @@ run "an_end_that_is_not_a_utc_time_is_refused" {
 }
 
 # T46.4 (its part in Terraform): the photo is read only by the task that restores it and
-# written only by the task that saves it; no service ever reaches golden/ (D-201).
+# written only by the task that builds it; no service ever reaches golden/ (D-201, D-214).
 run "a_session_from_a_photo_restores_it_with_a_role_that_only_reads_it" {
   variables {
     photo_version = "v123"
@@ -508,9 +508,10 @@ run "a_session_from_a_photo_restores_it_with_a_role_that_only_reads_it" {
       for name, statement in { for s in jsondecode(aws_iam_role_policy.task["restore"].policy).Statement : s.Sid => s } :
       name => flatten([statement.Resource])
       } == {
-      List  = ["arn:aws:s3:::credit-risk-data-123456789012"]
-      Read  = ["arn:aws:s3:::credit-risk-data-123456789012/golden/v123/*", "arn:aws:s3:::credit-risk-data-123456789012/sessions/gh-123456/*"]
-      Write = ["arn:aws:s3:::credit-risk-data-123456789012/sessions/gh-123456/*"]
+      List   = ["arn:aws:s3:::credit-risk-data-123456789012"]
+      Read   = ["arn:aws:s3:::credit-risk-data-123456789012/golden/v123/*", "arn:aws:s3:::credit-risk-data-123456789012/sessions/gh-123456/*"]
+      Write  = ["arn:aws:s3:::credit-risk-data-123456789012/sessions/gh-123456/*"]
+      Delete = ["arn:aws:s3:::credit-risk-data-123456789012/sessions/gh-123456/*"]
     }
     error_message = "The restore task reads the photo it was given and writes only the folder of its session."
   }
@@ -518,11 +519,11 @@ run "a_session_from_a_photo_restores_it_with_a_role_that_only_reads_it" {
     condition = alltrue(flatten([
       for name in ["flow", "mlflow"] : [
         for statement in jsondecode(aws_iam_role_policy.task[name].policy).Statement : [
-          for resource in flatten([statement.Resource]) : !strcontains(resource, "/golden/")
+          for resource in flatten([statement.Resource]) : !strcontains(resource, "/golden/") && !strcontains(resource, "/checkpoints/")
         ]
       ]
     ]))
-    error_message = "No service reaches a photo."
+    error_message = "No service reaches a photo or a checkpoint."
   }
   assert {
     condition = {
@@ -537,46 +538,107 @@ run "a_session_from_a_photo_restores_it_with_a_role_that_only_reads_it" {
     condition     = sum([for name in keys(aws_ecs_service.service) : aws_ecs_task_definition.task[name].cpu]) <= 4096
     error_message = "A demo keeps the size of the services: the clock has 1 vCPU."
   }
+  assert {
+    condition     = aws_db_instance.main.instance_class == "db.t4g.micro"
+    error_message = "A demo keeps the micro database (D-215)."
+  }
 }
 
-run "a_chunk_of_a_build_saves_its_photo_with_a_role_that_writes_only_it" {
+# A build that resumes restores the checkpoint it was given, from checkpoints/ (D-220).
+run "a_build_that_resumes_restores_its_checkpoint_with_a_role_that_only_reads_it" {
   variables {
-    photo_version  = "v455"
-    save_version   = "v456"
-    replay_to      = "2015-12"
-    replay_minutes = 140
+    photo_version = "v455/2016-07"
+    save_version  = "v456"
+    replay_to     = "2018-10"
   }
 
   assert {
-    condition = {
-      for name, statement in { for s in jsondecode(aws_iam_role_policy.task["save"].policy).Statement : s.Sid => s } :
-      name => flatten([statement.Resource])
-      } == {
-      List  = ["arn:aws:s3:::credit-risk-data-123456789012"]
-      Read  = ["arn:aws:s3:::credit-risk-data-123456789012/sessions/gh-123456/*", "arn:aws:s3:::credit-risk-data-123456789012/golden/v456/*"]
-      Write = ["arn:aws:s3:::credit-risk-data-123456789012/golden/v456/*"]
-    }
-    error_message = "The save task reads the folder of its session and writes only the photo it was given."
-  }
-  assert {
-    condition     = !anytrue([for resource in flatten([for s in jsondecode(aws_iam_role_policy.task["restore"].policy).Statement : s.Resource if s.Sid == "Write"]) : strcontains(resource, "/golden/")])
-    error_message = "The photo a chunk starts from is never written."
+    condition     = jsondecode(aws_ecs_task_definition.task["restore"].container_definitions)[0].command == ["python", "-m", "credit_risk.simulator.golden", "restore", "--version", "v455/2016-07"]
+    error_message = "The restore task restores the checkpoint it was given."
   }
   assert {
     condition = (
-      contains(jsondecode(aws_ecs_task_definition.task["save"].container_definitions)[0].environment, { name = "DB_STORAGE_GB", value = "20" })
-      && contains(jsondecode(aws_ecs_task_definition.task["save"].container_definitions)[0].environment, { name = "CREDIT_RISK_COMMIT", value = "0123456789abcdef0123456789abcdef01234567" })
-      && contains(jsondecode(aws_ecs_task_definition.task["save"].container_definitions)[0].environment, { name = "DATA_LOCATION", value = "s3://credit-risk-data-123456789012/sessions/gh-123456" })
+      flatten([for s in jsondecode(aws_iam_role_policy.task["restore"].policy).Statement : s.Resource if s.Sid == "Read"])
+      == ["arn:aws:s3:::credit-risk-data-123456789012/checkpoints/v455/2016-07/*", "arn:aws:s3:::credit-risk-data-123456789012/sessions/gh-123456/*"]
     )
-    error_message = "The save task knows the storage of the database (T46.10), the commit of its images and the folder of its session."
+    error_message = "The restore task reads only the checkpoint it was given, and its session."
   }
   assert {
-    condition     = jsondecode(aws_ecs_task_definition.task["replay"].container_definitions)[0].command == ["prefect", "deployment", "run", "replay/replay", "--param", "until=2015-12", "--watch", "--watch-timeout", "8400"]
-    error_message = "The replay reaches the end of the chunk's year and waits for it, within its limit (E-079)."
+    condition     = contains(jsondecode(aws_ecs_task_definition.task["build"].container_definitions)[0].environment, { name = "RESUMED_FROM", value = "v455/2016-07" })
+    error_message = "The build knows the checkpoint it resumes from, and writes it in its manifests (D-220)."
+  }
+}
+
+# T46.4, T42.5 and T42.8 for the session that builds the photo (D-214, D-215).
+run "a_build_writes_only_its_own_checkpoints_and_photo_and_deletes_nothing" {
+  variables {
+    save_version = "v456"
+    replay_to    = "2018-10"
+  }
+
+  assert {
+    condition     = toset(keys(aws_ecs_task_definition.task)) == toset(["api", "mlflow", "prefect", "worker", "clock", "grafana", "migrate", "replay", "build"])
+    error_message = "A build from T0 has the task build, and none that restores or saves on its own."
+  }
+  assert {
+    condition = {
+      for name, statement in { for s in jsondecode(aws_iam_role_policy.task["build"].policy).Statement : s.Sid => s } :
+      name => flatten([statement.Resource])
+      } == {
+      List  = ["arn:aws:s3:::credit-risk-data-123456789012"]
+      Read  = ["arn:aws:s3:::credit-risk-data-123456789012/sessions/gh-123456/*", "arn:aws:s3:::credit-risk-data-123456789012/checkpoints/v456/*", "arn:aws:s3:::credit-risk-data-123456789012/golden/v456/*"]
+      Write = ["arn:aws:s3:::credit-risk-data-123456789012/checkpoints/v456/*", "arn:aws:s3:::credit-risk-data-123456789012/golden/v456/*"]
+    }
+    error_message = "The build reads its session and writes only its own checkpoints and photo; it has no statement that deletes (T46.3)."
+  }
+  assert {
+    condition = !anytrue([
+      for statement in jsondecode(aws_iam_role_policy.task["build"].policy).Statement :
+      anytrue([for action in flatten([statement.Action]) : !contains(["s3:ListBucket", "s3:GetObject", "s3:PutObject", "s3:AbortMultipartUpload", "s3:ListMultipartUploadParts"], action)])
+    ])
+    error_message = "The build may not delete, nor touch ECS, IAM or anything but its files."
+  }
+  assert {
+    condition = jsondecode(aws_ecs_task_definition.task["build"].container_definitions)[0].command == [
+      "python", "-m", "credit_risk.simulator.build", "--version", "v456", "--final", "2018-10",
+    ]
+    error_message = "The build builds the photo of its run up to the last month asked."
+  }
+  assert {
+    condition = alltrue([
+      for variable in [
+        { name = "DB_STORAGE_GB", value = "20" },
+        { name = "CREDIT_RISK_COMMIT", value = "0123456789abcdef0123456789abcdef01234567" },
+        { name = "DATA_LOCATION", value = "s3://credit-risk-data-123456789012/sessions/gh-123456" },
+        { name = "PREFECT_API_URL", value = "http://prefect.credit-risk.local:4200/api" },
+        { name = "SIM_T0", value = "2014-01" },
+        { name = "RESUMED_FROM", value = "" },
+      ] : contains(jsondecode(aws_ecs_task_definition.task["build"].container_definitions)[0].environment, variable)
+    ])
+    error_message = "The build knows the storage of the database (T46.10), the commit of its images, its session, the Prefect server, T0 and that it starts from T0."
+  }
+  assert {
+    condition     = tonumber(aws_ecs_task_definition.task["build"].cpu) == 1024 && tonumber(aws_ecs_task_definition.task["build"].memory) == 2048
+    error_message = "The build has 1 vCPU and 2 GB, what a photo needs (D-214)."
   }
   assert {
     condition     = tonumber(aws_ecs_task_definition.task["clock"].cpu) == 4096 && tonumber(aws_ecs_task_definition.task["clock"].memory) == 8192
     error_message = "While a photo is built the clock trains with 4 vCPU and 8 GB, as measured (D-205)."
+  }
+  assert {
+    condition = (
+      aws_db_instance.main.instance_class == "db.t4g.large"
+      && aws_db_instance.main.allocated_storage == 20
+      && aws_db_instance.main.max_allocated_storage == 0
+    )
+    error_message = "While a photo is built the database is a t4g.large, with the same 20 GB (D-215)."
+  }
+  assert {
+    condition = (
+      sum([for name in concat(keys(aws_ecs_service.service), ["build"]) : tonumber(aws_ecs_task_definition.task[name].cpu)]) == 7680
+      && sum([for name in concat(keys(aws_ecs_service.service), ["build"]) : tonumber(aws_ecs_task_definition.task[name].memory)]) == 15872
+    )
+    error_message = "A build runs 7.5 vCPU and 15.5 GB of Fargate at once, the size its cost was reckoned with."
   }
 }
 
@@ -586,6 +648,19 @@ run "a_version_that_is_not_v_and_a_run_id_is_refused" {
   variables {
     photo_version = "../raw"
     save_version  = "current"
+  }
+
+  expect_failures = [var.photo_version, var.save_version]
+}
+
+# The names of the chunks of before (D-206) are names no more, and a build is never named
+# as a checkpoint (T46.16).
+run "a_chunk_or_a_checkpoint_is_not_the_name_of_a_build" {
+  command = plan
+
+  variables {
+    photo_version = "v455-1"
+    save_version  = "v456/2016-07"
   }
 
   expect_failures = [var.photo_version, var.save_version]
@@ -618,9 +693,9 @@ run "a_demo_runs_at_most_5_vcpu_at_once" {
   }
 }
 
-run "a_chunk_of_a_build_runs_at_most_8_vcpu_at_once" {
+run "a_build_runs_at_most_8_vcpu_at_once" {
   variables {
-    photo_version = "v455"
+    photo_version = "v455/2016-07"
     save_version  = "v456"
   }
 
@@ -629,6 +704,6 @@ run "a_chunk_of_a_build_runs_at_most_8_vcpu_at_once" {
       sum([for name in keys(aws_ecs_service.service) : tonumber(aws_ecs_task_definition.task[name].cpu)])
       + max([for name in keys(local.one_off) : tonumber(aws_ecs_task_definition.task[name].cpu)]...)
     ) <= 8192
-    error_message = "A chunk runs its services, with the clock of a build, and its biggest one-off task within 8 vCPU."
+    error_message = "A build runs its services, with the clock of a build, and its biggest one-off task (the build) within 8 vCPU."
   }
 }

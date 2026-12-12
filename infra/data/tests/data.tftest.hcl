@@ -71,9 +71,9 @@ run "the_files_of_a_session_expire_by_themselves" {
   assert {
     condition = alltrue([
       for rule in aws_s3_bucket_lifecycle_configuration.data.rule :
-      rule.id == "sessions-expire" || try(one(rule.expiration).days, null) == null
+      contains(["sessions-expire", "checkpoints-expire"], rule.id) || try(one(rule.expiration).days, null) == null
     ])
-    error_message = "Nothing outside sessions/ expires: the source and its prepared copy stay."
+    error_message = "Nothing outside sessions/ and checkpoints/ (T46.17) expires: the source and its prepared copy stay."
   }
   assert {
     condition = anytrue([
@@ -82,4 +82,27 @@ run "the_files_of_a_session_expire_by_themselves" {
     ])
     error_message = "An upload left half done is removed after a day."
   }
+}
+
+# T46.17
+run "the_checkpoints_of_a_build_expire_by_themselves_and_nothing_else_does" {
+  assert {
+    condition = anytrue([
+      for rule in aws_s3_bucket_lifecycle_configuration.data.rule :
+      rule.status == "Enabled" && one(rule.filter).prefix == "checkpoints/" && one(rule.expiration).days == 7
+    ])
+    error_message = "Everything under checkpoints/ is deleted seven days after it was written (D-217)."
+  }
+  assert {
+    condition = alltrue([
+      for rule in aws_s3_bucket_lifecycle_configuration.data.rule :
+      try(one(rule.expiration).days, null) == null || contains(["sessions/", "checkpoints/"], one(rule.filter).prefix)
+    ])
+    error_message = "Only sessions/ and checkpoints/ expire: the photos under golden/, raw/ and simulator/ never do."
+  }
+  assert {
+    condition     = output.checkpoint_days == 7 && output.session_days == 2
+    error_message = "Checkpoints last 7 days and sessions 2."
+  }
+  # That the bucket keeps no old versions is checked in tests/unit/test_infra.py.
 }

@@ -7,3 +7,8 @@ output "session_days" {
   description = "Days the files of a session are kept (T42.9)."
   value       = local.session_days
 }
+
+output "checkpoint_days" {
+  description = "Days the checkpoints of a build are kept (D-217, T46.17)."
+  value       = local.checkpoint_days
+}

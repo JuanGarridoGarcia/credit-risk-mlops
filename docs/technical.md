@@ -51,7 +51,7 @@ Status of every step of the playbook. Updated in every pull request.
 | | 7.1 End to end and reproducibility | Done | #28 | D-176, D-177; E-072, E-073; the README's commands are the test: on a made-up world in every pull request, on the real file up to T0 every week |
 | | 7.2 Cloud and infrastructure as code: base of the account | Done | #33, #34 | D-178 to D-185; the state bucket, the trust in GitHub (OIDC) with a read-only and an apply role, the budget; applied once from CloudShell |
 | | 7.2 Cloud and infrastructure as code: deployed system, on and off from T0 | Done | #35 | D-186 to D-198; the system in ECS Fargate, RDS and CloudFront, the data bucket, the workflows of on, off and expiry, the kill switch |
-| | 7.2 Cloud and infrastructure as code: deployed system, golden state | In review | PR after #35 | D-191, D-193, D-199 to D-207; E-078 to E-081; the photo of 2014 to 2018 built in five chunks, restored at each start |
+| | 7.2 Cloud and infrastructure as code: deployed system, golden state | In review | PR after #35 | D-191, D-193, D-199 to D-220; E-078 to E-081, E-110, E-111; the photo of 2014 to 2018 built in one session driven inside AWS, with checkpoints, restored at each start |
 | | 7.3 Final documentation | Pending | | |
 | F7b Business value | Design (pre-registration) | Done | #60 | D-300 to D-311 ([business_value.md](business_value.md)); four investors, dollars and annual return, same money for all, a new buy rule, a single measurement on 2015-02 to 2015-10 with a criterion fixed in advance |
 | | Metric and ladder | Done | #60, with the design | `credit_risk.value`, tests T60 to T62 |
@@ -1302,42 +1302,45 @@ golden/
     files/landing/... files/mlflow/... everything the session had in its folder
     manifest.json                    written LAST: commit, month, created_at, size of the
                                      databases, sha256 and size of each dump, size of each file
-  v123-1/ ... v123-4/                the photos of the chunks of a build, pruned after it
+checkpoints/
+  v123/2016-03/ ...                  the checkpoints of a build, same layout; deleted by S3 after 7 days
 ```
 
-A version without its manifest, or with a file missing or of another size, is not whole and is never restored or promoted. `python -m credit_risk.simulator.golden` (in the simulator's package: the photo is of the simulated world, its clock included, which the system's code never touches, T1.11 and T17.3) does the work (`save`, `restore`, `check`, `promote`, `prune`, `pointer`), with `pg_dump` and `pg_restore` 18 copied into the `train` image from the official Postgres image of the same major version (T46.5).
+A version without its manifest, or with a file missing or of another size, is not whole and is never restored or promoted. `python -m credit_risk.simulator.golden` (in the simulator's package: the photo is of the simulated world, its clock included, which the system's code never touches, T1.11 and T17.3) does the work (`save`, `restore`, `check`, `promote`, `prune`, `pointer`, `resume-point`, `download`), with `pg_dump` and `pg_restore` 18 copied into the `train` image from the official Postgres image of the same major version (T46.5).
 
 **Restoring, at each `aws-up`** ([D-204](decisions.md#d-204)). With `start` = `golden` (the default) the session first checks that the current photo is whole, before writing its end, so a missing photo creates nothing. Then, with no service running yet, a one-off task `restore` downloads the dumps, checks their hashes, checks that every database and the session's folder are empty, copies the files by S3 itself into `sessions/<session>/`, creates Grafana's role ([E-080](errors.md#e-080)) and restores each database. The migrations the photo lacks are applied on top, then the services start. With `start` = `t0` it replays up to T0 as in PR 2a.
 
 **Measured in AWS on 2026-12-11** (seventh `aws-up`, 2 hours from T0, images `sha-31db1db`). Creating everything with no service running: 15 min 26 s. Migrations: 1 min 22 s. Starting the services: 26 s; healthy in ECS three times in a row and answering through CloudFront: 2 min 43 s. The replay up to T0: 12 min 50 s, of which the load of the history into Postgres (`db.t4g.micro`, over the network) took 538 s, the PD 54 s and the LGD 7 s ([E-105](errors.md#e-105)). From the dispatch to a system at T0: 33 minutes. At the end of the session the kill switch set the six services to zero and deleted the database, the NAT with its address and the load balancer with its rules (9 resources); `aws-down` then destroyed the other 104 in 13 minutes and the sweep found nothing. The hourly `aws-ttl` did not run in that hour ([E-099](errors.md#e-099)), so what the kill switch leaves (CloudFront with no traffic, an empty cluster, the network) stays until `aws-down`: cents.
 
-**Building, by hand** ([D-202](decisions.md#d-202), [D-206](decisions.md#d-206)). `aws-golden` asks for the word `build` and refuses to build again for the commit of the current photo unless forced. Five chained jobs, each a whole session of `aws-session` (the same path as `aws-up`):
+**Building, by hand, in one session** ([D-214](decisions.md#d-214) to [D-220](decisions.md#d-220), which replaced the five yearly chunks of D-202 and D-206: from 2016 a year did not fit in the 135 minutes a chunk could give it). `aws-golden` asks for the word `build`, refuses to build again for the commit of the current photo unless forced, and refuses a second attempt of its run. Its jobs:
 
-| Chunk | Starts from | Replays up to | Saves |
-|---|---|---|---|
-| 1 | T0 | 2014-12 | `v<run>-1` |
-| 2 | `v<run>-1` | 2015-12 | `v<run>-2` |
-| 3 | `v<run>-2` | 2016-12 | `v<run>-3` |
-| 4 | `v<run>-3` | 2017-12 | `v<run>-4` |
-| 5 | `v<run>-4` | 2018-10 | `v<run>` |
+```
+check ──> start ──> watch-1 ──> watch-2 ──> watch-3 ──> watch-4 ──> end (always) ──> promote
+          aws-session:          each up to 5.5 h of watching;        diagnose,         only if every
+          create, restore,      passes at once once the build        times, destroy,   watch and the
+          migrate, start,       ended; the last fails if it still    sweep, alert      end ended well
+          wait, launch build    runs
+```
 
-Each chunk restores, replays its year with the clock at 4 vCPU and 8 GB ([D-205](decisions.md#d-205)), saves with a one-off task `save` and is destroyed. Its photo is written only by its own task and the photo it started from only read, which IAM enforces. If a chunk fails, "Re-run failed jobs" continues from the one before. The pointer moves to `v<run>` only once all five ended well, and pruning keeps it and the photo before. A save stops the build when the databases fill more than 70 % of their 20 GB (T46.10).
+The start is the same reusable `aws-session` as a demo, with 20 hours ([D-218](decisions.md#d-218)), a database `db.t4g.large` instead of the micro ([D-215](decisions.md#d-215)) and the clock at 4 vCPU and 8 GB ([D-205](decisions.md#d-205)). Instead of the replay of a demo it launches the one-off task `build` (1 vCPU, 2 GB, `python -m credit_risk.simulator.build --version v<run> --final 2018-10`), which lives inside AWS on its own:
 
-**Time and money.** GitHub cuts a job at 6 hours. Every step of a session has its own limit, and all of them fit with the destroy inside the job, so a slow step fails and the destroy still runs (T46.7). For a chunk (minutes):
+```
+for each month after the clock, up to 2018-10:
+    run the deployment replay/replay up to that month, waiting at most 120 min
+        (past them the run is cancelled on the Prefect server and the build fails, D-219)
+    check the clock reached the month                    "build: month 2016-03 done in 1520 s"
+    if 90 min of work since the last photo, and not the last month:
+        checkpoint checkpoints/v<run>/<month>            "build: saving the photo ..."
+                                                         "build: photo ... saved in 160 s"
+the photo golden/v<run>, then check it is whole and of 2018-10
+```
 
-| Steps | Limit |
-|---|---|
-| set up, checks, lock, end of the session | 22 |
-| create everything, restore, migrate, start, wait | 107 |
-| replay its year (Prefect gives up at 135, the command at 137) | 140 |
-| save | 30 |
-| destroy, alert | 48 |
-| in all, of 360 | 347 |
+A photo is consistent only between months, when no flow runs, which is when the driver takes it. Every photo is written once: a name that already holds files is refused, so the role of the task can write its checkpoints and its photo and delete nothing (T46.3, T46.4). Checkpoints expire by themselves after 7 days ([D-217](decisions.md#d-217)). Each watch reads the state of the task in ECS and the lines of the build in CloudWatch every minute; it fails when the task ended badly, when the build wrote nothing for 130 minutes after a line or 40 after the line that starts a photo, or when AWS keeps failing for 5 minutes (T46.18). Then, and on a cancel, the end writes what ECS and the logs say and destroys everything. A build that failed goes on in a new run with `resume` = the number of the failed run: it restores the newest whole checkpoint of that run made with the same commit, and its photo says from where it resumed ([D-220](decisions.md#d-220)). The pointer moves to `v<run>` only after the end, and pruning keeps it and the photo before. A photo stops the build when the databases fill more than 70 % of their 20 GB (T46.10).
 
-A chunk asks for 6 hours, so the kill switch stops it when those end (E-099), after the job of GitHub has already ended. While a build runs, the shared group keeps `aws-ttl` waiting, and the kill switch is the guard.
+**Time and money.** About 0.62 USD an hour while building (Fargate 7.5 vCPU and 15.5 GB, 0.41; the large database, 0.13; NAT, address and load balancer, about 0.08), 0.72 with the CPU credits of the database ([E-110](errors.md#e-110)). About 9 to 11 hours and 6 to 8 USD if the large database speeds up the slow months, about 16 hours and 10 to 12 USD if not; the session ends at 20 hours whatever happens, about 14.5 USD at worst. GitHub cuts a job at 6 hours: the start fits its steps, the destroy included, in 200 minutes, each watch in 350, and the end in 80 (T46.7). While a build runs, the shared group keeps `aws-ttl` waiting, and the kill switch is the guard at the end of the 20 hours.
 
-**The quota of Fargate** ([D-207](decisions.md#d-207)). Before writing the end of the session, a step reads how many vCPU of Fargate the account may run at once and refuses below 8 for a chunk (its services with the clock of 4 vCPU, and a one-off task) or 5 for a demo, so a session that could never start is not paid for. Raising the quota is free, in Service Quotas.
+**The quota of Fargate** ([D-207](decisions.md#d-207)). Before writing the end of the session, a step reads how many vCPU of Fargate the account may run at once and refuses below 8 for a build (its services with the clock of 4 vCPU, and the task build: 7.5 in all) or 5 for a demo, so a session that could never start is not paid for. Raising the quota is free, in Service Quotas.
 
-**Errors found in review** (all before any use): the destroy ran only on a failure, not on a cancel or a cut ([E-078](errors.md#e-078)); the replay did not wait for itself ([E-079](errors.md#e-079)); Grafana's role is not in a dump ([E-080](errors.md#e-080)); a one-off task still running blocks the destroy, now stopped first, never the tasks of the services ([E-081](errors.md#e-081)).
+**Errors found in review** (all before any use): the destroy ran only on a failure, not on a cancel or a cut ([E-078](errors.md#e-078)); the replay did not wait for itself ([E-079](errors.md#e-079)); Grafana's role is not in a dump ([E-080](errors.md#e-080)); a one-off task still running blocks the destroy, now stopped first, never the tasks of the services ([E-081](errors.md#e-081)); a watch that failed would have passed, its failure lost inside an echo ([E-111](errors.md#e-111)).
 
-**Checks.** Without AWS, in every pull request: T46.1 to T46.11 and T43.8, listed in [tests.md](tests.md); the round trip runs against Postgres with the code inside the `train` image. In AWS: T47.1 to T47.3 (the build, a restore, a live month timed). Approved by Juan on 2026-12-01.
+**Checks.** Without AWS, in every pull request: T46.1 to T46.18, T43.8, T43.16 and T43.17, listed in [tests.md](tests.md); the round trip runs against Postgres with the code inside the `train` image, and the driver runs from the `train` image against a Prefect server of its own, with a checkpoint after every month and a resume that must take the same decisions (T46.12). In AWS: T47.1 to T47.3 (the build, a restore, a live month timed). Approved by Juan on 2026-12-01 and 2026-12-12.

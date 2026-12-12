@@ -40,6 +40,7 @@ import polars as pl
 from psycopg import Connection
 
 from credit_risk import lgd as lgd_models
+from credit_risk import logs
 from credit_risk.api.scoring import Champions
 from credit_risk.compare import interval
 from credit_risk.monitoring.drift import counts, psi
@@ -654,7 +655,7 @@ def main(argv: list[str] | None = None, calendar: Calendar = REAL) -> None:
         "--root", type=Path, default=Path(), help="root of the repository to write into"
     )
     args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    logs.setup()
     with psycopg.connect(Settings().postgres_conninfo(), autocommit=True) as conn:
         result = study(conn, t0_pair(conn), args.prefix, calendar)
         last = conn.execute("SELECT max(period) FROM monitoring.drift").fetchone()

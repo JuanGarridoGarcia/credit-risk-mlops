@@ -1,5 +1,6 @@
 # Postgres in RDS (D-186, D-187): the same major version as compose, the smallest
-# instance, one zone, nothing kept after it is deleted (T42.9). Its master password is made
+# instance (a larger one only while the photo is built, D-215), one zone, nothing kept
+# after it is deleted (T42.9). Its master password is made
 # and kept by RDS in Secrets Manager; it never passes through Terraform (D-190).
 
 resource "aws_db_subnet_group" "main" {
@@ -19,7 +20,11 @@ resource "aws_db_instance" "main" {
   identifier     = local.project
   engine         = "postgres"
   engine_version = "18"
-  instance_class = "db.t4g.micro"
+  # 1 GB of memory and a disk that slows to about 11 MB/s after its burst: a demo is fine,
+  # but a build that grows the databases to 10 GB would read almost all of it from that
+  # disk. A build has 8 GB and a disk eight times faster (D-215). Both are burstable and
+  # in unlimited mode: CPU above their baseline costs extra, counted in E-110.
+  instance_class = local.building ? "db.t4g.large" : "db.t4g.micro"
 
   allocated_storage     = 20
   max_allocated_storage = 0

@@ -1,30 +1,34 @@
-"""T46.6, T46.7 and T46.9: turning the system on from the photo, and building the photo in
-five chunks of a year (D-199 to D-206), approved by Juan on 2026-12-01.
+"""T46.6, T46.7, T46.9, T46.11 and T46.18: turning the system on from the photo, and building the
+photo in one long session that a task inside AWS drives and GitHub only watches (D-199,
+D-204, D-214 to D-220), approved by Juan on 2026-12-01 and 2026-12-12.
 
-How the workflows are wired is read from their YAML: an edit cannot lose a time limit,
-a chunk, or the refusal to build twice, each of which costs hours of AWS.
+How the workflows are wired is read from their YAML: an edit cannot lose a time limit, a
+watch, the destroy at the end, or the refusal to build twice, each of which costs hours of
+AWS. The limits are compared with the constants of the code that obeys them, not with
+numbers copied here.
 """
 
 import re
+from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import boto3
 import pytest
 import yaml
+from botocore.exceptions import ClientError
 from ci import aws
+from moto import mock_aws
+
+from credit_risk.simulator import build as driver
 
 WORKFLOWS = Path(__file__).parents[2] / ".github" / "workflows"
 SESSION = "./.github/workflows/aws-session.yml"
-#: Each chunk of a build: the month it replays up to, the photo it starts from and the
-#: one it saves (D-202, D-206).
 RUN = "${{ github.run_id }}"
-CHUNKS = {
-    "year-2014": ("2014-12", "", f"v{RUN}-1"),
-    "year-2015": ("2015-12", f"v{RUN}-1", f"v{RUN}-2"),
-    "year-2016": ("2016-12", f"v{RUN}-2", f"v{RUN}-3"),
-    "year-2017": ("2017-12", f"v{RUN}-3", f"v{RUN}-4"),
-    "year-2018": ("2018-10", f"v{RUN}-4", f"v{RUN}"),
-}
+MAIN = "github.ref == 'refs/heads/main'"
+#: The jobs that watch the build, one after the other (D-214).
+WATCHES = ["watch-1", "watch-2", "watch-3", "watch-4"]
 #: The most GitHub lets a job run, and what a job needs besides its steps (setting up,
 #: and saving the cache of uv at the end).
 GITHUB_LIMIT, OVERHEAD = 360, 10
@@ -42,8 +46,8 @@ def _session() -> dict[str, Any]:
     return job
 
 
-def _minutes(value: Any, build: bool) -> int:
-    """A limit of the session, for a chunk of a build or for a demo."""
+def _minutes(value: Any, build: bool = True) -> int:
+    """A limit of the session, for a build or for a demo."""
     if isinstance(value, int):
         return value
     found = CHOICE.match(str(value))
@@ -52,13 +56,13 @@ def _minutes(value: Any, build: bool) -> int:
 
 
 def _runs(steps: list[dict[str, Any]], build: bool) -> list[dict[str, Any]]:
-    """The steps that may run in a chunk of a build, or in a demo."""
+    """The steps that may run in the session of a build, or in a demo."""
     kept = []
     for step in steps:
         condition = step.get("if", "")
-        if condition == "inputs.save_version != ''" and not build:
+        if "inputs.save_version != ''" in condition and not build:
             continue
-        if condition == "inputs.save_version == ''" and build:
+        if "inputs.save_version == ''" in condition and build:
             continue
         kept.append(step)
     return kept
@@ -68,6 +72,18 @@ def _index(steps: list[dict[str, Any]], text: str) -> int:
     found = [i for i, s in enumerate(steps) if text in f"{s.get('name', '')}\n{s.get('run', '')}"]
     assert len(found) == 1, (text, found)
     return found[0]
+
+
+def _fits(job: dict[str, Any], build: bool = True) -> None:
+    """Every step of ``job`` has a limit, and all of them at their limit end before GitHub
+    cuts the job: a step past its limit fails, and the steps after it still have their
+    time (the destroy above all)."""
+    steps = job["steps"]
+    assert all("timeout-minutes" in step for step in steps), "every step has a limit"
+    limit = _minutes(job["timeout-minutes"], build)
+    assert limit <= GITHUB_LIMIT
+    total = sum(_minutes(s["timeout-minutes"], build) for s in _runs(steps, build))
+    assert total + OVERHEAD <= limit, (build, total, limit)
 
 
 # T46.6
@@ -104,72 +120,155 @@ def test_aws_up_starts_from_the_current_photo_by_default_or_from_t0() -> None:
 
 
 # T46.7
-def test_the_photo_is_built_in_five_chained_years_and_promoted_only_after_the_last() -> None:
+def test_the_photo_is_built_in_one_watched_session_destroyed_always_promoted_if_whole() -> None:
     workflow = _load("aws-golden.yml")
     assert workflow["concurrency"] == {"group": "aws-system", "cancel-in-progress": False}
     jobs = workflow["jobs"]
-    assert list(jobs) == ["check", *CHUNKS, "promote"]
-    before = "check"
-    for name, (month, photo, version) in CHUNKS.items():
+    assert list(jobs) == ["check", "start", *WATCHES, "end", "promote"]
+    for name, job in jobs.items():
+        assert MAIN in job["if"], name
+
+    # One session, started the same way as a demo, that the task build drives up to
+    # 2018-10, from T0 or from the checkpoint the check found (D-214, D-220).
+    start = jobs["start"]
+    assert (start["needs"], start["uses"]) == ("check", SESSION)
+    given = start["with"]
+    assert given["session"] == f"gh-{RUN}"  # a second attempt is refused (T46.9)
+    assert given["hours"] == str(aws.BUILD_HOURS)
+    assert (given["replay_to"], given["save_version"]) == ("2018-10", f"v{RUN}")
+    assert given["photo"] == "${{ needs.check.outputs.photo }}"
+    assert jobs["check"]["outputs"]["photo"] == "${{ steps.resume.outputs.photo }}"
+
+    # Each watch takes over from the one before; once the build ended, the rest pass at
+    # once without asking AWS anything.
+    before = "start"
+    for name in WATCHES:
         job = jobs[name]
-        assert job["needs"] == before, name
-        assert job["uses"] == SESSION, name
-        assert "github.ref == 'refs/heads/main'" in job["if"], name
-        given = job["with"]
-        assert (given["replay_to"], given["photo"], given["save_version"]) == (
-            month, photo, version
-        ), name  # fmt: skip
-        number = list(CHUNKS).index(name) + 1
-        assert given["session"] == f"gh-{RUN}-${{{{ github.run_attempt }}}}-{number}", name
+        needs = [job["needs"]] if isinstance(job["needs"], str) else job["needs"]
+        assert needs == (["start"] if name == "watch-1" else ["start", before]), name
+        assert job["env"]["TASK"] == "${{ needs.start.outputs.build }}", name
+        watching = job["steps"][_index(job["steps"], "ci.aws watch")]
+        if name != "watch-1":
+            for step in job["steps"]:
+                assert step["if"] == f"needs.{before}.outputs.state != 'done'", (name, step)
+        if name != WATCHES[-1]:
+            assert watching["id"] == "watch"
+            handed = "${{ steps.watch.outputs.state }}"
+            if name != "watch-1":
+                handed = f"${{{{ steps.watch.outputs.state || needs.{before}.outputs.state }}}}"
+            assert job["outputs"]["state"] == handed, name
         before = name
-    promote = jobs["promote"]
-    assert promote["needs"] == "year-2018"
-    assert "if" not in promote or "always()" not in promote["if"]
-    assert promote["env"]["VERSION"] == f"v{RUN}"
-    runs = [s.get("run", "") for s in promote["steps"]]
-    assert _index(promote["steps"], "golden promote") < _index(promote["steps"], "golden prune")
-    assert any("aws-alert.sh" in run for run in runs)
+    # The last watch fails when the build still runs: the session is at its end.
+    last = jobs[WATCHES[-1]]["steps"][-1]["run"]
+    assert 'if [ "$state" != done ]' in last
+    assert "exit 1" in last
+    # The task the watches follow is the one the session started.
+    assert _session()["outputs"]["build"] == "${{ steps.build.outputs.arn }}"
+    assert _load("aws-session.yml")["on"]["workflow_call"]["outputs"]["build"]["value"] == (
+        "${{ jobs.session.outputs.build }}"
+    )
 
-
-def test_every_chunk_fits_in_its_job_with_its_destroy_and_outlives_it_in_aws() -> None:
-    session = _session()
-    # The reusable workflow holds no group: its callers hold aws-system, and a group of
-    # its own would make each chunk wait for the build that called it.
-    assert "concurrency" not in _load("aws-session.yml")
-    assert "concurrency" not in session
-    steps = session["steps"]
-    assert all("timeout-minutes" in step for step in steps), "every step has a limit"
-    for build in (True, False):
-        job = _minutes(session["timeout-minutes"], build)
-        assert job <= GITHUB_LIMIT
-        total = sum(_minutes(s["timeout-minutes"], build) for s in _runs(steps, build))
-        # Every step at its limit, the destroy and the alert included, ends before GitHub
-        # cuts the job: a step past its limit fails, and the destroy still runs.
-        assert total + OVERHEAD <= job, (build, total, job)
+    # Whatever happened once the check passed, the cancel of the run included: what
+    # failed is written down, then everything is destroyed (E-078, E-101).
+    end = jobs["end"]
+    assert set(end["needs"]) == {"check", "start", *WATCHES}
+    assert end["if"].startswith("always() && needs.check.result == 'success'")
+    steps = end["steps"]
     destroy = steps[_index(steps, "make aws-system-destroy")]
-    assert _minutes(destroy["timeout-minutes"], True) >= 40
-    # A chunk asks for as many hours as its job may last, and at most one more: AWS stops
-    # it (D-197) only after GitHub has, and soon after.
-    hours = {int(job["with"]["hours"]) for job in _load("aws-golden.yml")["jobs"].values()
-             if "with" in job}  # fmt: skip
-    build_job = _minutes(session["timeout-minutes"], True)
-    assert hours == {6}
-    assert build_job <= 6 * 60 <= build_job + 60
-    # Each command gives up before its step is cut, so it stops its task itself.
-    for text in ("--task restore", "--task migrate", "ci.aws wait", "--task save"):
+    assert "if" not in destroy
+    assert "continue-on-error" not in destroy
+    for text in ("aws s3 rm \"$STATE/terraform.tfstate.tflock\"", "ci.aws sweep",
+                 "aws s3 rm \"$STATE/session.json\""):  # fmt: skip
+        assert text in destroy["run"], text
+    for text in ("ci.aws diagnose", "ci.aws timings --service build"):
+        assert steps[_index(steps, text)]["continue-on-error"] is True, text
+        assert _index(steps, text) < _index(steps, "make aws-system-destroy"), text
+    assert "make aws-system-outputs" in steps[_index(steps, "ci.aws diagnose")]["run"]
+    assert end["env"]["FAILED"] == (
+        "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}"
+    )
+    assert any("aws-alert.sh" in s.get("run", "") for s in steps)
+
+    # The pointer moves only after the destroy and after every watch ended well: a status
+    # function in its condition would let it run after a failure.
+    promote = jobs["promote"]
+    assert set(promote["needs"]) == {"end", *WATCHES}
+    assert not re.search(r"always\(\)|failure\(\)|cancelled\(\)", promote["if"])
+    assert promote["env"]["VERSION"] == f"v{RUN}"
+    assert _index(promote["steps"], "golden promote") < _index(promote["steps"], "golden prune")
+
+
+def test_every_job_fits_its_limit_and_the_watches_outlast_the_session() -> None:
+    # The reusable workflow holds no group: its callers hold aws-system, and a group of
+    # its own would make the session wait for the build that called it.
+    assert "concurrency" not in _load("aws-session.yml")
+    session = _session()
+    assert "concurrency" not in session
+    for build in (True, False):  # demos and builds share every step of the start
+        _fits(session, build)
+    steps = session["steps"]
+    destroy = steps[_index(steps, "make aws-system-destroy")]
+    assert _minutes(destroy["timeout-minutes"]) >= 40
+    # A build only starts in the session: the replay is a demo's, the task build's the
+    # build's; both stay on after the job when all went well.
+    assert "inputs.save_version == ''" in steps[_index(steps, "--task replay")]["if"]
+    assert steps[_index(steps, "--task build")]["if"] == "inputs.save_version != ''"
+    assert "ci.aws launch" in steps[_index(steps, "--task build")]["run"]
+    assert destroy["if"] == "(failure() || cancelled()) && steps.marker.outcome != 'skipped'"
+
+    jobs = _load("aws-golden.yml")["jobs"]
+    for name in ("check", *WATCHES, "end", "promote"):
+        job = jobs[name]
+        assert job["timeout-minutes"] <= GITHUB_LIMIT, name
+    _fits(jobs["end"])
+    assert _minutes(jobs["end"]["steps"][_index(jobs["end"]["steps"], "make aws-system-destroy")]
+                    ["timeout-minutes"]) >= 40  # fmt: skip
+    watched = 0
+    for name in WATCHES:
+        job = jobs[name]
+        step = job["steps"][_index(job["steps"], "ci.aws watch")]
+        minutes = int(re.findall(r"--minutes (\d+)", step["run"])[0])
+        # The watch returns before its step is cut, and the step before its job is.
+        assert minutes + 1 <= step["timeout-minutes"], name
+        assert step["timeout-minutes"] + OVERHEAD <= job["timeout-minutes"], name
+        watched += minutes
+    # The watches together last longer than the session may: the build is watched until
+    # the kill switch would stop it (D-218).
+    assert watched >= aws.BUILD_HOURS * 60
+
+    # Each command of the start gives up before its step is cut, so it stops its task.
+    for text in ("--task restore", "--task migrate", "ci.aws wait"):
         step = steps[_index(steps, text)]
         seconds = int(re.findall(r"--timeout (\d+)", step["run"])[0])
-        for build in (True, False):
-            assert seconds + 60 <= _minutes(step["timeout-minutes"], build) * 60, text
+        assert seconds + 60 <= _minutes(step["timeout-minutes"]) * 60, text
     replay = steps[_index(steps, "--task replay")]
     assert '--timeout "$(( (REPLAY_MINUTES + 2) * 60 ))"' in replay["run"]
-    for build in (True, False):
-        minutes = _minutes(session["env"]["REPLAY_MINUTES"], build)
-        # Prefect gives up first (its task fails), then the command, then the step.
-        assert (minutes + 2) * 60 + 60 <= _minutes(replay["timeout-minutes"], build) * 60
+    # Prefect gives up first (its task fails), then the command, then the step.
+    minutes = int(session["env"]["REPLAY_MINUTES"])
+    assert (minutes + 2) * 60 + 60 <= replay["timeout-minutes"] * 60
     marker = steps[_index(steps, "python -m ci.aws marker")]["run"]
-    assert "TF_VAR_replay_minutes=$REPLAY_MINUTES" in marker
-    assert "TF_VAR_save_version=$SAVE_VERSION" in marker
+    for name in ("replay_minutes=$REPLAY_MINUTES", "save_version=$SAVE_VERSION",
+                 "replay_to=${REPLAY_TO:-2014-01}"):  # fmt: skip
+        assert f"TF_VAR_{name}" in marker, name
+
+
+def test_the_build_gives_up_on_a_month_before_its_watch_does() -> None:
+    # The build says in its own words why it stopped (D-219); the watch, its margin later,
+    # catches a build that hangs without saying anything (T46.18).
+    month = driver.PROGRESS.format(month="2016-03", seconds=1500)
+    saving = driver.SAVING.format(version="v42/2016-03")
+    started = driver.STARTED.format(month="2014-01", version="v42", final="2018-10")
+    photo = driver.PHOTO.format(version="v42/2016-03", month="2016-03", seconds=600)
+    for line in (month, started, photo, ""):
+        assert aws.quiet_limit(line) == driver.MONTH_LIMIT_SECONDS + aws.WATCH_MARGIN_SECONDS
+    assert aws.quiet_limit(saving) == aws.PHOTO_LIMIT_SECONDS + aws.WATCH_MARGIN_SECONDS
+    assert aws.quiet_limit(month) > driver.MONTH_LIMIT_SECONDS
+    # Every line of the build is one the watch reads.
+    for line in (month, saving, started, photo):
+        assert line.startswith(aws.BUILD_LINE), line
+    # A checkpoint every 90 minutes of work, so a failure costs at most that much again.
+    assert driver.EVERY_SECONDS == 90 * 60
+    assert driver.MONTH_LIMIT_SECONDS == 120 * 60
 
 
 # T46.9
@@ -192,9 +291,16 @@ def test_a_build_is_asked_for_with_a_word_and_never_twice_for_the_same_commit(
     with pytest.raises(aws.SessionError, match="not a commit"):
         aws.may_build("build", False, None, "latest")
 
+    # A second attempt of the same run would write photos under names the first one
+    # used, and a photo is written once (T46.3): refused before it pays for a start.
+    for attempt in (0, 2, 3):
+        with pytest.raises(aws.SessionError, match=f"attempt {attempt} of a build"):
+            aws.may_build("build", True, None, "abc1234", attempt)
+
     workflow = _load("aws-golden.yml")
     inputs = workflow["on"]["workflow_dispatch"]["inputs"]
     assert inputs["confirm"]["default"] == ""
+    assert inputs["resume"]["default"] == ""
     assert (inputs["force"]["type"], inputs["force"]["default"]) == ("boolean", False)
     steps = workflow["jobs"]["check"]["steps"]
     word = _index(steps, 'may-build --confirm "$CONFIRM" --force true')
@@ -205,6 +311,21 @@ def test_a_build_is_asked_for_with_a_word_and_never_twice_for_the_same_commit(
     assert all("aws-token.sh" not in s.get("run", "") for s in steps[: word + 1])
     assert "golden pointer" in steps[same]["run"]
     assert "|| true" not in steps[same]["run"]
+    check = workflow["jobs"]["check"]
+    assert check["env"]["ATTEMPT"] == "${{ github.run_attempt }}"
+    for at in (word, same):
+        assert '--attempt "$ATTEMPT"' in steps[at]["run"]
+    # A build that resumes names the run that failed; the checkpoint is chosen by the
+    # code (T46.15), with the commit of the images this build runs, after both checks.
+    assert check["env"]["RESUME"] == "${{ inputs.resume }}"
+    resume = _index(steps, "golden resume-point")
+    assert same < resume
+    assert steps[resume]["id"] == "resume"
+    run = steps[resume]["run"]
+    assert '--run "$RESUME" --commit "${tag#sha-}"' in run
+    assert 'tag="${IMAGE_TAG:-sha-${GITHUB_SHA::7}}"' in run
+    assert 'if [ -z "$RESUME" ]' in run
+    assert 'echo "photo=" >> "$GITHUB_OUTPUT"' in run
 
     # The command line the workflow runs: no pointer file, or an empty one, is no photo.
     pointer = tmp_path / "current.json"
@@ -215,6 +336,7 @@ def test_a_build_is_asked_for_with_a_word_and_never_twice_for_the_same_commit(
     pointer.write_text(current)
     assert aws.main([*ask, "--commit", "abc1234"]) == 1
     assert aws.main([*ask, "--commit", "def5678"]) == 0
+    assert aws.main([*ask, "--commit", "def5678", "--attempt", "2"]) == 1
 
 
 # T46.11
@@ -248,9 +370,198 @@ def test_a_session_the_account_could_not_run_on_fargate_is_refused_before_anythi
 
     steps = _session()["steps"]
     quota = _index(steps, "python -m ci.aws quota")
-    assert steps[quota]["env"]["KIND"] == "${{ inputs.save_version != '' && 'build' || 'demo' }}"
+    # One kind for the whole session: the hours, the end and the quota agree (T43.2).
+    kind = _session()["env"]["KIND"]
+    assert kind == "${{ inputs.save_version != '' && 'build' || 'demo' }}"
+    assert "env" not in steps[quota] or "KIND" not in steps[quota]["env"]
+    for text in ("python -m ci.aws hours", "python -m ci.aws marker"):
+        assert '--kind "$KIND"' in steps[_index(steps, text)]["run"], text
     assert '--kind "$KIND"' in steps[quota]["run"]
     assert "if" not in steps[quota]  # every session
     # After the checks that ask nothing of AWS, before the end is written.
     assert _index(steps, "The hourly turn-off is enabled") < quota
     assert quota < _index(steps, "python -m ci.aws marker")
+
+
+# T46.18: the watch of the build, against the logs of moto (their filter, pages and
+# refusals are AWS's) and an ECS that answers for the task, which moto cannot run. Time is
+# fake: the build writes each line when the clock of the watch reaches it.
+GROUP = "/credit-risk/build"
+ARN = "arn:aws:ecs:eu-north-1:123456789012:task/credit-risk/build1"
+MONTH = driver.PROGRESS.format(month="2018-03", seconds=2100)
+SAVING = driver.SAVING.format(version="v42/2018-03")
+PHOTO = driver.PHOTO.format(version="v42/2018-03", month="2018-03", seconds=1500)
+
+
+class _World:
+    """The build as the watch sees it: its task in ECS and the lines it writes."""
+
+    def __init__(self, logs: Any) -> None:
+        # Hours in the past, so that every line is one CloudWatch accepts.
+        self.start = datetime.now(UTC).replace(microsecond=0) - timedelta(hours=12)
+        self.seconds = 0.0
+        self.logs = logs
+        self.lines: list[tuple[float, str]] = []
+        self.stopped: tuple[float, int, str] | None = None
+        self.failing: tuple[float, float] = (-1.0, -1.0)
+        self.known = True
+        self.asked: list[dict[str, Any]] = []
+        logs.create_log_group(logGroupName=GROUP)
+        logs.create_log_stream(logGroupName=GROUP, logStreamName="build/build/1")
+
+    def write(self, minute: float, line: str) -> None:
+        self.lines.append((minute * 60, line))
+
+    def clock(self) -> float:
+        return self.seconds
+
+    def now(self) -> datetime:
+        return self.start + timedelta(seconds=self.seconds)
+
+    def sleep(self, seconds: float) -> None:
+        self.seconds += seconds
+        due = [(at, line) for at, line in self.lines if at <= self.seconds]
+        self.lines = [(at, line) for at, line in self.lines if at > self.seconds]
+        if due:
+            self.logs.put_log_events(logGroupName=GROUP, logStreamName="build/build/1", logEvents=[
+                {"timestamp": int((self.start.timestamp() + at) * 1000), "message": line}
+                for at, line in due
+            ])  # fmt: skip
+
+    # ECS
+    def describe_tasks(self, cluster: str, tasks: list[str]) -> dict[str, Any]:
+        self.asked.append({"cluster": cluster, "tasks": tasks})
+        low, high = self.failing
+        if low <= self.seconds < high:
+            error = {"Code": "ThrottlingException", "Message": "Rate exceeded"}
+            raise ClientError({"Error": error}, "DescribeTasks")
+        if not self.known:
+            return {"tasks": [], "failures": [{"arn": tasks[0], "reason": "MISSING"}]}
+        task: dict[str, Any] = {"taskArn": tasks[0], "createdAt": self.start,
+                                "startedAt": self.start, "lastStatus": "RUNNING"}  # fmt: skip
+        if self.stopped and self.stopped[0] * 60 <= self.seconds:
+            _, code, reason = self.stopped
+            task |= {"lastStatus": "STOPPED", "stoppedReason": reason,
+                     "containers": [{"name": "build", "exitCode": code}]}  # fmt: skip
+        return {"tasks": [task]}
+
+    def watch(self, minutes: float) -> str:
+        return aws.watch(self, self.logs, ARN, minutes, clock=self.clock, sleep=self.sleep,
+                         now=self.now)  # fmt: skip
+
+
+@pytest.fixture
+def world(monkeypatch: pytest.MonkeyPatch) -> Iterator[_World]:
+    for name in ("AWS_ENDPOINT_URL_LOGS", "AWS_ENDPOINT_URL"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "testing")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "testing")
+    with mock_aws():
+        yield _World(boto3.client("logs", region_name="eu-north-1"))
+
+
+def test_the_watch_hands_on_a_build_that_moves_and_says_when_it_ended_well(world: _World) -> None:
+    world.write(1, driver.STARTED.format(month="2014-01", version="v42", final="2018-10"))
+    for minute in range(20, 400, 20):
+        world.write(minute, MONTH)
+    world.write(1, "a line of Prefect that is not the build's")
+    assert world.watch(330) == "running"
+    assert 330 * 60 <= world.seconds <= 331 * 60
+    assert world.asked[0] == {"cluster": "credit-risk", "tasks": [ARN]}
+    # The next job watches on, from where the build is, not from its start.
+    world.stopped = (360, 0, "Essential container in task exited")
+    assert world.watch(330) == "done"
+    assert world.seconds <= 361 * 60
+
+
+@pytest.mark.parametrize(
+    ("code", "reason"), [(1, "Essential container in task exited"), (137, "OutOfMemoryError")]
+)
+def test_a_build_that_ended_badly_fails_the_watch_with_why(
+    world: _World, code: int, reason: str
+) -> None:
+    world.write(1, MONTH)
+    world.stopped = (45, code, reason)
+    with pytest.raises(aws.SessionError, match=rf"the build ended with \[{code}\]: {reason}"):
+        world.watch(330)
+    assert world.seconds <= 46 * 60
+    world.known = False
+    with pytest.raises(aws.SessionError, match="ECS does not know the task that builds"):
+        world.watch(330)
+
+
+@pytest.mark.parametrize(
+    ("last", "limit"),
+    [
+        (MONTH, driver.MONTH_LIMIT_SECONDS + aws.WATCH_MARGIN_SECONDS),
+        (PHOTO, driver.MONTH_LIMIT_SECONDS + aws.WATCH_MARGIN_SECONDS),
+        (SAVING, aws.PHOTO_LIMIT_SECONDS + aws.WATCH_MARGIN_SECONDS),
+        ("", driver.MONTH_LIMIT_SECONDS + aws.WATCH_MARGIN_SECONDS),  # nothing since it began
+    ],
+)
+def test_a_build_quiet_for_longer_than_its_last_line_allows_fails_the_watch(
+    world: _World, last: str, limit: int
+) -> None:
+    if last:
+        world.write(10, last)
+    since = 10 * 60 if last else 0
+    with pytest.raises(aws.SessionError, match=r"the build wrote nothing for \d+ min") as found:
+        world.watch(330)
+    # Within a look of its limit, never before it.
+    assert since + limit < world.seconds <= since + limit + aws.LOOK_SECONDS
+    assert (last.strip() or "its last line: none") in str(found.value)
+
+
+def test_the_quiet_time_counts_from_the_last_line_of_any_kind(world: _World) -> None:
+    # A slow month of 2018, its checkpoint and the next month: more than 130 minutes
+    # between two months that ended, and a build that is healthy all along.
+    world.write(0, MONTH)
+    world.write(100, SAVING)
+    world.write(125, PHOTO)
+    world.write(125 + 129, MONTH)
+    world.write(254 + 40, SAVING)
+    world.write(294 + 39, PHOTO)
+    assert world.watch(340) == "running"
+
+
+def test_a_moment_of_trouble_in_aws_is_waited_out_and_a_lasting_one_fails_the_watch(
+    world: _World,
+) -> None:
+    for minute in range(10, 200, 10):
+        world.write(minute, MONTH)
+    world.failing = (30 * 60, 30 * 60 + aws.RETRY_SECONDS - 60)
+    assert world.watch(60) == "running"
+    world.failing = (world.seconds, world.seconds + aws.RETRY_SECONDS + 60)
+    with pytest.raises(aws.SessionError, match=r"AWS kept failing for 300 s: .*Rate exceeded"):
+        world.watch(60)
+    # Logs that cannot be read (here, a group the build never had) are no reason to go
+    # on blind: the watch fails within its retries.
+    world.failing = (-1.0, -1.0)
+    world.logs.delete_log_group(logGroupName=GROUP)
+    world.lines = []
+    started = world.seconds
+    with pytest.raises(aws.SessionError, match=r"AWS kept failing.*ResourceNotFoundException"):
+        world.watch(60)
+    assert world.seconds - started <= aws.RETRY_SECONDS + 60
+
+
+def test_the_watch_reads_every_page_of_the_lines_of_the_build(world: _World) -> None:
+    # More lines than one page of CloudWatch: the newest is on the last one.
+    many = [{"timestamp": int(world.start.timestamp() * 1000) + n, "message": MONTH}
+            for n in range(10_000)]  # fmt: skip
+    world.logs.put_log_events(logGroupName=GROUP, logStreamName="build/build/1", logEvents=many)
+    world.write(100, SAVING)
+    found = aws.progress(world.logs, int(world.start.timestamp() * 1000))
+    assert found == sorted(found)
+    world.sleep(100 * 60)
+    pages = world.logs.get_paginator("filter_log_events").paginate(
+        logGroupName=GROUP, filterPattern=f'"{aws.BUILD_LINE}"'
+    )
+    assert len(list(pages)) > 1, "more than one page"
+    found = aws.progress(world.logs, int(world.start.timestamp() * 1000))
+    assert len(found) == 10_001
+    assert found[-1][1] == SAVING
+    # So the photo limit applies, counted from that last line.
+    with pytest.raises(aws.SessionError, match="its last line: build: saving the photo"):
+        world.watch(330)
+    assert world.seconds <= (100 + 41) * 60

@@ -80,6 +80,20 @@ def test_the_system_never_manages_a_bucket_and_the_data_bucket_cannot_be_destroy
     assert re.search(r"force_destroy\s*=\s*false", bucket)
 
 
+# T46.17: an expired checkpoint frees its storage. A bucket with versioning would keep
+# each expired file as an old version, paid for until another rule removed it.
+def test_the_data_bucket_keeps_no_old_versions_so_what_expires_is_gone() -> None:
+    # The stacks that hold or reach the data bucket; the state bucket of the base keeps
+    # its versions on purpose, to undo a bad apply.
+    stacks = [INFRA / "data", SYSTEM]
+    kinds = {kind for stack in stacks for kind, _, _ in _resources(stack)}
+    assert "aws_s3_bucket_lifecycle_configuration" in kinds, "the stacks are read"
+    assert "aws_s3_bucket_versioning" not in kinds
+    text = "\n".join(p.read_text() for stack in stacks for p in stack.glob("*.tf"))
+    assert not re.search(r"\bversioning\w*\s*\{", text)
+    assert "noncurrent_version" not in text
+
+
 # T42.8
 def test_the_system_creates_only_the_allowed_kinds_of_resource_and_one_of_each_costly_one() -> None:
     resources = _resources(SYSTEM)

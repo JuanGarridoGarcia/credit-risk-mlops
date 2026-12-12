@@ -36,6 +36,7 @@ import numpy.typing as npt
 import polars as pl
 
 from credit_risk import lgd as lgd_models
+from credit_risk import logs
 from credit_risk.compare import HIGHER_IS_BETTER, paired_bootstrap
 from credit_risk.features import CANDIDATES, FEATURES, with_candidates
 from credit_risk.model import covered_terms
@@ -419,7 +420,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--root", type=Path, default=Path(), help="root of the repository")
     parser.add_argument("--trials", type=int, default=LIGHTGBM_TRIALS)
     args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    logs.setup()
     start = time.perf_counter()
     result = from_database(args.trials)
     save(result, args.root / REPORT)

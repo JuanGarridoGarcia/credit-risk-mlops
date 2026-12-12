@@ -3,11 +3,14 @@
 The workflows ``aws-up``, ``aws-down``, ``aws-ttl`` and ``aws-data`` run Terraform through
 the Makefile; this module holds the rest, so it can be tested without AWS:
 
-- ``hours``: the length of a session asked for, a whole number from 1 to 12 (T43.1).
+- ``hours``: the length of a session asked for, a whole number from 1 to 12 for a demo,
+  up to 20 for a build of the photo (T43.1, D-218).
 - ``marker`` and ``expired``: the end of a session, written to the state bucket before
   anything is created, and the decision of the hourly workflow (T43.2, T43.3).
 - ``run-task`` and ``wait``: the one-off tasks of a start (migrations, replay), and the
   wait for a healthy system, both with a time limit (T43.3).
+- ``launch`` and ``watch``: the task that builds the photo, started without waiting, and
+  watched for a few hours at a time by the jobs of ``aws-golden`` (T46.18, D-214).
 - ``quota``: whether the account may run the tasks of a session on Fargate (T46.11).
 - ``may-build``: whether a build of the photo may start (T46.9).
 - ``may-measure``: whether the single measurement of the business value may run (T67.1).
@@ -16,7 +19,7 @@ the Makefile; this module holds the rest, so it can be tested without AWS:
 - ``diagnose``: when a session fails, what ECS and the logs say about its services, printed
   before the destroy deletes them (E-101).
 - ``timings``: after the replay, when each of its tasks finished, read from the logs of the
-  clock (E-105).
+  clock (E-105); after a build, when each month and photo ended, from those of the build.
 - ``stop-tasks``: before every destroy, the one-off tasks still running are stopped,
   since ECS cannot delete a cluster that runs one (E-081).
 - ``sweep``: after every destroy, what of the system is left in AWS, by its tags and by
@@ -28,15 +31,20 @@ Usage (from the root of the repository)::
 
     python -m ci.aws hours 4
     python -m ci.aws marker --session gh-123 --hours 4 > session.json
+    python -m ci.aws marker --session gh-123-1 --hours 20 --kind build > session.json
     python -m ci.aws expired session.json         # exit 0: expired, 3: still on
     python -m ci.aws run-task --outputs out.json --task migrate --timeout 900
+    python -m ci.aws launch --outputs out.json --task build > build.arn
+    python -m ci.aws watch --task "$(cat build.arn)" --minutes 340   # done, or still running
     python -m ci.aws wait --outputs out.json --timeout 1800
     python -m ci.aws quota --kind build           # before anything is created
     python -m ci.aws asked --outputs out.json     # exit 0: built as asked, 1: not
     python -m ci.aws diagnose --outputs out.json  # after a failure, before the destroy
     python -m ci.aws timings                      # after a replay, ended or cut
+    python -m ci.aws timings --service build      # after a build, ended or cut
     python -m ci.aws stop-tasks                   # before a destroy
-    python -m ci.aws may-build --confirm build --force false --pointer current.json --commit abc1234
+    python -m ci.aws may-build --confirm build --force false --pointer current.json \
+        --commit abc1234 --attempt 1
     python -m ci.aws may-measure --confirm measure --result result.json --successes 0
     python -m ci.aws sweep                        # exit 0: nothing left, 1: something
 """
@@ -51,13 +59,19 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterable, Mapping
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any, Final
 
-from botocore.exceptions import ClientError, WaiterError
+from botocore.exceptions import BotoCoreError, ClientError, WaiterError
 
 #: The longest session (D-184): the hourly workflow destroys anything that claims more.
 MAX_HOURS: Final = 12
+#: The session that builds the photo lives at most this long, and nothing else may
+#: (D-218): ``aws-golden`` asks for it itself; it is not something to type.
+BUILD_HOURS: Final = 20
+#: How long each kind of session may claim to last.
+LONGEST: Final = {"demo": MAX_HOURS, "build": BUILD_HOURS}
 #: The tags of everything the system creates (infra/system, default_tags).
 TAGS: Final = {"Project": "credit-risk-mlops", "Stack": "system"}
 #: Where the system lives, and where AWS keeps what CloudFront uses.
@@ -72,14 +86,12 @@ class SessionError(Exception):
     """A request the workflows must refuse."""
 
 
-def hours(text: str) -> int:
-    """The hours of a session: a whole number from 1 to ``MAX_HOURS``, nothing else."""
-    if not re.fullmatch(r"[1-9][0-9]?", text.strip()):
-        raise SessionError(f"hours must be a whole number from 1 to {MAX_HOURS}, not {text!r}")
-    value = int(text)
-    if value > MAX_HOURS:
-        raise SessionError(f"hours must be a whole number from 1 to {MAX_HOURS}, not {text!r}")
-    return value
+def hours(text: str, kind: str = "demo") -> int:
+    """The hours of a session: a whole number from 1 to the longest its kind may last."""
+    longest = LONGEST[kind]
+    if not re.fullmatch(r"[1-9][0-9]?", text.strip()) or int(text) > longest:
+        raise SessionError(f"hours must be a whole number from 1 to {longest}, not {text!r}")
+    return int(text)
 
 
 def _utc(text: str) -> datetime:
@@ -92,29 +104,34 @@ def _text(moment: datetime) -> str:
     return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def marker(session: str, length: int, now: datetime) -> dict[str, Any]:
-    """What ``aws-up`` writes before creating anything: who, since when, until when."""
+def marker(session: str, length: int, now: datetime, kind: str = "demo") -> dict[str, Any]:
+    """What a session writes before creating anything: who, what kind, since when, until
+    when."""
     return {
         "session": session,
+        "kind": kind,
         "started_at": _text(now),
-        "expires_at": _text(now + timedelta(hours=hours(str(length)))),
+        "expires_at": _text(now + timedelta(hours=hours(str(length), kind))),
     }
 
 
 def expired(text: str | None, now: datetime) -> bool:
     """Whether the system must be destroyed now (T43.2).
 
-    Without a marker, with one that cannot be read, or with one that claims more than
-    ``MAX_HOURS``, the answer is yes: nothing stays on without an owner and an end.
+    Without a marker, with one that cannot be read, of an unknown kind, or with one that
+    claims more than its kind may last (``MAX_HOURS`` for a demo, a marker of before the
+    kinds included, ``BUILD_HOURS`` for a build), the answer is yes: nothing stays on
+    without an owner and an end.
     """
     if text is None:
         return True
     try:
         found = json.loads(text)
         started, ends = _utc(found["started_at"]), _utc(found["expires_at"])
+        longest = LONGEST[found.get("kind", "demo")]
     except (ValueError, KeyError, TypeError):
         return True
-    if ends - started > timedelta(hours=MAX_HOURS) or ends < started:
+    if ends - started > timedelta(hours=longest) or ends < started:
         return True
     return now.astimezone(UTC) >= ends
 
@@ -153,12 +170,23 @@ def enough_fargate(quota: float, kind: str) -> None:
 # ---------------------------------------------------------------- building the photo
 
 
-def may_build(confirm: str, force: bool, pointer: str | None, commit: str) -> None:
-    """Whether ``aws-golden`` may build a photo, some 20 hours of AWS (T46.9): only when
-    asked with the word ``build``, and not again for the commit of the current photo
-    unless forced. ``pointer`` is ``golden/current.json``, or None before the first."""
+def may_build(
+    confirm: str, force: bool, pointer: str | None, commit: str, attempt: int = 1
+) -> None:
+    """Whether ``aws-golden`` may build a photo, some 10 to 20 hours of AWS (T46.9): only
+    when asked with the word ``build``, only as the first attempt of its run, and not again
+    for the commit of the current photo unless forced. ``pointer`` is
+    ``golden/current.json``, or None before the first.
+
+    A second attempt of the same run would write photos under names its first attempt
+    already used, and a photo is written once (T46.3): it would fail after paying for the
+    start. A build that failed goes on in a new run that resumes it (D-220)."""
     if confirm.strip() != "build":
         raise SessionError(f"write build to confirm a build of the photo, not {confirm!r}")
+    if attempt != 1:
+        raise SessionError(
+            f"attempt {attempt} of a build: start a new run, and resume from this one"
+        )
     if not re.fullmatch(r"[0-9a-f]{7,40}", commit):
         raise SessionError(f"not a commit: {commit!r}")
     if pointer is None or force:
@@ -209,8 +237,8 @@ def not_as_asked(outputs: dict[str, Any], environ: Mapping[str, str]) -> list[st
     return wrong
 
 
-def run_task(ecs: Any, outputs: dict[str, Any], task: str, timeout: float) -> None:
-    """Run a one-off task of the system and wait for it to end well, within ``timeout``."""
+def launch(ecs: Any, outputs: dict[str, Any], task: str) -> str:
+    """Start a one-off task of the system without waiting for it; return its ARN."""
     network = outputs["network"]["value"]
     started = ecs.run_task(
         cluster=outputs["cluster"]["value"],
@@ -227,7 +255,12 @@ def run_task(ecs: Any, outputs: dict[str, Any], task: str, timeout: float) -> No
     )
     if started.get("failures") or not started.get("tasks"):
         raise SessionError(f"{task} did not start: {started.get('failures')}")
-    arn = started["tasks"][0]["taskArn"]
+    return str(started["tasks"][0]["taskArn"])
+
+
+def run_task(ecs: Any, outputs: dict[str, Any], task: str, timeout: float) -> None:
+    """Run a one-off task of the system and wait for it to end well, within ``timeout``."""
+    arn = launch(ecs, outputs, task)
     cluster = outputs["cluster"]["value"]
     try:
         ecs.get_waiter("tasks_stopped").wait(
@@ -354,6 +387,102 @@ def wait(
         sleep(20)
 
 
+# ---------------------------------------------------------------- watching the build of the photo
+
+#: The watch gives up this long after the build itself would have (D-219): the build
+#: says why first, in its own words.
+WATCH_MARGIN_SECONDS: Final = 10 * 60
+#: How long a photo may take, from the line that starts it to the next line.
+PHOTO_LIMIT_SECONDS: Final = 30 * 60
+#: How long a call to AWS that keeps failing is tried again before the watch fails: a
+#: moment of trouble must not destroy a build that runs well, and a watch must never go
+#: on blind (T46.18).
+RETRY_SECONDS: Final = 5 * 60
+#: How often the watch looks.
+LOOK_SECONDS: Final = 60
+#: What the lines of the build start with (credit_risk.simulator.build).
+BUILD_LINE: Final = "build: "
+
+
+def _retry(
+    call: Callable[[], Any], clock: Callable[[], float], sleep: Callable[[float], None]
+) -> Any:
+    deadline = clock() + RETRY_SECONDS
+    while True:
+        try:
+            return call()
+        except (ClientError, BotoCoreError) as error:
+            if clock() >= deadline:
+                raise SessionError(f"AWS kept failing for {RETRY_SECONDS} s: {error}") from error
+            sleep(15)
+
+
+def _ms(moment: Any) -> int:
+    return int(moment.timestamp() * 1000) if isinstance(moment, datetime) else int(moment)
+
+
+def progress(logs: Any, since_ms: int, group: str = f"/{PREFIX}/build") -> list[tuple[int, str]]:
+    """The lines the build wrote from ``since_ms`` on, oldest first, across pages."""
+    found: list[tuple[int, str]] = []
+    for page in logs.get_paginator("filter_log_events").paginate(
+        logGroupName=group, filterPattern=f'"{BUILD_LINE}"', startTime=since_ms
+    ):
+        found += [(int(e["timestamp"]), str(e.get("message", ""))) for e in page["events"]]
+    return sorted(found)
+
+
+def quiet_limit(line: str) -> float:
+    """How long the build may write nothing after ``line``: a photo while one is being
+    saved, else a month (D-219), and the margin of the watch on top."""
+    from credit_risk.simulator.build import MONTH_LIMIT_SECONDS, SAVING
+
+    saving = SAVING.split("{", 1)[0]
+    return (PHOTO_LIMIT_SECONDS if saving in line else MONTH_LIMIT_SECONDS) + WATCH_MARGIN_SECONDS
+
+
+def watch(
+    ecs: Any,
+    logs: Any,
+    arn: str,
+    minutes: float,
+    cluster: str = PREFIX,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+    now: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> str:
+    """Watch the task that builds the photo for at most ``minutes`` (T46.18): ``done`` once
+    it ended well, ``running`` when the time is up and it still moves, so the next job of
+    the workflow watches on. ``SessionError`` when it ended badly, ECS does not know it,
+    it wrote nothing for longer than ``quiet_limit`` allows, or AWS kept failing: then
+    the workflow destroys everything."""
+    end = clock() + minutes * 60
+    last_ms: int | None = None
+    last_line = ""
+    while True:
+        found = _retry(partial(ecs.describe_tasks, cluster=cluster, tasks=[arn]), clock, sleep)
+        if not found.get("tasks"):
+            raise SessionError(f"ECS does not know the task that builds: {arn}")
+        task = found["tasks"][0]
+        if task.get("lastStatus") == "STOPPED":
+            codes = [c.get("exitCode") for c in task.get("containers", [])]
+            if codes == [0]:
+                return "done"
+            raise SessionError(f"the build ended with {codes}: {task.get('stoppedReason')}")
+        since = last_ms if last_ms is not None else _ms(task.get("startedAt") or task["createdAt"])
+        for moment, line in _retry(partial(progress, logs, since), clock, sleep):
+            if moment >= since:
+                last_ms, last_line = moment, line
+        quiet = (_ms(now()) - (last_ms if last_ms is not None else since)) / 1000
+        if quiet > quiet_limit(last_line):
+            raise SessionError(
+                f"the build wrote nothing for {quiet / 60:.0f} min; its last line: "
+                f"{last_line.strip() or 'none'}"
+            )
+        if clock() >= end:
+            return "running"
+        sleep(LOOK_SECONDS)
+
+
 # ---------------------------------------------------------------- what a failure leaves to read
 
 
@@ -377,6 +506,8 @@ def diagnose(
     cluster, names = outputs["cluster"]["value"], outputs["services"]["value"]
     report: list[str] = []
     troubled: set[str] = {"clock", "worker"} & set(names)
+    if "build" in outputs.get("one_off_tasks", {}).get("value", {}):
+        troubled.add("build")  # it may be the one in trouble while it still runs (T46.18)
     try:
         for service in ecs.describe_services(cluster=cluster, services=names)["services"]:
             name = service["serviceName"]
@@ -444,7 +575,8 @@ FINISHED: Final = "Finished in state"
 
 def timings(logs: Any, service: str = "clock") -> list[str]:
     """When each task and flow of ``service`` finished, oldest first, with the time since
-    the line before, read from its logs while they still exist (E-105).
+    the line before, read from its logs while they still exist (E-105); for the task that
+    builds the photo, when each of its months and photos ended (D-214).
 
     A laptop says little about how long a month takes on Fargate; these lines are what
     the limits of the replay are checked against. Nothing here may stop the run: a call
@@ -454,8 +586,9 @@ def timings(logs: Any, service: str = "clock") -> list[str]:
     before: datetime | None = None
     try:
         events: list[dict[str, Any]] = []
+        wanted = BUILD_LINE if service == "build" else FINISHED
         for page in logs.get_paginator("filter_log_events").paginate(
-            logGroupName=f"/{PREFIX}/{service}", filterPattern=f'"{FINISHED}"'
+            logGroupName=f"/{PREFIX}/{service}", filterPattern=f'"{wanted}"'
         ):
             events += page["events"]
         for event in sorted(events, key=lambda e: int(e["timestamp"])):
@@ -647,21 +780,30 @@ def _session() -> Any:  # pragma: no cover - credentials of the run
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("hours").add_argument("text")
+    length = commands.add_parser("hours")
+    length.add_argument("text")
+    length.add_argument("--kind", choices=sorted(LONGEST), default="demo")
     mark = commands.add_parser("marker")
     mark.add_argument("--session", required=True)
     mark.add_argument("--hours", required=True)
+    mark.add_argument("--kind", choices=sorted(LONGEST), default="demo")
     commands.add_parser("expired").add_argument("marker", type=Path)
     task = commands.add_parser("run-task")
     task.add_argument("--outputs", type=Path, required=True)
     task.add_argument("--task", required=True)
     task.add_argument("--timeout", type=float, default=900)
+    start = commands.add_parser("launch")
+    start.add_argument("--outputs", type=Path, required=True)
+    start.add_argument("--task", required=True)
+    looking = commands.add_parser("watch")
+    looking.add_argument("--task", required=True, help="the ARN of the task that builds")
+    looking.add_argument("--minutes", type=float, required=True)
     waiting = commands.add_parser("wait")
     waiting.add_argument("--outputs", type=Path, required=True)
     waiting.add_argument("--timeout", type=float, default=1800)
     commands.add_parser("diagnose").add_argument("--outputs", type=Path, required=True)
     commands.add_parser("asked").add_argument("--outputs", type=Path, required=True)
-    commands.add_parser("timings")
+    commands.add_parser("timings").add_argument("--service", default="clock")
     commands.add_parser("sweep")
     commands.add_parser("stop-tasks")
     commands.add_parser("quota").add_argument("--kind", choices=sorted(NEEDED_VCPU),
@@ -671,6 +813,7 @@ def main(argv: list[str] | None = None) -> int:
     build.add_argument("--force", choices=["true", "false"], required=True)
     build.add_argument("--pointer", type=Path, required=True, help="empty: no photo yet")
     build.add_argument("--commit", required=True)
+    build.add_argument("--attempt", type=int, default=1)
     measure = commands.add_parser("may-measure")
     measure.add_argument("--confirm", required=True)
     measure.add_argument("--result", type=Path, required=True)
@@ -678,9 +821,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "hours":
-            print(hours(args.text))
+            print(hours(args.text, args.kind))
         elif args.command == "marker":
-            print(json.dumps(marker(args.session, hours(args.hours), datetime.now(UTC))))
+            asked = hours(args.hours, args.kind)
+            print(json.dumps(marker(args.session, asked, datetime.now(UTC), args.kind)))
         elif args.command == "expired":
             text = args.marker.read_text() if args.marker.is_file() else None
             ended = expired(text, datetime.now(UTC))
@@ -688,7 +832,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if ended else STILL_ON
         elif args.command == "may-build":
             text = args.pointer.read_text().strip() if args.pointer.is_file() else ""
-            may_build(args.confirm, args.force == "true", text or None, args.commit)
+            may_build(args.confirm, args.force == "true", text or None, args.commit, args.attempt)
             print("a build may start")
         elif args.command == "may-measure":
             may_measure(args.confirm, args.result.exists(), args.successes)
@@ -700,6 +844,12 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "run-task":  # pragma: no cover - AWS (T44)
             outputs = json.loads(args.outputs.read_text())
             run_task(_session().client("ecs"), outputs, args.task, args.timeout)
+        elif args.command == "launch":  # pragma: no cover - AWS (T47.1)
+            outputs = json.loads(args.outputs.read_text())
+            print(launch(_session().client("ecs"), outputs, args.task))
+        elif args.command == "watch":  # pragma: no cover - AWS (T47.1)
+            session = _session()
+            print(watch(session.client("ecs"), session.client("logs"), args.task, args.minutes))
         elif args.command == "wait":  # pragma: no cover - AWS (T44)
             outputs = json.loads(args.outputs.read_text())
             wait(_session().client("ecs"), outputs, args.timeout)
@@ -714,7 +864,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"not as asked: {line}", file=sys.stderr)
             return 1 if wrong else 0
         elif args.command == "timings":  # pragma: no cover - AWS (T44)
-            for line in timings(_session().client("logs")):
+            for line in timings(_session().client("logs"), args.service):
                 print(line)
         elif args.command == "stop-tasks":  # pragma: no cover - AWS (T44)
             for arn in stop_tasks(_session().client("ecs")):

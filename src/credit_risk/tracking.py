@@ -28,6 +28,7 @@ import mlflow
 import psycopg
 from psycopg import sql
 
+from credit_risk import logs
 from credit_risk.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -187,7 +188,7 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - see serve
     parser = argparse.ArgumentParser(description="MLflow tracking server (D-079).")
     parser.add_argument("action", choices=["server"])
     parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    logs.setup()
     server()
 
 

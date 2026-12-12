@@ -10,6 +10,7 @@ import sys
 
 import uvicorn
 
+from credit_risk import logs
 from credit_risk.api.app import create_app
 from credit_risk.api.champions import Holder, Registry
 from credit_risk.api.settings import ApiSettings
@@ -28,7 +29,7 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - a server;
     access = logging.getLogger("credit_risk.api.access")
     access.addHandler(handler)
     access.propagate = False
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    logs.setup()
     settings = ApiSettings()
     app = create_app(
         settings,

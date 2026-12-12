@@ -27,7 +27,7 @@ from prefect import flow, task
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from credit_risk import files, flows
+from credit_risk import files, flows, logs
 from credit_risk.files import Mirror
 from credit_risk.settings import Settings
 from credit_risk.simulator.io import SOURCE_SHA256
@@ -175,17 +175,23 @@ def replay(
     return months
 
 
+def deployments() -> list[Any]:
+    """The deployments the clock serves: ``advance/advance`` (schedule paused) and
+    ``replay/replay``, the one the replay of a demo and the build of the photo ask for
+    (T43.16)."""
+    return [
+        advance.to_deployment(name="advance", interval=INTERVAL_SECONDS, paused=True),
+        replay.to_deployment(name="replay"),
+    ]
+
+
 def serve() -> None:  # pragma: no cover - runs until stopped; covered by T17.8
-    """Serve ``advance/advance`` (schedule paused) and ``replay/replay``."""
+    """Serve the deployments of the clock."""
     from prefect import serve as serve_all
     from prefect.deployments.runner import RunnerDeployment
 
     flows.wait_for_prefect()  # in ECS the services start at once (E-103)
-    deployments = [
-        advance.to_deployment(name="advance", interval=INTERVAL_SECONDS, paused=True),
-        replay.to_deployment(name="replay"),
-    ]
-    serve_all(*(cast(RunnerDeployment, d) for d in deployments))
+    serve_all(*(cast(RunnerDeployment, d) for d in deployments()))
 
 
 def main(argv: list[str] | None = None) -> None:  # pragma: no cover - thin command line
@@ -198,7 +204,7 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - thin comm
     parser = argparse.ArgumentParser(description="The simulated clock (D-107).")
     parser.add_argument("action", choices=["serve", "now", "prepare"])
     args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    logs.setup()
     if args.action == "serve":
         serve()
     elif args.action == "prepare":

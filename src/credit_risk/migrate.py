@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Final
 from urllib.parse import quote
 
+from credit_risk import logs
 from credit_risk.monitoring import grafana
 from credit_risk.settings import Settings
 
@@ -43,7 +44,7 @@ def database_url(
 
 def main() -> None:  # pragma: no cover - runs as a one-off task in AWS (T44.1)
     """``python -m credit_risk.migrate``: apply the migrations, then let Grafana log in."""
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    logs.setup()
     executable = shutil.which("dbmate")
     if executable is None:
         raise RuntimeError("dbmate is not installed (it is in the train image)")
