@@ -179,10 +179,14 @@ infra-drift: ## Drift of the base (T39.4): read-only plan with the role of GitHu
 # they set AWS_ACCOUNT_ID, AWS_ROLE_ARN and AWS_WEB_IDENTITY_TOKEN_FILE. The folder of the
 # token is mounted, not the file: ci/aws-token.sh renews it by renaming (E-100), and a file
 # mount would keep showing the first token, which expires in minutes.
+# Terraform runs in a container: a variable of the session reaches it only if it is named
+# here, every one the workflows set (E-106, T43.14). An unset one is not passed at all.
 TF_AWS = $(TF_RUN) -v "$$(dirname "$$AWS_WEB_IDENTITY_TOKEN_FILE"):/aws-token:ro" \
 	-e AWS_WEB_IDENTITY_TOKEN_FILE="/aws-token/$$(basename "$$AWS_WEB_IDENTITY_TOKEN_FILE")" \
 	-e AWS_ROLE_ARN -e AWS_REGION=eu-north-1 -e TF_IN_AUTOMATION=1 \
-	-e TF_VAR_session -e TF_VAR_expires_at -e TF_VAR_image_tag -e TF_VAR_services_running $(TERRAFORM_IMAGE)
+	-e TF_VAR_session -e TF_VAR_expires_at -e TF_VAR_image_tag -e TF_VAR_services_running \
+	-e TF_VAR_photo_version -e TF_VAR_save_version -e TF_VAR_replay_to -e TF_VAR_replay_minutes \
+	$(TERRAFORM_IMAGE)
 TF_INIT_AWS = init -input=false -backend-config=bucket=credit-risk-tfstate-$$AWS_ACCOUNT_ID
 # Destroying needs the variables of the stack, not their values: these stand in.
 TF_DESTROY_VARS = export TF_VAR_session=$${TF_VAR_session:-destroy} TF_VAR_expires_at=$${TF_VAR_expires_at:-2000-01-01T00:00:00Z} TF_VAR_image_tag=$${TF_VAR_image_tag:-sha-0000000}

@@ -113,6 +113,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-103](#e-103) | 2026-12-11 | 7.2 | MLflow ran out of memory in AWS, again and again, and the API waited for it | Blocking |
 | [E-104](#e-104) | 2026-12-11 | 7.2 | In AWS, the card of each baseline waited four minutes for a file that does not exist | Blocking |
 | [E-105](#e-105) | 2026-12-11 | 7.2 | The replay up to T0 did not fit in its 15 minutes on Fargate | Major |
+| [E-106](#e-106) | 2026-12-12 | 7.2 | Terraform never received four variables of the session: the first build of the photo replayed only to T0 and had nothing to save with | Blocking |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1171,6 +1172,16 @@ Date: 2026-12-11 · Step: 7.2 · Severity: major (with E-104 fixed, the replay f
 - **Fix**: the replay of a session from T0 may take 30 minutes; its step 35 and the job of a demo 230 (215 before), so everything still fits (T46.7). The session costs the same: it lasts the hours asked for. A new step after the replay, whether it ended or was cut, prints from the logs of the clock when each task and flow finished, with the time since the one before (`python -m ci.aws timings`). The limits of the replay, the 135 minutes of each year of a build included, are checked against those times before the photo is built. To make room for that step in a chunk of a build, whose job has no minute to spare, the wait for a healthy system gives up at 18 minutes as before but its step is cut at 19 instead of 20.
 - **Measured** (seventh `aws-up`, 2026-12-11, images `sha-31db1db`, the times printed by the new step): the replay up to T0 took 12 min 50 s, inside its 30. The load of the history from 2007 into Postgres took 538 s, almost all of it: the database of a session is the smallest of RDS (`db.t4g.micro`) and is reached over the network. Then `version` 38 s, `train-pd` 54 s, `train-lgd` 7 s, `reference` 18 s, and every other task under 5 s. Training is not what is slow on Fargate; the first load is, and it happens once, at T0. Each later month loads only its own month, so the limit of a year of a build is checked on the times of its first chunk.
 - **Prevention**: T43.13 (the times of the replay) and T46.7 (every limit fits in the job). The local rehearsal (E-103) stays the check for memory and starts, not for time.
+
+<a id="e-106"></a>
+### E-106 Terraform never received four variables of the session: the first build of the photo replayed only to T0 and had nothing to save with
+
+Date: 2026-12-12 · Step: 7.2 · Severity: blocking (no photo could be built and no demo could start from one; the first build cost roughly 0.55 USD, an estimate)
+
+- **Symptom**: the first `aws-golden` (run 48939259159, images `sha-31db1db`) created its 2014 session and had it healthy, but the replay asked for `until=2014-01` instead of 2014-12, and the save then failed at once: `KeyError: 'save'`, no such task. The destroy removed all 113 resources, the sweep found nothing, and the later years never started.
+- **Cause**: Terraform runs in a container, and `TF_AWS` in the Makefile passed it only four of the eight variables the session workflow sets: the session, its end, the images and whether the services run. `replay_to`, `replay_minutes`, `save_version` and `photo_version` never reached it, so Terraform used their defaults: the replay to 2014-01 in 20 minutes, no task to save, the clock at 1 vCPU, no role to write the photo, and no task to restore one. The demos from T0 worked only because the default month is T0; the 30 minutes of E-105 reached the command that waits but not Prefect. No test looked at what crosses into the container: the tests of the workflow checked that the variables were set, not that they arrived.
+- **Fix**: `TF_AWS` passes the eight variables. After each apply the session compares the output `asked` (the variables as Terraform received them) with what the workflow set (`python -m ci.aws asked`) and stops before anything runs if one differs; the destroy follows as for any failure.
+- **Prevention**: T43.14 (every variable the workflows set reaches the container, and every variable of the system with no default is among them) and T43.15 (the session stops when Terraform did not build what was asked).
 
 <a id="e-200"></a>
 ### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it
