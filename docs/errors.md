@@ -121,6 +121,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-111](#e-111) | 2026-12-12 | 7.2 | A watch of the build that failed would have passed: its failure was lost inside an echo | Blocking |
 | [E-112](#e-112) | 2026-12-12 | 7.2 | The build wrote none of its lines: importing Prefect silenced every INFO log | Blocking |
 | [E-113](#e-113) | 2026-12-12 | 7.2 | The S3 of the tests listed only the first 1,000 objects of a bucket | Minor |
+| [E-114](#e-114) | 2026-12-12 | 7.2 | In CI, T43.16 did not find the options of Prefect: their help came in colour | Minor |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1259,6 +1260,16 @@ Date: 2026-12-12 · Step: 7.2 · Severity: minor (in the tests only: the code th
 - **Cause**: `LocalS3.objects()` in `tests/s3_support.py` asked S3 for its listing once, and S3 answers at most 1,000 keys a time. Three checkpoints filled the first 1,000 in alphabetical order, so the photo was never seen. The helper `_keys` of `tests/unit/test_golden.py` had the same shape. Earlier tests had a handful of objects, so it never showed.
 - **Fix**: both read every page with the paginator of boto3, as `golden.py` already does.
 - **Prevention**: across the repository, every listing of S3, in the code and in the tests, now goes through the paginator (checked by hand: `golden.py`, `tests/integration/test_golden.py`, the two helpers).
+
+<a id="e-114"></a>
+### E-114 In CI, T43.16 did not find the options of Prefect: their help came in colour
+
+Date: 2026-12-12 · Step: 7.2 (PR #74) · Severity: minor (a test only)
+
+- **Symptom**: the job `tests (unit + coverage)` of PR #74 failed on T43.16 with `AssertionError: --param`; on this machine it passed.
+- **Cause**: T43.16 reads `prefect deployment run --help` to check that every option the replay task is given exists. CI sets `FORCE_COLOR=1` for every job, so the help came with colour codes stuck to each option (`\x1b[36m--param`), and the search, which wants a space before the option, found none.
+- **Fix**: the test runs the help without `FORCE_COLOR` and with `NO_COLOR=1`, and removes any colour code left before it searches.
+- **Prevention**: reproduced on this machine with `FORCE_COLOR=1` before the fix, and passes with it. A test that reads the output of a command line reads it without colours.
 
 <a id="e-200"></a>
 ### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it

@@ -7,6 +7,7 @@ lose a rule that keeps the bill small.
 """
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -1120,8 +1121,11 @@ def test_every_one_off_task_runs_a_command_its_code_parses_and_a_deployment_that
     assert replay[:3] == ["prefect", "deployment", "run"]
     assert replay[4:] == ["--param", "until=2018-10", "--watch", "--watch-timeout", "1800"]
     prefect = Path(sys.executable).parent / "prefect"
+    # Without colours: CI sets FORCE_COLOR, and its escape codes stick to each option.
+    plain = {k: v for k, v in os.environ.items() if k != "FORCE_COLOR"} | {"NO_COLOR": "1"}
     usage = subprocess.run([str(prefect), "deployment", "run", "--help"], capture_output=True,
-                           text=True, check=True).stdout  # fmt: skip
+                           text=True, check=True, env=plain).stdout  # fmt: skip
+    usage = re.sub(r"\x1b\[[0-9;]*m", "", usage)
     for option in ("--param", "--watch", "--watch-timeout"):
         assert re.search(rf"(^|\s){re.escape(option)}(\s|$)", usage, re.M), option
 
