@@ -11,7 +11,11 @@ the code itself, so it holds for code written later too.
 import ast
 from pathlib import Path
 
-SRC = Path(__file__).resolve().parents[2] / "src"
+import credit_risk
+
+# The package as it is imported: src/ in the repository, the installed copy in the test
+# image (which has no src/, E-200).
+PACKAGE = Path(credit_risk.__file__).resolve().parent
 
 
 def _declares_types(node: ast.expr, assigned: dict[str, ast.expr]) -> bool:
@@ -75,8 +79,8 @@ def violations(source: str, name: str = "<code>") -> tuple[int, list[str]]:
 # T48.1
 def test_every_table_built_from_rows_declares_the_type_of_each_column() -> None:
     found, bad = 0, list[str]()
-    for path in sorted(SRC.rglob("*.py")):
-        n, wrong = violations(path.read_text(), str(path.relative_to(SRC)))
+    for path in sorted(PACKAGE.rglob("*.py")):
+        n, wrong = violations(path.read_text(), str(path.relative_to(PACKAGE)))
         found, bad = found + n, bad + wrong
     assert bad == [], f"built from rows without a type for each column: {bad}"
     # Not an empty rule: the business value (2) and the ingestion (1) build from rows.
