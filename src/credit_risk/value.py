@@ -79,8 +79,9 @@ def note_flows(
     ``last_pymnt_d``, the last month taking the rest; when they fall short of the scheduled
     instalments they are spread evenly over those months. Recoveries less the collection fee,
     which have no date, come in the estimated charge-off month: ``last_pymnt_d`` + 5, or the
-    month of issue + 5 for a loan that never paid (data audit, section 4.2). The total
-    received equals :func:`credit_risk.business.received`.
+    month of issue + 5 for a loan that never paid (data audit, section 4.2). A loan paid off
+    in its month of issue is paid in the next one (E-109). The total received equals
+    :func:`credit_risk.business.received`.
     """
     share = NOTE / funded_amnt
     start = month_index(issue_d)
@@ -92,10 +93,12 @@ def note_flows(
         if payments:
             raise ValueError("a loan with payments has no date of last payment")
     else:
-        last = month_index(last_pymnt_d)
+        if month_index(last_pymnt_d) < start:
+            raise ValueError("the last payment is before the month of issue")
+        # A loan paid off in its month of issue (0.66% of the resolved loans): its payment
+        # counts in the next month, the first a monthly calendar allows (E-109).
+        last = max(month_index(last_pymnt_d), start + 1)
         months = last - start
-        if months < 1:
-            raise ValueError("the last payment is not after the month of issue")
         scheduled = NOTE * instalment(int_rate, term)
         if payments >= (months - 1) * scheduled:
             for m in range(start + 1, last):
