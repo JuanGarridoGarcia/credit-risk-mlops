@@ -208,8 +208,11 @@ AWS_JOBS = {
     ("aws-down.yml", "down"): {"contents": "read", "id-token": "write", "issues": "write"},
     ("aws-ttl.yml", "ttl"): {"contents": "read", "id-token": "write", "issues": "write"},
     ("aws-data.yml", "data"): {"contents": "read", "id-token": "write", "issues": "write"},
-    # Read-only role (D-315, T67.2): counts its own runs that ended well (T67.1).
-    ("business-value.yml", "measure"): {"contents": "read", "id-token": "write", "actions": "read"},
+    # Read-only role (D-315, T67.2): counts its own runs that ended well (T67.1), and opens
+    # an issue when the photo's decisions differ from the rehearsal's (D-316, T68.4).
+    ("business-value.yml", "measure"): {
+        "contents": "read", "id-token": "write", "actions": "read", "issues": "write",
+    },
 }  # fmt: skip
 
 
