@@ -147,9 +147,15 @@ def _loans(conn: Connection[Any], cohort: date, at: date) -> pl.DataFrame:
         """,
         {"cohort": cohort, "at": at},
     ).fetchall()
-    names = ("id", MODEL, GRADE, RANDOM, "int_rate", "term", "resolved", "funded_amnt",
-             "total_pymnt", "recoveries", "collection_recovery_fee", "last_pymnt_d")  # fmt: skip
-    return pl.DataFrame(rows, schema=list(names), orient="row")
+    # The types are given, never guessed from the first rows: early in a cohort's life
+    # hundreds of loans in a row have no outcome yet, all null (E-107).
+    schema = {
+        "id": pl.Int64, MODEL: pl.Float64, GRADE: pl.Float64, RANDOM: pl.Float64,
+        "int_rate": pl.Float64, "term": pl.Int64, "resolved": pl.Boolean,
+        "funded_amnt": pl.Float64, "total_pymnt": pl.Float64, "recoveries": pl.Float64,
+        "collection_recovery_fee": pl.Float64, "last_pymnt_d": pl.Date,
+    }  # fmt: skip
+    return pl.DataFrame(rows, schema=schema, orient="row")
 
 
 def matured(cohort: date, terms: list[int], at: date) -> bool:
