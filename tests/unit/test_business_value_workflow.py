@@ -1,5 +1,5 @@
-"""T67.1 to T67.4: the workflow of the single measurement of the business value (D-305,
-D-315), approved by Juan on 2026-12-10.
+"""T67.1 to T67.4 and T68.4: the workflow of the single measurement of the business value
+(D-305, D-315, D-316), approved by Juan on 2026-12-10 and 2026-12-12.
 
 How the workflow is wired is read from its YAML: an edit cannot lose the word that asks
 for it, the refusal to measure twice, the read-only role, or the rule that only the
@@ -19,6 +19,7 @@ import yaml
 from ci import aws
 
 from credit_risk.simulator import business_value
+from credit_risk.simulator import fingerprint as fingerprint_module
 from credit_risk.simulator.business_value import RULE_COMMIT, NotBuiltWithRuleError
 
 ROOT = Path(__file__).parents[2]
@@ -138,6 +139,7 @@ def test_the_measurement_only_reads_aws_and_fits_in_its_limit(tmp_path: Path) ->
     assert commands == {
         "ci.aws may-measure",
         "credit_risk.simulator.golden download",
+        "credit_risk.simulator.fingerprint",
         "credit_risk.simulator.business_value",
     }, commands
     # The group of the system, never cancelled: no build prunes the photo it reads.
@@ -188,7 +190,7 @@ def test_the_measurement_restores_only_a_photo_built_with_the_new_rule() -> None
             business_value.built_with_rule(commit, after)
 
 
-# T67.4
+# T67.4 (with the fingerprint since D-316)
 def test_only_the_result_and_its_log_leave_the_runner() -> None:
     steps = _steps()
     uploads = [s for s in steps if str(s.get("uses", "")).startswith("actions/upload-artifact@")]
@@ -196,8 +198,11 @@ def test_only_the_result_and_its_log_leave_the_runner() -> None:
     upload = uploads[0]
     assert upload["if"] == "always()"
     paths = [p.strip() for p in upload["with"]["path"].splitlines() if p.strip()]
-    assert paths == ["${{ runner.temp }}/result/result.json",
-                     "${{ runner.temp }}/result/measure.log"]  # fmt: skip
+    assert paths == [
+        f"${{{{ runner.temp }}}}/result/{name}"
+        for name in ("result.json", "measure.log", "fingerprint-photo.json", "comparison.json",
+                     "fingerprint.log")
+    ]  # fmt: skip
     # The dump lives elsewhere, and is gone once restored.
     download = steps[_index(steps, "golden download")]["run"]
     assert '--to "$RUNNER_TEMP/photo"' in download
@@ -216,3 +221,32 @@ def test_only_the_result_and_its_log_leave_the_runner() -> None:
     assert 'grep "business value:"' in summary["run"]
     source = Path(business_value.__file__).read_text()
     assert source.count('"business value: %s, ') == 2
+
+
+# T68.4
+def test_the_fingerprint_is_compared_before_measuring_and_an_alert_tells_when_it_differs() -> None:
+    job, steps = _job(), _steps()
+    restore = _index(steps, "pg_restore")
+    taken = _index(steps, "python -m credit_risk.simulator.fingerprint")
+    measure = _index(steps, "python -m credit_risk.simulator.business_value")
+    alert = _index(steps, "differ, before anything is measured")
+    summary = _index(steps, "in the summary")
+    assert restore < taken < measure < alert < summary
+    # A fingerprint that differs fails its step, so the measurement does not run: it has
+    # no condition of its own that would let it run after a failure.
+    fingerprint = steps[taken]
+    assert fingerprint["id"] == "fingerprint"
+    assert "set -o pipefail" in fingerprint["run"]
+    assert 'tee "$RUNNER_TEMP/result/fingerprint.log"' in fingerprint["run"]
+    assert "if" not in steps[measure]
+    # The owner is told by an issue, only when the fingerprint failed.
+    told = steps[alert]
+    assert told["if"] == "failure() && steps.fingerprint.outcome == 'failure'"
+    assert 'gh api "repos/$GITHUB_REPOSITORY/issues"' in told["run"]
+    assert "assignees[]=$GITHUB_REPOSITORY_OWNER" in told["run"]
+    assert job["permissions"]["issues"] == "write"
+    # The summary shows it, also when it failed; the module's lines say "fingerprint:".
+    assert 'grep -h "fingerprint:"' in steps[summary]["run"]
+    assert steps[summary]["if"] == "always()"
+    source = Path(fingerprint_module.__file__).read_text()
+    assert source.count('f"fingerprint: ') == 2
