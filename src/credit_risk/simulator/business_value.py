@@ -146,9 +146,13 @@ def decisions(conn: Connection[Any], months: Sequence[date]) -> pl.DataFrame:
         """,
         {"client": INVESTOR, "months": list(months), "term": TERM},
     ).fetchall()
-    names = ["issue_d", "id", MODEL, GRADE, RANDOM, "int_rate", "term", "pd_version",
-             "lgd_version", "rule_version", "bought"]  # fmt: skip
-    return pl.DataFrame(rows, schema=names, orient="row")
+    # The types are given, never guessed from the first rows (E-107).
+    schema = {
+        "issue_d": pl.Date, "id": pl.Int64, MODEL: pl.Float64, GRADE: pl.Float64,
+        RANDOM: pl.Float64, "int_rate": pl.Float64, "term": pl.Int64, "pd_version": pl.String,
+        "lgd_version": pl.String, "rule_version": pl.String, "bought": pl.Boolean,
+    }  # fmt: skip
+    return pl.DataFrame(rows, schema=schema, orient="row")
 
 
 Cuts = dict[str, dict[date, float]]

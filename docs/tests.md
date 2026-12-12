@@ -47,6 +47,13 @@ Every test of the project, what it checks, where it lives and where it runs. Jua
 - [T37 Continuous integration](#t37-continuous-integration)
 - [T38 End to end and reproducibility](#t38-end-to-end-and-reproducibility)
 - [T39 Base of the AWS account](#t39-base-of-the-aws-account)
+- [T40 Files in S3](#t40-files-in-s3)
+- [T41 Grafana image](#t41-grafana-image)
+- [T42 The system in AWS, with a simulated provider](#t42-the-system-in-aws-with-a-simulated-provider)
+- [T43 Turning the system on and off](#t43-turning-the-system-on-and-off)
+- [T46 The photo of the system](#t46-the-photo-of-the-system)
+- [T45 The kill switch](#t45-the-kill-switch)
+- [T48 Tables built from rows](#t48-tables-built-from-rows)
 - [T60 Cash flows and annual return](#t60-cash-flows-and-annual-return)
 - [T61 The four investors and the cap](#t61-the-four-investors-and-the-cap)
 - [T62 Uncertainty and the criterion to win](#t62-uncertainty-and-the-criterion-to-win)
@@ -132,15 +139,16 @@ Changing what an approved test checks needs Juan's approval again. B6 fails if a
 | T43 Turning the system on and off | F7, step 7.2, PR 2a (T43.8 in PR 2b, T43.9 to T43.15 from the first runs in AWS) | 15 | 2026-12-01 | [technical.md, step 7.2](technical.md#step-72-cloud-and-infrastructure-as-code-the-system) |
 | T45 The kill switch | F7, step 7.2, PR 2a (T45.4 from the first run in AWS) | 3 | 2026-12-01 (T44.1 to T44.5 and T45.3 too, to run in AWS) | [technical.md, step 7.2](technical.md#step-72-cloud-and-infrastructure-as-code-the-system) |
 | T46 The photo of the system | F7, step 7.2, PR 2b | 11 | 2026-12-01 (T47.1 to T47.3 too, to run in AWS) | [technical.md, step 7.2](technical.md#step-72-the-photo-of-the-system) |
+| T48 Tables built from rows | F7, step 7.2, from the second build of the photo | 1 | 2026-12-12 | [errors.md, E-107](errors.md#e-107) |
 | T60 Cash flows and annual return | F7b, pull request 1 | 7 | 2026-12-10 | [business_value.md](business_value.md) |
 | T61 The four investors and the cap | F7b, pull request 1 | 7 | 2026-12-10 | [business_value.md](business_value.md) |
 | T62 Uncertainty and the criterion to win | F7b, pull request 1 | 6 | 2026-12-10 | [business_value.md](business_value.md) |
 | T63 The new buy rule | F7b, pull request 2 | 6 | 2026-12-10 | [business_value.md](business_value.md) |
 | T64 The threshold of each month | F7b, pull request 2 | 4 | 2026-12-10 | [business_value.md](business_value.md) |
-| T65 The business value inside the system | F7b, pull request 2 | 5 | 2026-12-10 | [business_value.md](business_value.md) |
-| T66 The single measurement | F7b, pull request 2 | 5 | 2026-12-10 | [business_value.md](business_value.md) |
+| T65 The business value inside the system | F7b, pull request 2 (T65.6 from the second build of the photo) | 6 | 2026-12-10 | [business_value.md](business_value.md) |
+| T66 The single measurement | F7b, pull request 2 (T66.7 from the second build of the photo) | 6 | 2026-12-10 | [business_value.md](business_value.md) |
 | T67 The workflow of the single measurement | F7b, pull request 3 | 4 | 2026-12-10 | [decisions.md, D-315](decisions.md#d-315) |
-| **Total** | | **312** | | |
+| **Total** | | **315** | | |
 
 ## B Foundations
 
@@ -790,6 +798,14 @@ These are approved (2026-12-01) and run by hand or by workflow against the real 
 - **T47.2** `aws-up` with `golden` leaves the system healthy at 2018-10, with the champions and the alerts of the photo; the time of the restore is measured (above 30 minutes, D-200 is discussed again).
 - **T47.3** Advancing 2018-11 live works, and its time is measured; the aim is 5 to 10 minutes (with the clock of a demo, 1 vCPU, D-205).
 
+## T48 Tables built from rows
+
+F7, step 7.2, from the second build of the photo ([E-107](errors.md#e-107)). Built from rows, Polars takes the type of each column from the first 100; when they are all null it settles on `Null` and the first real value fails. Rows come from the database, where long runs of nulls are normal.
+
+| ID | What it checks | Functions | Kind | Runs in |
+|---|---|---|---|---|
+| T48.1 | Every table of `src` built from rows (`pl.DataFrame(..., orient="row")`) declares the type of each column (a dict, never a list of names), read from the code itself so it holds for code written later; the rule is not empty (at least the three tables of today) and it catches a table whose types Polars would guess | `tests/unit/test_frames.py::test_every_table_built_from_rows_declares_the_type_of_each_column`, `tests/unit/test_frames.py::test_the_rule_catches_a_table_whose_types_polars_would_guess` | Unit | CI, image |
+
 ## T60 Cash flows and annual return
 
 F7b, pull request 1 of the business value (D-301; cash flows of each note reconstructed from its totals and the date of its last payment). Unit tests on made-up loans, in `credit_risk.value`.
@@ -866,6 +882,7 @@ F7b, pull request 2 (D-311, D-314).
 | T65.3 | A cohort is measured only once it has matured (36 + 5 months), then the four investors get an annual return, the oracle buys K of the loans whose outcome is known, and it is measured once | `tests/integration/test_clock.py::test_a_matured_cohort_gets_the_returns_of_the_four_with_what_was_known_then` | Integration | CI |
 | T65.4 | Only outcomes delivered by the date asked are used (checked in the same test as T65.3) | `tests/integration/test_clock.py::test_a_matured_cohort_gets_the_returns_of_the_four_with_what_was_known_then` | Integration | CI |
 | T65.5 | The dashboard "Business" reads only `monitoring.business`, shows returns only of matured cohorts, and every dashboard links to it; its queries run as the reader in T32.2 and it is provisioned in T32.1 | `tests/unit/test_business_dashboard.py::test_the_business_dashboard_reads_only_the_business_table_and_is_linked` | Unit | CI, image |
+| T65.6 | The loans of a cohort keep the type Postgres gives each column, whatever the rows: 150 loans without an outcome and then one with it (the shape that failed in AWS), a cohort where none has an outcome yet, an empty cohort; the values are those of the database, and `mature` goes through a cohort not yet matured. Written into a migrated Postgres and read through the real SQL ([E-107](errors.md#e-107)) | `tests/integration/test_business_types.py::test_the_loans_of_a_cohort_keep_the_types_of_postgres_whatever_the_outcomes` | Integration | CI |
 
 ## T66 The single measurement
 
@@ -878,6 +895,7 @@ F7b, pull request 2 (D-305, D-306, D-310, D-311). `make business-value`, in `cre
 | T66.4 | The result is written once and never overwritten; JSON without NaN | `tests/unit/test_business_value.py::test_the_result_is_written_once_and_never_overwritten` | Unit | CI, image |
 | T66.5 | The README block of the business value is exactly what `result.json` gives: "pending" while there is none, then its verdict, headline, interval, dollars, months won and the four investors | `tests/unit/test_business_value.py::test_the_readme_says_pending_until_the_result_exists_then_its_numbers` | Unit | CI, image |
 | T66.6 | On the made-up system the story leaves: a fixed schema (T66.3), and the annual return of the model equals the value functions applied directly to its notes and its idle money | `tests/integration/test_clock.py::test_the_measurement_on_a_made_up_system_is_what_the_value_functions_give` | Integration | CI |
+| T66.7 | The decisions of the measurement keep the type Postgres gives each column in an empty month, a month with nothing bought and a month with a loan bought; the values are those of the database ([E-107](errors.md#e-107)) | `tests/integration/test_business_types.py::test_the_decisions_keep_the_types_of_postgres_whatever_the_months` | Integration | CI |
 
 ## T67 The workflow of the single measurement
 
@@ -968,6 +986,7 @@ F7b, pull request 3 (D-315). The workflow `business-value` restores the system's
 | 2026-12-11 | T8.5, T16.11, T42.11, T38.3, T43.3, T43.12 | T8.5, T16.11 and T42.11 written. The fifth real `aws-up` failed like the fourth; the new diagnosis showed MLflow killed for memory again and again (E-103), which a rehearsal on this machine with the sizes of AWS reproduced and then passed with the fix. T38.3: no service restarted or ran out of memory. T43.3: the wait also asks ECS for the health of each task, three checks in a row. T43.12: the logs of the clock, the worker and a stopped one-off task too. What each checks is otherwise unchanged | [E-103](errors.md#e-103). Approved by Juan |
 | 2026-12-11 | T14.7, T43.13 | Written. The sixth real `aws-up` had the whole system healthy for the first time, then the replay up to T0 was cut at its 15 minutes: the card of each baseline waited four minutes for a file that does not exist, because MLflow answers 500 for a missing artefact in S3 and the client retries it ([E-104](errors.md#e-104)), and Fargate ran the replay at least three times slower than this machine ([E-105](errors.md#e-105)). T46.7 is unchanged; the limits it reads changed (replay of a demo 30 minutes, its step 35, the job 230, the wait 19) | Approved by Juan |
 | 2026-12-12 | T43.14, T43.15 | Written. The first build of the photo replayed only to T0 and had no task to save with: Terraform, in its container, never received four variables of the session, and no test looked at what crosses into it ([E-106](errors.md#e-106)). T43.14 fails on the Makefile before the fix, naming the four | Approved by Juan |
+| 2026-12-12 | T65.6, T66.7, T48.1 | Written. The second build of the photo failed in its third month on the real data: Polars guessed the type of a column of the business value from 100 loans with no outcome yet ([E-107](errors.md#e-107)). T65.6 and T66.7 run on a migrated Postgres, not on a fake connection, so the types compared are those Postgres gives; both fail on the old code, T65.6 with the error of AWS. T48.1 keeps the rule for the whole code. Juan asked to improve the first proposal (unit tests with a fake connection) | Approved by Juan |
 | 2026-12-10 | T60.1 to T62.6 | Written (F7b, business value: cash flows and annual return, the four investors and the cap, uncertainty and the criterion to win) | [D-300](decisions.md#d-300) to [D-311](decisions.md#d-311). Approved by Juan |
 | 2026-12-10 | T63.1 to T63.6, T64.1 to T64.3, T64.6, T65.1 to T65.5, T66.1, T66.2, T66.4 to T66.6 | Written (F7b, pull request 2: the new buy rule, the threshold of each month, the business value inside the system and the single measurement). T64.4 is T18.1 and T18.10, T64.5 is T21.1, T64.7 is T64.6 (the clock story runs the API in a process of its own over several months), T66.3 is checked inside T66.6 | [D-303](decisions.md#d-303), [D-304](decisions.md#d-304), [D-309](decisions.md#d-309) to [D-314](decisions.md#d-314). Approved by Juan |
 | 2026-12-10 | T18.1, T18.10, T18.15, T19.1, T21.1 | T18.1: the expected return is the corrected one of the rule's table, not that of D-084, and the threshold is that of the listing month, with its month. T18.10: also a month whose threshold the flow has not computed yet gives "not available". T18.15: the rule of F7b fitted at T0 and the threshold of 2014-02 from the listings of 2014-01. T19.1: the rule holds the table of `a` and `c` with intervals and the grade baseline, fitted again the same, instead of a minimum. T21.1: the investor buys what passes the month's threshold, equal to `value.buy_by_threshold` instead of `business.buy`. T15 is unchanged (the result of F3 stays as history) | [D-303](decisions.md#d-303), [D-304](decisions.md#d-304), [D-309](decisions.md#d-309), [D-312](decisions.md#d-312), [D-313](decisions.md#d-313). Approved by Juan |
