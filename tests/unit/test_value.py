@@ -148,6 +148,40 @@ def test_a_loan_that_never_paid() -> None:
     assert annual(monthly_irr(portfolio_flows([nothing], {}))) == -1.0
 
 
+# T60.8
+def test_a_loan_paid_off_in_its_month_of_issue() -> None:
+    def paid_off(total: float, recoveries: float, fee: float, last: date) -> dict[int, float]:
+        return note_flows(
+            issue_d=ISSUE,
+            int_rate=12.39,
+            term=36,
+            funded_amnt=5_500.0,
+            total_pymnt=total,
+            recoveries=recoveries,
+            collection_recovery_fee=fee,
+            last_pymnt_d=last,
+        )
+
+    start = month_index(ISSUE)
+    # As in the real file (loan 33641416): 5,500 lent, 5,528.39 paid back in the same month.
+    flows = paid_off(5_528.39, 0.0, 0.0, ISSUE)
+    assert flows == {start: -NOTE, start + 1: pytest.approx(NOTE * 5_528.39 / 5_500)}
+    rate = annual(monthly_irr(portfolio_flows([flows], {})))
+    assert math.isfinite(rate)
+    assert rate == pytest.approx((5_528.39 / 5_500) ** 12 - 1, abs=1e-9)
+    # Charged off after a payment in its month of issue: recoveries 5 months after it.
+    charged = paid_off(1_100.0, 1_000.0, 100.0, ISSUE)
+    assert charged == {
+        start: -NOTE,
+        start + 1: pytest.approx(NOTE * 100 / 5_500),
+        start + 6: pytest.approx(NOTE * 900 / 5_500),
+    }
+    assert math.isfinite(annual(monthly_irr(portfolio_flows([charged], {}))))
+    # A last payment before the month of issue is impossible: refused.
+    with pytest.raises(ValueError, match="before the month of issue"):
+        paid_off(5_528.39, 0.0, 0.0, _add(ISSUE, -1))
+
+
 # T60.5
 def test_a_portfolio_adds_notes_by_month_and_idle_money_earns_zero() -> None:
     a = {10: -25.0, 11: 13.0, 12: 13.0}

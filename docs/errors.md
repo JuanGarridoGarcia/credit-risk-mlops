@@ -115,6 +115,8 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-105](#e-105) | 2026-12-11 | 7.2 | The replay up to T0 did not fit in its 15 minutes on Fargate | Major |
 | [E-106](#e-106) | 2026-12-12 | 7.2 | Terraform never received four variables of the session: the first build of the photo replayed only to T0 and had nothing to save with | Blocking |
 | [E-107](#e-107) | 2026-12-12 | 7.2 | On the real data, the business value of the third month failed: Polars guessed the type of a column from 100 loans with no outcome yet | Blocking |
+| [E-108](#e-108) | 2026-12-12 | 7.2 | Publishing the images of main failed once: the registry of GitHub answered "unknown blob" | Minor |
+| [E-109](#e-109) | 2026-12-12 | 7.2 | In the local rehearsal, the business value of 2018-01 failed: loans paid off in their month of issue had no month to be paid in | Blocking |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1193,6 +1195,26 @@ Date: 2026-12-12 · Step: 7.2 · Severity: blocking (no photo could be built; th
 - **Cause**: `_loans` read the loans of a cohort with what is known of them and built the table with `pl.DataFrame(rows, schema=[names], orient="row")`: names only, no types. Polars then takes the type of each column from the first 100 rows. Two months after a cohort is listed almost none of its loans has an outcome, so the first hundreds of rows had `funded_amnt` and the other amounts null; Polars settled on the type `Null` and the first real amount, 5,600.0, could not go in. `business_value.decisions` (the single measurement, F7b) built its table the same way and would fail on an empty month. The tests of F7b ran on the made-up world, where outcomes arrive early and the first rows are never all null, and the local rehearsal (E-103) went only to T0: this code had never run on a month of the real data after T0.
 - **Fix**: both tables declare the type of each column, the type of its column in Postgres, so the rows are never looked at to guess. The rest of `src` was checked: every other table built from rows already declared its types.
 - **Prevention**: T65.6 and T66.7 write the shape that failed into a migrated Postgres (150 loans without an outcome and then one with it, a cohort where none has one, an empty cohort or month) and read it through the real SQL: every column must keep the type Postgres gives it, and `mature` must go through. Both were checked to fail on the old code, T65.6 with the same error as in AWS. T48.1 reads the code: no table built from rows may leave its types to Polars, so the same mistake cannot come back in another file; it reads the package as it is imported, because its first version read `src/` and failed in the test image, which has none (the family of E-200). Before the next build, the whole replay from 2014-01 to 2018-10 runs on this machine with the real data and the new images, at no cost, so any other error of the later months shows here and not in AWS.
+
+<a id="e-108"></a>
+### E-108 Publishing the images of main failed once: the registry of GitHub answered "unknown blob"
+
+Date: 2026-12-12 · Step: 7.2 · Severity: minor (main had no images for 40 minutes; nothing was published by halves)
+
+- **Symptom**: after PR #71 merged, every job of CI on main passed, Trivy found nothing, and then `publish (GHCR)` stopped: `publish: cannot push ghcr.io/juangarridogarcia/credit-risk-serve:sha-9ad24b2: unknown blob`.
+- **Cause**: the registry of GitHub lost track of a layer while the first image was being pushed. Nothing in the diff touched the images or the publisher.
+- **Fix**: the failed job was run again once, and it published the three images. The publisher stops at the first image that fails and can be run again safely, since it never writes over the tag of a commit ([D-132](decisions.md#d-132)), so nothing half done was left.
+- **Prevention**: none in the code for now. If the registry fails like this again, the publisher could retry a push by itself; that is a decision for Juan.
+
+<a id="e-109"></a>
+### E-109 In the local rehearsal, the business value of 2018-01 failed: loans paid off in their month of issue had no month to be paid in
+
+Date: 2026-12-12 · Step: 7.2 · Severity: blocking (every build of the photo would have failed in 2018-01, and the single measurement of F7b on its window)
+
+- **Symptom**: the full rehearsal on this machine (real data, the images of PR #71, the sizes of AWS) lived 2014-01 to 2017-12 without an error. In 2018-01 the cohort of 2014-08 matured, and the task `business` failed: `ValueError: the last payment is not after the month of issue`, from `value.note_flows`. Nothing ran in AWS.
+- **Cause**: the cash flows of a note are rebuilt month by month from the month of issue to `last_pymnt_d` (D-301). Some loans were paid off in their month of issue, with a little interest (5,500 $ lent, 5,528.39 $ back): `last_pymnt_d` is the month of issue, so the note had no month to be paid in, and the code refused it. They are not errors of the data. The made-up loans of T60 never had this shape. Run on every resolved loan of the final file (1,348,099, cleaned as the system cleans them), it is the only case that fails: 8,965 loans (0.66%), with no other error and no annual return that is not a number. The single measurement of F7b (window 2015-02 to 2015-10) uses the same function, so it would have failed too.
+- **Fix**: chosen by Juan. Such a payment counts in the month after issue, the first a monthly calendar allows: no loan is left out, and the note lives one month. Recoveries, if any, come 5 months after that, as for any other loan. A last payment before the month of issue, which the file never has, is still refused.
+- **Prevention**: T60.8 (by hand: a loan paid off in its month of issue, also charged off after that payment, and a last payment before issue refused) and T60.9 (a data test: every resolved loan of the real file gets its flows and a finite annual return). The full local rehearsal, which found it at no cost, goes on from 2018-01 to 2018-10 before the next build.
 
 <a id="e-200"></a>
 ### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it

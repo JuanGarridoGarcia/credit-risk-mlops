@@ -2569,7 +2569,7 @@ Date: 2026-12-10 · Step: F7b · Status: Active (changes how D-007 is reported)
 - **Decision**: (C) the headline in dollars on a reference portfolio of 100,000 $ ("the model earns X $ a year more than the grade rule"), plus the annual return of each portfolio: the IRR of its monthly cash flows, annualised. The cash flows of each note are reconstructed from `int_rate`, `term`, `last_pymnt_d` and the totals received, since the data has no payment history; recoveries go to the estimated charge-off month.
 - **Alternatives considered**: (A) total return in %, as now: implemented and tested, but read as annual and not comparable across terms; (B) dollars on 100,000 $ only: the same computation as A, presented in money, but still without time.
 - **Why**: chosen by Juan. Money reads at once; the annual figure avoids taking three years for one, and rewards money returned earlier.
-- **Consequences**: an approximation of the payment calendar, documented and tested by hand on known cases (paid on schedule, prepaid, defaulted with recoveries).
+- **Consequences**: an approximation of the payment calendar, documented and tested by hand on known cases (paid on schedule, prepaid, defaulted with recoveries). Amended on 2026-12-12, before the single measurement ran: a loan paid off in its month of issue is paid in the next month ([E-109](errors.md#e-109)); every resolved loan of the real file is checked by T60.9.
 
 <a id="d-302"></a>
 ### D-302 Every investor buys exactly K notes a month
