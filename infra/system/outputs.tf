@@ -35,3 +35,18 @@ output "killswitch_at" {
   description = "When the kill switch runs if the session is still on (UTC)."
   value       = local.killswitch_at
 }
+
+# What the session asked for, as Terraform received it: the workflow compares it with what
+# it set before anything runs, so a session built from the wrong values stops (E-106).
+output "asked" {
+  description = "The variables of the session as Terraform received them (T43.15)."
+  value = {
+    session        = var.session
+    expires_at     = var.expires_at
+    image_tag      = var.image_tag
+    photo_version  = var.photo_version
+    save_version   = var.save_version
+    replay_to      = var.replay_to
+    replay_minutes = tostring(var.replay_minutes)
+  }
+}

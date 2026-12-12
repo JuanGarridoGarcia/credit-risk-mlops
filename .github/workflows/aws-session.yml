@@ -133,9 +133,13 @@ jobs:
             echo "TF_VAR_replay_to=${REPLAY_TO:-2014-01}"
             echo "TF_VAR_replay_minutes=$REPLAY_MINUTES"
           } >> "$GITHUB_ENV"
+      # Each apply is checked against what the session asked for: a system built from the
+      # wrong values stops here, before the replay (E-106, T43.15).
       - name: Create everything, with no service running yet
         timeout-minutes: 25
-        run: . ci/aws-token.sh && TF_VAR_services_running=false make aws-system-apply
+        run: |
+          . ci/aws-token.sh && TF_VAR_services_running=false make aws-system-apply
+          uv run --frozen python -m ci.aws asked --outputs infra/system/outputs.json
       # Into empty databases and an empty folder, before the migrations (D-200, D-203).
       - name: Restore the photo
         if: inputs.photo != ''
@@ -147,7 +151,9 @@ jobs:
         run: . ci/aws-token.sh && uv run --frozen python -m ci.aws run-task --outputs infra/system/outputs.json --task migrate --timeout 600
       - name: Start the services
         timeout-minutes: 15
-        run: . ci/aws-token.sh && TF_VAR_services_running=true make aws-system-apply
+        run: |
+          . ci/aws-token.sh && TF_VAR_services_running=true make aws-system-apply
+          uv run --frozen python -m ci.aws asked --outputs infra/system/outputs.json
       - name: Wait until the system is healthy, or give up
         # The command gives up a minute before its step is cut (T46.7).
         timeout-minutes: 19

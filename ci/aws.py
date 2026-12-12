@@ -11,6 +11,8 @@ the Makefile; this module holds the rest, so it can be tested without AWS:
 - ``quota``: whether the account may run the tasks of a session on Fargate (T46.11).
 - ``may-build``: whether a build of the photo may start (T46.9).
 - ``may-measure``: whether the single measurement of the business value may run (T67.1).
+- ``asked``: right after each apply, that Terraform received every variable of the session
+  as the workflow set it (E-106).
 - ``diagnose``: when a session fails, what ECS and the logs say about its services, printed
   before the destroy deletes them (E-101).
 - ``timings``: after the replay, when each of its tasks finished, read from the logs of the
@@ -30,6 +32,7 @@ Usage (from the root of the repository)::
     python -m ci.aws run-task --outputs out.json --task migrate --timeout 900
     python -m ci.aws wait --outputs out.json --timeout 1800
     python -m ci.aws quota --kind build           # before anything is created
+    python -m ci.aws asked --outputs out.json     # exit 0: built as asked, 1: not
     python -m ci.aws diagnose --outputs out.json  # after a failure, before the destroy
     python -m ci.aws timings                      # after a replay, ended or cut
     python -m ci.aws stop-tasks                   # before a destroy
@@ -40,12 +43,13 @@ Usage (from the root of the repository)::
 
 import argparse
 import json
+import os
 import re
 import sys
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, Final
@@ -188,6 +192,21 @@ def may_measure(confirm: str, result_exists: bool, successes: int) -> None:
 
 
 # ---------------------------------------------------------------- one-off tasks and the wait
+
+
+def not_as_asked(outputs: dict[str, Any], environ: Mapping[str, str]) -> list[str]:
+    """The variables of the session that Terraform did not receive as the workflow set them
+    (E-106), as lines; empty when the system was built as asked.
+
+    Terraform reports what it received in the output ``asked``; the workflow sets each as
+    ``TF_VAR_<name>``. One it did not set must have reached Terraform empty or not at all.
+    """
+    wrong = []
+    for name, got in sorted(outputs["asked"]["value"].items()):
+        wanted = environ.get(f"TF_VAR_{name}")
+        if wanted is not None and str(got) != wanted:
+            wrong.append(f"{name}: asked {wanted!r}, Terraform got {got!r}")
+    return wrong
 
 
 def run_task(ecs: Any, outputs: dict[str, Any], task: str, timeout: float) -> None:
@@ -641,6 +660,7 @@ def main(argv: list[str] | None = None) -> int:
     waiting.add_argument("--outputs", type=Path, required=True)
     waiting.add_argument("--timeout", type=float, default=1800)
     commands.add_parser("diagnose").add_argument("--outputs", type=Path, required=True)
+    commands.add_parser("asked").add_argument("--outputs", type=Path, required=True)
     commands.add_parser("timings")
     commands.add_parser("sweep")
     commands.add_parser("stop-tasks")
@@ -688,6 +708,11 @@ def main(argv: list[str] | None = None) -> int:
             session = _session()
             for line in diagnose(session.client("ecs"), session.client("logs"), outputs):
                 print(line)
+        elif args.command == "asked":
+            wrong = not_as_asked(json.loads(args.outputs.read_text()), os.environ)
+            for line in wrong:
+                print(f"not as asked: {line}", file=sys.stderr)
+            return 1 if wrong else 0
         elif args.command == "timings":  # pragma: no cover - AWS (T44)
             for line in timings(_session().client("logs")):
                 print(line)

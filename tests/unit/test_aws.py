@@ -859,3 +859,92 @@ def test_after_the_replay_the_times_of_its_tasks_are_written_from_the_logs() -> 
     assert step["if"].startswith("always() && inputs.replay_to != ''")
     assert step["continue-on-error"] is True
     assert step["timeout-minutes"] == 1
+
+
+def _variables(stack: str) -> dict[str, bool]:
+    """The variables of a stack of Terraform, and whether each has a default."""
+    text = (ROOT / "infra" / stack / "variables.tf").read_text()
+    blocks = re.split(r'^variable "', text, flags=re.MULTILINE)[1:]
+    return {b.split('"', 1)[0]: re.search(r"^\s+default\s+=", b, re.MULTILINE) is not None
+            for b in blocks}  # fmt: skip
+
+
+# T43.14 (E-106): Terraform runs in a container and sees only what is passed into it.
+def test_every_variable_the_workflows_set_reaches_the_container_of_terraform() -> None:
+    makefile = (ROOT / "Makefile").read_text().replace("\\\n", " ")
+    (definition,) = re.findall(r"^TF_AWS = (.*)$", makefile, re.MULTILINE)
+    # The apply and the destroy of the system both run through it.
+    assert "$(TF_AWS) apply" in makefile
+    assert "$(TF_AWS) destroy" in makefile
+    passed = set(re.findall(r"-e TF_VAR_(\w+)\b", definition))
+    written: set[str] = set()
+    for workflow in sorted(WORKFLOWS.glob("aws-*.yml")):
+        written |= set(re.findall(r"\bTF_VAR_(\w+)=", workflow.read_text()))
+    variables = _variables("system")
+    # Every variable a workflow of the system sets is one of the system and reaches it.
+    assert written, "the workflows set the variables of the session"
+    assert written <= set(variables), written - set(variables)
+    assert written <= passed, f"never reach Terraform: {sorted(written - passed)}"
+    # Every variable with no default is passed: Terraform would stop and ask for it.
+    assert {name for name, default in variables.items() if not default} <= passed
+    # Only variables of the system are passed, and the session's own four are among them.
+    assert passed <= set(variables)
+    assert {"photo_version", "save_version", "replay_to", "replay_minutes"} <= passed
+
+
+# T43.15 (E-106): a session built from the wrong values stops before anything runs.
+def test_a_session_stops_when_terraform_did_not_build_what_it_asked_for(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    asked = {
+        "session": "gh-1-1-2", "expires_at": "2026-12-12T12:00:00Z", "image_tag": "sha-abc1234",
+        "photo_version": "v1-1", "save_version": "v1-2", "replay_to": "2015-12",
+        "replay_minutes": "135",
+    }  # fmt: skip
+    environ = {f"TF_VAR_{k}": v for k, v in asked.items()} | {"TF_VAR_services_running": "true"}
+    assert aws.not_as_asked({"asked": {"value": asked}}, environ) == []
+    # What the first build met: Terraform kept its defaults.
+    defaults = asked | {"replay_to": "2014-01", "replay_minutes": "20", "save_version": "",
+                        "photo_version": ""}  # fmt: skip
+    assert aws.not_as_asked({"asked": {"value": defaults}}, environ) == [
+        "photo_version: asked 'v1-1', Terraform got ''",
+        "replay_minutes: asked '135', Terraform got '20'",
+        "replay_to: asked '2015-12', Terraform got '2014-01'",
+        "save_version: asked 'v1-2', Terraform got ''",
+    ]
+    # A variable the workflow did not set is not compared (a demo from T0 has no photo).
+    del environ["TF_VAR_photo_version"]
+    only_photo = asked | {"photo_version": ""}
+    assert aws.not_as_asked({"asked": {"value": only_photo}}, environ) == []
+
+    # The command line answers 1 and says what differs, 0 when built as asked.
+    outputs = tmp_path / "outputs.json"
+    outputs.write_text(json.dumps({"asked": {"value": defaults}}))
+    with pytest.MonkeyPatch.context() as patch:
+        for name, value in environ.items():
+            patch.setenv(name, value)
+        assert aws.main(["asked", "--outputs", str(outputs)]) == 1
+        assert "not as asked: replay_to: asked '2015-12'" in capsys.readouterr().err
+        outputs.write_text(json.dumps({"asked": {"value": only_photo}}))
+        assert aws.main(["asked", "--outputs", str(outputs)]) == 0
+
+    # Terraform reports every variable the session sets, its services aside, which change
+    # between the two applies.
+    text = (ROOT / "infra" / "system" / "outputs.tf").read_text()
+    block = text[text.index('output "asked"') :]
+    block = block[: block.index("\n}\n")]
+    reported = set(re.findall(r"^\s+(\w+)\s+=\s+(?:tostring\()?var\.(\w+)", block, re.MULTILINE))
+    assert all(key == var for key, var in reported)
+    session = (WORKFLOWS / "aws-session.yml").read_text()
+    written = set(re.findall(r"\bTF_VAR_(\w+)=", session)) - {"services_running"}
+    assert {key for key, _ in reported} == written
+    # Each apply of the session is checked at once, in its own step.
+    steps = _job("aws-session.yml")["steps"]
+    applies = [s for s in steps if "make aws-system-apply" in s.get("run", "")]
+    assert len(applies) == 2
+    for step in applies:
+        lines = [line.strip() for line in step["run"].strip().splitlines()]
+        assert lines[0].endswith("make aws-system-apply")
+        assert (
+            lines[1] == "uv run --frozen python -m ci.aws asked --outputs infra/system/outputs.json"
+        )
