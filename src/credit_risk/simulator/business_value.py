@@ -85,9 +85,10 @@ INVESTOR: Final = "replayer"
 SCHEMA: Final = 1
 SEED: Final = 0
 EXPERIMENT: Final = "business_value"
-#: The merge of the new buy rule into main (pull request 60, D-312 to D-314): the photo
-#: measured must have been built by it or by a later commit (D-315, T67.3).
-RULE_COMMIT: Final = "78ee6c9f8f2ec4310868f7fb5ac911b83559d05a"
+#: The commit that aims the threshold at 1.4 x K (D-317), after the new buy rule of pull
+#: request 60 (D-312 to D-314): the photo measured must have been built by a commit that
+#: contains it (D-315, T67.3), so a photo built with the old aim is refused.
+RULE_COMMIT: Final = "34e1eed8a40065c898c74f18dd4520ff575e2af8"
 
 
 class AlreadyMeasuredError(Exception):
