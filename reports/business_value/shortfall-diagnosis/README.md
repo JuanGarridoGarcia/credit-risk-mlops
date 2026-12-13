@@ -39,6 +39,7 @@ gives back the failed run):
 | 1.5 | 1.45% | 1.47% | 0.00% | 0.02% | Passes |
 
 The fallback fixed in advance (1.1 x K, D-310) would not have passed. Juan chose 1.4 x K:
-the smallest aim on a grid of 0.1 that passes at half of both limits (D-317). The rows of
+the smallest aim on a grid of 0.1 that passes at half of both limits (D-317). The photo is
+not built again: the measurement recomputes the thresholds from the scores it keeps (D-318). The rows of
 1.1 were computed before the fix of E-204, so they may be one note off in some months;
 this does not change the verdict.

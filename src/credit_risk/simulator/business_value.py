@@ -45,12 +45,15 @@ import psycopg
 from psycopg import Connection
 
 from credit_risk import logs
-from credit_risk.business import NOTE
+from credit_risk.business import NOTE, previous
 from credit_risk.cleaning import clean_outcomes
 from credit_risk.contracts import OUTCOME_COLUMNS
 from credit_risk.settings import Settings
+from credit_risk.simulator import pair_change
+from credit_risk.simulator.pair_change import LISTS, PairChangeError
 from credit_risk.snapshot import git_commit
 from credit_risk.value import (
+    AIM,
     GRADE,
     MODEL,
     ORACLE,
@@ -69,6 +72,7 @@ from credit_risk.value import (
     portfolio_flows,
     share_of_ceiling,
     shortfall,
+    threshold,
 )
 
 log = logging.getLogger(__name__)
@@ -85,10 +89,12 @@ INVESTOR: Final = "replayer"
 SCHEMA: Final = 1
 SEED: Final = 0
 EXPERIMENT: Final = "business_value"
-#: The commit that aims the threshold at 1.4 x K (D-317), after the new buy rule of pull
-#: request 60 (D-312 to D-314): the photo measured must have been built by a commit that
-#: contains it (D-315, T67.3), so a photo built with the old aim is refused.
-RULE_COMMIT: Final = "34e1eed8a40065c898c74f18dd4520ff575e2af8"
+#: The merge of the new buy rule into main (pull request 60, D-312 to D-314): the photo
+#: measured must have been built by it or by a later commit (D-315, T67.3).
+RULE_COMMIT: Final = "78ee6c9f8f2ec4310868f7fb5ac911b83559d05a"
+#: The commit that aims the system's threshold at 1.4 x K (D-317, D-319): a photo built by
+#: it or by a later commit stored thresholds at that aim, an older one at K (T66.10).
+AIM_COMMIT: Final = "34e1eed8a40065c898c74f18dd4520ff575e2af8"
 
 
 class AlreadyMeasuredError(Exception):
@@ -117,6 +123,14 @@ def built_with_rule(commit: str, is_ancestor: Callable[[str, str], bool] = _is_a
         raise NotBuiltWithRuleError(
             f"the photo was built with {commit}, before the new buy rule ({RULE_COMMIT[:7]})"
         )
+
+
+def photo_aim(commit: str, is_ancestor: Callable[[str, str], bool] = _is_ancestor) -> float:
+    """The aim the photo's system stored its thresholds at: 1.4 once built with D-317,
+    K before (T66.10)."""
+    if not re.fullmatch(r"[0-9a-f]{7,40}", commit):
+        raise NotBuiltWithRuleError(f"not a commit: {commit!r}")
+    return AIM if is_ancestor(AIM_COMMIT, commit) else 1.0
 
 
 def months_between(first: date, last: date) -> list[date]:
@@ -178,32 +192,88 @@ def cuts(conn: Connection[Any], loans: pl.DataFrame) -> tuple[Cuts, dict[date, i
     return out, k
 
 
+def scores_before(
+    conn: Connection[Any], month: date, pair: pair_change.Pair, lists: Path = LISTS
+) -> pl.DataFrame:
+    """The scores of the eligible loans of the month before ``month`` as ``pair``, the pair
+    that served ``month``, gives them: from ``monitoring.business_scores`` when that pair
+    also served the month before, else from the file of the month (D-318, T66.9)."""
+    if pair_change.pair_of(conn, previous(month)) == pair:
+        rows = conn.execute(
+            "SELECT loan_id, model, grade, random FROM monitoring.business_scores"
+            " WHERE month = %s ORDER BY loan_id",
+            (previous(month),),
+        ).fetchall()
+        # The types are given, never guessed from the first rows (E-107, T48.1).
+        schema = {"id": pl.Int64, MODEL: pl.Float64, GRADE: pl.Float64, RANDOM: pl.Float64}
+        return pl.DataFrame(rows, schema=schema, orient="row")
+    return pair_change.read(month, pair, lists)
+
+
+def remeasured(
+    before: Mapping[date, pl.DataFrame],
+    kept: Mapping[date, Mapping[str, tuple[float, int, int]]],
+    photo: float,
+    aim: float = AIM,
+) -> Cuts:
+    """The threshold of each investor at ``aim`` x K (D-317), from the scores of the month
+    before; they must first give back, at the aim of the photo, the threshold and the
+    eligible loans the system stored, or nothing is measured (T66.8)."""
+    out: Cuts = {MODEL: {}, GRADE: {}, RANDOM: {}}
+    for month in sorted(before):
+        scores = before[month]
+        if not pair_change.gives_back(scores, dict(kept[month]), photo):
+            raise PairChangeError(
+                f"{month}: the scores of the month before do not give back the threshold"
+                " the system stored"
+            )
+        for name in out:
+            values = scores[name].drop_nulls().to_numpy().astype(np.float64)
+            out[name][month] = threshold(values, kept[month][name][1], aim)
+    return out
+
+
+def aimed(conn: Connection[Any], loans: pl.DataFrame, photo: float, lists: Path = LISTS) -> Cuts:
+    """The thresholds the measurement buys with, for every month of ``loans`` (D-318)."""
+    pairs = loans.select("issue_d", "pd_version", "lgd_version", "rule_version").unique()
+    before, kept = {}, {}
+    for month, pd_v, lgd_v, rule_v in pairs.iter_rows():
+        pair = (str(pd_v), str(lgd_v), str(rule_v))
+        before[month] = scores_before(conn, month, pair, lists)
+        kept[month] = pair_change.stored(conn, month, pair)
+    return remeasured(before, kept, photo)
+
+
 def counts(loans: pl.DataFrame, cut: Mapping[str, Mapping[date, float]],
            k: Mapping[date, int]) -> dict[str, dict[date, int]]:  # fmt: skip
-    """Notes each investor buys each month, from counts only: the model's are the
-    purchases of the system."""
+    """Notes each investor buys each month with the thresholds of the measurement, from
+    counts only."""
     out = {}
-    for name in (GRADE, RANDOM):
+    for name in (MODEL, GRADE, RANDOM):
         scored = loans.select("id", "issue_d", pl.col(name).alias("score"))
         out[name] = dict(
             buy_by_threshold(scored, cut[name], k).group_by("issue_d").len().iter_rows()
         )
-    out[MODEL] = dict(loans.filter(pl.col("bought")).group_by("issue_d").len().iter_rows())
     return out
 
 
 def decide(
-    loans: pl.DataFrame, cut: Mapping[str, Mapping[date, float]], k: Mapping[date, int]
+    loans: pl.DataFrame,
+    system: Mapping[str, Mapping[date, float]],
+    cut: Mapping[str, Mapping[date, float]],
+    k: Mapping[date, int],
 ) -> dict[str, list[int]]:
-    """The loans each investor bought, decided on every eligible loan as the system did; the
-    model's are its purchases, and its threshold must give them back (T66.2)."""
+    """The loans each investor buys with the thresholds of the measurement, decided on every
+    eligible loan as the system did. The thresholds the system stored must first give back
+    exactly what it bought (T66.2)."""
+    scored = loans.select("id", "issue_d", pl.col(MODEL).alias("score"))
+    mine = loans.filter(pl.col("bought"))["id"].to_list()
+    if sorted(buy_by_threshold(scored, system[MODEL], k)["id"].to_list()) != sorted(mine):
+        raise ValueError("the thresholds of the system do not give back what it bought")
     out = {}
     for name in (MODEL, GRADE, RANDOM):
         scored = loans.select("id", "issue_d", pl.col(name).alias("score"))
         out[name] = buy_by_threshold(scored, cut[name], k)["id"].to_list()
-    mine = loans.filter(pl.col("bought"))["id"].to_list()
-    if sorted(out[MODEL]) != sorted(mine):
-        raise ValueError("the thresholds of the system do not give back what it bought")
     return out
 
 
@@ -268,18 +338,23 @@ def measure(
     seed: int = SEED,
     later: Sequence[date] = (),
     window: Sequence[date] = WINDOW,
+    photo: float = AIM,
+    lists: Path = LISTS,
 ) -> dict[str, Any]:
     """The whole measurement (see the module); the shortfall check first. ``window`` is
-    the holdout of D-305; the tests give the months of a made-up system."""
+    the holdout of D-305; the tests give the months of a made-up system. ``photo`` is the
+    aim the system stored its thresholds at (T66.10)."""
     window = tuple(window)
     loans = decisions(conn, window)
-    cut, k = cuts(conn, loans)
+    system, k = cuts(conn, loans)
     missing = [m for m in window if m not in k]
     if missing:
         raise ValueError(f"the system has no thresholds for {missing}")
+    cut = aimed(conn, loans, photo, lists)
     check = shortfall(counts(loans, cut, k), k)
     result: dict[str, Any] = {
         "schema": SCHEMA,
+        "aim": {"measured": AIM, "photo": photo},
         "window": [window[0].isoformat(), window[-1].isoformat()],
         "shortfall": {"mean": check.mean, "invested_gap": check.invested_gap,
                       "passed": check.passed},
@@ -291,7 +366,7 @@ def measure(
     unresolved = loans.height - known.height
     market = Market(known.select("id", "issue_d", MODEL, GRADE, RANDOM, ORACLE), flows,
                     window, k)  # fmt: skip
-    decided = decide(loans, cut, k)
+    decided = decide(loans, system, cut, k)
     bought = {name: market.holding(ids, name) for name, ids in decided.items()}
     bought[ORACLE] = oracle(market.scored(ORACLE), window, k)
     investors = {name: asdict(market.investor(name, b)) for name, b in bought.items()}
@@ -319,27 +394,33 @@ def measure(
         "by_month": {n: {m.isoformat(): v for m, v in r.items()} for n, r in by_month.items()},
         "k": {m.isoformat(): v for m, v in k.items()},
         "loans": {"eligible": loans.height, "unresolved": unresolved, "note": NOTE},
-        "later": observed(conn, prepared, later) if later else {},
+        "later": observed(conn, prepared, later, photo, lists) if later else {},
         "resamples": resamples,
         "seed": seed,
     }
 
 
 def observed(
-    conn: Connection[Any], prepared: pl.LazyFrame, months: Sequence[date]
+    conn: Connection[Any],
+    prepared: pl.LazyFrame,
+    months: Sequence[date],
+    photo: float = AIM,
+    lists: Path = LISTS,
 ) -> dict[str, Any]:
     """The months after the holdout, each on its own, with what the final file knows:
-    loans still running at the snapshot are left out, and counted (D-305)."""
+    loans still running at the snapshot are left out, and counted (D-305). The same
+    thresholds as the holdout's (D-318)."""
     loans = decisions(conn, months)
     if loans.height == 0:
         return {}
-    cut, k = cuts(conn, loans)
+    system, k = cuts(conn, loans)
+    cut = aimed(conn, loans, photo, lists)
     known, flows = note_frame(loans, final_outcomes(prepared, loans["id"].to_list()))
     found = [m for m in months if m in k]
     market = Market(known.select("id", "issue_d", MODEL, GRADE, RANDOM, ORACLE), flows,
                     found, k)  # fmt: skip
     out: dict[str, Any] = {}
-    for name, ids in decide(loans, cut, k).items():
+    for name, ids in decide(loans, system, cut, k).items():
         rates = market.by_month(market.holding(ids, name))
         out[name] = {m.isoformat(): v for m, v in rates.items()}
     left = loans.group_by("issue_d").len().join(known.group_by("issue_d").len(), on="issue_d",
@@ -452,13 +533,15 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - thin comma
     logs.setup()
     if args.out.exists():
         raise AlreadyMeasuredError(f"{args.out} exists: the measurement runs once (D-305)")
+    photo = AIM
     if args.photo_commit:
         built_with_rule(args.photo_commit)
+        photo = photo_aim(args.photo_commit)
     world = WorldSettings().world()
     prepared = load_prepared(world.source, world.cache, world.source_sha256)
     later = months_between(LATER_FIRST, LATER_LAST)
     with psycopg.connect(Settings().postgres_conninfo()) as conn:
-        result = measure(conn, prepared.loans, resamples=args.resamples, later=later)
+        result = measure(conn, prepared.loans, resamples=args.resamples, later=later, photo=photo)
     commit = git_commit()
     result["measured_at"] = datetime.now(UTC).isoformat(timespec="seconds")
     result["commit"] = commit

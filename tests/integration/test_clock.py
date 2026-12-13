@@ -47,7 +47,7 @@ from credit_risk.ingest import read_delivery
 from credit_risk.monitoring import calibrate, ladder
 from credit_risk.monitoring import store as monitoring
 from credit_risk.settings import Settings
-from credit_risk.simulator import business_value, clock, replayer
+from credit_risk.simulator import business_value, clock, pair_change, replayer
 from credit_risk.simulator.clock import World
 from credit_risk.simulator.publish import load_prepared
 from credit_risk.simulator.rows import month_text
@@ -940,9 +940,16 @@ def _prepared(story: Story) -> Any:
     return load_prepared(world.source, world.cache, world.source_sha256).loans
 
 
+def _lists(story: Story, months: list[date], out: Path) -> Path:
+    """The files of the months whose pair changed, taken as on the rehearsal (D-318)."""
+    with psycopg.connect(story.conninfo) as conn:
+        pair_change.take(conn, months, story.prefix, out, value.AIM)
+    return out
+
+
 # T66.1
 def test_a_failed_shortfall_check_stops_before_any_return(
-    story: Story, monkeypatch: pytest.MonkeyPatch
+    story: Story, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setattr(value, "MAX_SHORTFALL", -1.0)  # every month fails the check
 
@@ -950,9 +957,11 @@ def test_a_failed_shortfall_check_stops_before_any_return(
         raise AssertionError("an outcome was read after a failed check")
 
     monkeypatch.setattr(business_value, "final_outcomes", never)
+    months = _measured_months(story)
+    lists = _lists(story, months, tmp_path / "lists")
     with psycopg.connect(story.conninfo) as conn:
         result = business_value.measure(
-            conn, _prepared(story), resamples=20, window=_measured_months(story)
+            conn, _prepared(story), resamples=20, window=months, lists=lists
         )
     assert result["status"] == "shortfall_failed"
     assert result["shortfall"]["passed"] is False
@@ -969,8 +978,10 @@ def test_the_measurement_on_a_made_up_system_is_what_the_value_functions_give(
     monkeypatch.setattr(value, "MAX_INVESTED_GAP", float("inf"))
     months = _measured_months(story)
     prepared = _prepared(story)
+    lists = _lists(story, months, tmp_path / "lists")
     with psycopg.connect(story.conninfo) as conn:
-        result = business_value.measure(conn, prepared, resamples=20, window=months)
+        result = business_value.measure(conn, prepared, resamples=20, window=months,
+                                        lists=lists)  # fmt: skip
         loans = business_value.decisions(conn, months)
         _, k = business_value.cuts(conn, loans)
         bought = conn.execute(
@@ -982,12 +993,14 @@ def test_the_measurement_on_a_made_up_system_is_what_the_value_functions_give(
     # T66.3: a fixed schema.
     assert result["status"] == "measured"
     assert set(result) == {
-        "schema", "window", "shortfall", "status", "verdict", "headline", "investors",
+        "schema", "aim", "window", "shortfall", "status", "verdict", "headline", "investors",
         "share_of_ceiling", "by_month", "k", "loans", "later", "resamples", "seed",
     }  # fmt: skip
     assert set(result["investors"]) == {"random", "grade", "model", "oracle"}
     assert result["verdict"] in {value.WINS, value.NO_EVIDENCE}
-    # T66.2: the model investor is what the system bought, 36 month loans only.
+    # T66.2: the model investor is decided at 1.4 x K like the others (D-318); this system
+    # was built at that aim, so it is exactly what the system bought. 36 month loans only.
+    assert result["aim"] == {"measured": value.AIM, "photo": value.AIM}
     assert set(loans.filter(pl.col("bought"))["id"].to_list()) == {r[0] for r in bought}
     assert set(loans["term"].to_list()) <= {36}
     # T66.6: the model's annual return, by the value functions directly.

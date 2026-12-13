@@ -24,7 +24,3 @@ where they diverge.
 Floats are rounded to 9 decimal places. Models trained on different CPUs can differ in
 the last digits; if hashes differ only in `predictions` and `scores`, compare the values
 before concluding.
-
-This reference was taken with the threshold aimed at K. D-317 aims it at 1.4 x K, so the
-golden photo is built again and this reference is replaced by that of a new local
-rehearsal with the same code before the photo is measured.

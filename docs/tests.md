@@ -151,10 +151,10 @@ Changing what an approved test checks needs Juan's approval again. B6 fails if a
 | T63 The new buy rule | F7b, pull request 2 | 6 | 2026-12-10 | [business_value.md](business_value.md) |
 | T64 The threshold of each month | F7b, pull request 2 | 4 | 2026-12-10 | [business_value.md](business_value.md) |
 | T65 The business value inside the system | F7b, pull request 2 (T65.6 from the second build of the photo) | 6 | 2026-12-10 | [business_value.md](business_value.md) |
-| T66 The single measurement | F7b, pull request 2 (T66.7 from the second build of the photo) | 6 | 2026-12-10 | [business_value.md](business_value.md) |
+| T66 The single measurement | F7b, pull request 2 (T66.7 from the second build of the photo, T66.8 to T66.11 from its first measurement, D-318) | 10 | 2026-12-10 | [business_value.md](business_value.md) |
 | T67 The workflow of the single measurement | F7b, pull request 3 | 4 | 2026-12-10 | [decisions.md, D-315](decisions.md#d-315) |
 | T68 The fingerprint of the decisions | F7b, pull request 4 | 4 | 2026-12-12 | [decisions.md, D-316](decisions.md#d-316) |
-| **Total** | | **332** | | |
+| **Total** | | **336** | | |
 
 ## B Foundations
 
@@ -916,12 +916,16 @@ F7b, pull request 2 (D-305, D-306, D-310, D-311). `make business-value`, in `cre
 
 | ID | What it checks | Functions | Kind | Runs in |
 |---|---|---|---|---|
-| T66.1 | The shortfall check comes first: when it fails, the result says so and no outcome is read, no return computed | `tests/integration/test_clock.py::test_a_failed_shortfall_check_stops_before_any_return` | Integration | CI |
-| T66.2 | The model investor is what the system bought (its purchases), 36 month loans only; the thresholds of the system give those loans back (checked inside the measurement) | `tests/integration/test_clock.py::test_the_measurement_on_a_made_up_system_is_what_the_value_functions_give` | Integration | CI |
+| T66.1 | The shortfall check comes first, with the thresholds at 1.4 x K the measurement recomputes (D-317, D-318): when it fails, the result says so and no outcome is read, no return computed | `tests/integration/test_clock.py::test_a_failed_shortfall_check_stops_before_any_return` | Integration | CI |
+| T66.2 | The model investor is decided by the measurement at 1.4 x K, like the grade and the random investor (D-318), 36 month loans only; the thresholds the system stored give back exactly what it bought (checked inside the measurement, which stops otherwise); on a system built at 1.4 x K it is exactly what the system bought | `tests/integration/test_clock.py::test_the_measurement_on_a_made_up_system_is_what_the_value_functions_give` | Integration | CI |
 | T66.4 | The result is written once and never overwritten; JSON without NaN | `tests/unit/test_business_value.py::test_the_result_is_written_once_and_never_overwritten` | Unit | CI, image |
 | T66.5 | The README block of the business value is exactly what `result.json` gives: "pending" while there is none, then its verdict, headline, interval, dollars, months won and the four investors | `tests/unit/test_business_value.py::test_the_readme_says_pending_until_the_result_exists_then_its_numbers` | Unit | CI, image |
 | T66.6 | On the made-up system the story leaves: a fixed schema (T66.3), and the annual return of the model equals the value functions applied directly to its notes and its idle money | `tests/integration/test_clock.py::test_the_measurement_on_a_made_up_system_is_what_the_value_functions_give` | Integration | CI |
 | T66.7 | The decisions of the measurement keep the type Postgres gives each column in an empty month, a month with nothing bought and a month with a loan bought; the values are those of the database ([E-107](errors.md#e-107)) | `tests/integration/test_business_types.py::test_the_decisions_keep_the_types_of_postgres_whatever_the_months` | Integration | CI |
+| T66.8 | The thresholds at 1.4 x K: the scores of the month before must give back, at the aim the photo was built with, the threshold and the number of eligible loans the system stored; then the threshold is `value.threshold` of the same scores at 1.4 x K, the same function for the three investors (nulls left out); scores that do not give back what was stored stop the measurement (D-318) | `tests/unit/test_business_value.py::test_the_thresholds_are_recomputed_at_the_aim_only_from_scores_that_give_back_the_system` | Unit | CI, image |
+| T66.9 | On a migrated Postgres, where the scores of the month before come from: when the same pair served it, `monitoring.business_scores`; when the pair changed, the file of the month, which must name that pair and hold decisions only; without the file the measurement stops before reading any outcome; a file of another pair, with an outcome column, or that does not give back the stored threshold is refused (D-318) | `tests/integration/test_pair_change.py::test_the_scores_of_the_month_before_come_from_the_system_or_from_the_file_of_the_pair` | Integration | CI |
+| T66.10 | The aim of the photo: 1.4 when built by a commit that contains D-317, K before (the golden photo of 44330f7); not a commit is refused; the measurement still refuses a photo built before the new rule (T67.3) | `tests/unit/test_business_value.py::test_the_aim_of_the_photo_is_1_4_once_built_with_d_317_and_k_before` | Unit | CI, image |
+| T66.11 | The files in the repository: one for each of the 19 months of 2015-02 to 2018-10 whose pair changed on the rehearsal, three investors each in the summary with one pair; each holds only the id and the three scores, no outcome column, and gives back the threshold the system stored at K | `tests/unit/test_business_value.py::test_the_files_of_the_months_whose_pair_changed_hold_decisions_that_give_back_the_system` | Unit | CI, image |
 
 ## T67 The workflow of the single measurement
 
@@ -1041,3 +1045,4 @@ F7b, pull request 4 (D-316). Before measuring, the workflow `business-value` com
 | 2026-12-12 | T46.13, T46.12 | The first line of a build names the first month it lives (`build: starting with 2014-01`), not the month its clock is at, which read as if a resumed build lived its checkpoint again. T46.12: each month lived decides for the month after it, as in the rehearsal, so the fingerprint of a build lived 2012-01 to 2012-04 holds 2012-02 to 2012-05; the S3 of the tests reads every page of its listing ([E-113](errors.md#e-113)) | Mechanical |
 | 2026-12-12 | T43.15, T67.3 | The names of the photos in their examples follow the new pattern (`v<run>` and `v<run>/<YYYY-MM>`); what they check is unchanged | Mechanical |
 | 2026-12-13 | T61.6, T64.1 | Changed: the threshold aims at 1.4 x K instead of K, with the fallback of 1.1 x K gone ([D-317](decisions.md#d-317)), after the shortfall check stopped the measurement on the golden photo ([E-203](errors.md#e-203)); T61.6 also checks the rounding of the aim times K ([E-204](errors.md#e-204)) | Approved by Juan |
+| 2026-12-13 | T66.1, T66.2, T66.8 to T66.11 | Written. The golden photo is not built again ([D-318](decisions.md#d-318)): the measurement recomputes the thresholds of the three investors at 1.4 x K from the scores the photo keeps, checked against what the system stored; T66.1 and T66.2 change with it, and T66.3 (in T66.6) gains the key `aim` | Approved by Juan |
