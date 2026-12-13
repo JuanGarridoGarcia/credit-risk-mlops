@@ -125,6 +125,8 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
+| [E-203](#e-203) | 2026-12-13 | F7b | The shortfall check failed on the golden photo: the volume of each month changes too much for the threshold of the month before | Major |
+| [E-204](#e-204) | 2026-12-13 | F7b | The aim times K was rounded up after a floating point error: 1.1 x 50 gave the 56th best score, not the 55th | Minor |
 
 ## Errors
 
@@ -1300,3 +1302,24 @@ Date: 2026-12-10 · Step: F7b (PR #60) · Severity: major (it would have changed
 - **Cause**: the measurement (and the monthly table, `monitoring/ladder.py`) built its set of loans only from those with a known outcome, and then bought in id order up to K inside that set. A loan bought that month but still without an outcome was missing, so the next loans in id order took its place: the investors bought loans they never bought.
 - **Fix**: each investor decides on every eligible loan of the month, exactly as the system did; only then are the notes whose outcome is not known set aside, counted as idle money (D-314). The interval of the headline still comes from the bootstrap of the loans with a known outcome (0.1% are missing in the holdout).
 - **Prevention**: the integrity check that raised it stays inside the measurement: the threshold of the system must give back exactly its purchases, or nothing is measured.
+
+<a id="e-203"></a>
+### E-203 The shortfall check failed on the golden photo: the volume of each month changes too much for the threshold of the month before
+
+Date: 2026-12-13 · Step: F7b · Severity: major (it cost a rebuild of the golden photo; no return was read)
+
+- **Symptom**: the run 49169673521 of `business-value` restored the golden photo, matched the fingerprint of the rehearsal in all 57 months, and stopped at the check of D-310: mean monthly shortfall of K 12.17% for the model, 8.09% for the grade and 10.38% for random, and a gap of 5.26% of money invested between model and grade (limits 5% and 2%). Nothing was measured and the run does not count (T67.1).
+- **Cause**: the first guess, that the system bought K among loans of 36 and 60 months while the measurement counts 36 only, was wrong: every eligible loan of 2015 is of 36 months. The real cause is in the design of D-304: the threshold is the K-th score of the month before, and the number of listings changes a lot from month to month (2015-02 had 16,023 scored loans against 23,632 in 2015-01). In a smaller month fewer than K loans reach the threshold. The check was designed for this and stopped the measurement; what failed is the size of the fallback fixed in advance (1.1 x K), which counting shows would not pass either.
+- **Fix**: [D-317](decisions.md#d-317): the threshold aims at 1.4 x K and buying still stops at K, chosen from counts only (`reports/business_value/shortfall-diagnosis/`); the golden photo is built again with it.
+- **Prevention**: the check stays first in the measurement and reads counts only. A failure of the check is studied from counts on the rehearsal's database (read-only) before anything else, as here. The rehearsal could have shown it before building in AWS: the counts of `counts.sql` need no outcome, so a future rule is checked on the rehearsal's database before the golden photo is built.
+
+<a id="e-204"></a>
+### E-204 The aim times K was rounded up after a floating point error: 1.1 x 50 gave the 56th best score, not the 55th
+
+Date: 2026-12-13 · Step: F7b · Severity: minor (found while preparing D-317; it never reached a measurement)
+
+- **Symptom**: `math.ceil(1.1 * 50)` is 56: in floating point `1.1 * 50` is 55.00000000000001. For K up to 20,000 it happens with 925 values of K at 1.1 and never at 1.2, 1.3, 1.4 or 1.5. The system always aimed at 1.0, where it cannot happen; only the fallback of D-310 would have been hit.
+- **Cause**: `value.threshold` took `ceil(aim * k)` directly.
+- **Fix**: the product is rounded to 9 decimal places before the ceiling.
+- **Prevention**: T61.6 checks that the threshold of 1.1 x 50 on 100 scores is the 55th best.
+

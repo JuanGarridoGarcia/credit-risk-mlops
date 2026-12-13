@@ -26,7 +26,7 @@ import numpy as np
 import polars as pl
 from psycopg import Connection
 
-from credit_risk import buy_rule, registry
+from credit_risk import buy_rule, registry, value
 from credit_risk.api.scoring import Champions, cleaning_errors, risk
 from credit_risk.business import CAP, caps, previous
 from credit_risk.contracts import LISTINGS
@@ -39,8 +39,8 @@ log = logging.getLogger(__name__)
 
 #: The investors that have a threshold; the oracle has none (D-300).
 INVESTORS: Final = ("model", "grade", "random")
-#: The share of K the threshold aims at: 1.0, or 1.1 if the check of D-310 fails.
-AIM: Final = 1.0
+#: The share of K the threshold aims at (D-317): the same as the measurement's.
+AIM: Final = value.AIM
 
 
 def next_month(m: date) -> date:

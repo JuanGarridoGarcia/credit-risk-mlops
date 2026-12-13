@@ -8,7 +8,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from credit_risk import thresholds
+from credit_risk import thresholds, value
 from credit_risk.api.scoring import Champions, cleaning_errors, frame_of, risk
 from credit_risk.contracts import OUTCOME_ONLY_COLUMNS
 from credit_risk.features import build_features
@@ -54,13 +54,16 @@ def test_the_threshold_of_a_month_is_the_k_th_score_of_the_eligible_month_before
     chance = random_scores(listings["id"].cast(pl.Int64), month_index(MONTH)).to_numpy()
     assert scored["random"].drop_nulls().to_numpy() == pytest.approx(chance[covered])
 
+    assert thresholds.AIM == value.AIM == 1.4
     rows = {r.investor: r for r in thresholds.rows(date(2015, 4, 1), scored, 43, champions)}
     assert set(rows) == {"model", "grade", "random"}
     for investor, row in rows.items():
         assert (row.month, row.k, row.eligible) == (date(2015, 4, 1), 4, int(covered.sum()))
         assert (row.pd_version, row.lgd_version, row.rule_version) == ("1", "1", "7")
         best = sorted(scored[investor].drop_nulls().to_list(), reverse=True)
-        assert row.threshold == best[3], investor  # the 4th best: K = floor(43 / 10)
+        # K = floor(43 / 10) = 4, and the threshold aims at 1.4 x K (D-317): the score of the
+        # ceil(5.6) = 6th best, the same aim as the measurement's.
+        assert row.threshold == best[5], investor
     # Fewer eligible loans than K: everything passes; K of 0: nothing does.
     few = thresholds.rows(date(2015, 4, 1), scored.head(2), 43, champions)
     assert all(r.threshold == -math.inf for r in few)

@@ -34,8 +34,9 @@ RESAMPLES: Final = 1_000
 #: money invested between the model and the grade.
 MAX_SHORTFALL: Final = 0.05
 MAX_INVESTED_GAP: Final = 0.02
-#: The fallback of D-310: the threshold aims at this many times K.
-FALLBACK_AIM: Final = 1.1
+#: The threshold aims at this many times K and buying still stops at K (D-317; it replaces
+#: the fallback of 1.1 of D-310, which the check of the golden photo showed too small).
+AIM: Final = 1.4
 #: The verdicts of D-306.
 WINS: Final = "wins"
 NO_EVIDENCE: Final = "no evidence of improvement"
@@ -205,7 +206,8 @@ def threshold(previous: Array, k: int, aim: float = 1.0) -> float:
     ``previous`` holds the scores of the eligible loans of the month before. With fewer
     loans than that, everything passes.
     """
-    wanted = math.ceil(aim * k)
+    # Rounded first: 1.1 x 50 is 55.00000000000001 in floating point, and its ceiling 56 (E-204).
+    wanted = math.ceil(round(aim * k, 9))
     scores = np.sort(np.asarray(previous, dtype=np.float64)[~np.isnan(previous)])[::-1]
     if wanted == 0:
         return math.inf

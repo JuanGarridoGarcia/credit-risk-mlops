@@ -465,7 +465,8 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - thin comma
         result["photo"] = {"version": args.photo_version, "commit": args.photo_commit}
     result["mlflow_run"] = log_mlflow(result, commit)
     if result["status"] != "measured":
-        # Nothing is written: the fallback of D-310 is applied and the check run again.
+        # Nothing is written: the failure is studied, from counts only, before anything
+        # else (as E-203 was, which led to D-317).
         log.error("business value: %s, %s", result["status"],
                   json.dumps(_clean(result["shortfall"])))  # fmt: skip
         return 1

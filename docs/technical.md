@@ -57,7 +57,8 @@ Status of every step of the playbook. Updated in every pull request.
 | | Metric and ladder | Done | #60, with the design | `credit_risk.value`, tests T60 to T62 |
 | | New rule in the system; single measurement | Done | #60, with the design | D-312 to D-314: the rule with `a`, `c` and the grade baseline (`buy_rule.py`), the threshold of each month (`thresholds.py`, `serving.thresholds`), the monthly table and the dashboard "Business" (`monitoring/ladder.py`), `make business-value` (`simulator/business_value.py`); tests T63 to T66 |
 | | Where the measurement runs | Done | #65 | D-315: the workflow `business-value`, by hand and once, restores the system's database of the photo of 2018-10 on a runner of GitHub with the read-only role and measures there; tests T67 |
-| | The fingerprint of the decisions | In review | PR after #72 | D-316: before measuring, `business-value` compares the fingerprint of the photo's decisions with that of the local rehearsal (`simulator/fingerprint.py`); it measures only when they are equal, otherwise it opens an issue; tests T68 |
+| | The fingerprint of the decisions | Done | #73 | D-316: before measuring, `business-value` compares the fingerprint of the photo's decisions with that of the local rehearsal (`simulator/fingerprint.py`); it measures only when they are equal, otherwise it opens an issue; tests T68 |
+| | The aim of the threshold | In review | PR after #74 | D-317: the shortfall check stopped the first measurement on the golden photo (E-203); the threshold aims at 1.4 x K (`value.AIM`, `thresholds.AIM`), chosen from counts only (`reports/business_value/shortfall-diagnosis/`); the photo is built again |
 | | The result | Pending | A small pull request after the golden photo | the workflow `business-value` once, `reports/business_value/result.json` and the README block |
 
 ---
@@ -614,7 +615,7 @@ promote: noise, segments (with margins, D-093), signs, battery (PD only)
 | `card.py` | The model card of every registered version (D-095) |
 | `business.py` | Buy rule, budget, choice of the minimum and realised return of F3 (D-084, D-085, D-096); kept as the history of F3 |
 | `buy_rule.py` | The buy rule as a registered policy: the table of `a` and `c` and the grade baseline of a pair (D-303, D-309, D-313) |
-| `value.py` | F7b business value: reconstructed cash flows of each note and annual return, the four investors and the monthly threshold, the shortfall of K, the paired bootstrap within months and the verdict (D-300 to D-311) |
+| `value.py` | F7b business value: reconstructed cash flows of each note and annual return, the four investors and the monthly threshold (aimed at 1.4 x K, D-317), the shortfall of K, the paired bootstrap within months and the verdict (D-300 to D-311) |
 | `thresholds.py` | F7b: the threshold of the next month for the model, grade and random investors, from the month's listings and the champions (D-304, D-312) |
 | `monitoring/ladder.py` | F7b: the business value as the system knows it, month by month, in `monitoring.business` (D-311, D-314) |
 | `simulator/business_value.py` | F7b: `make business-value`, the single measurement with the final file (D-305, D-306, D-310, D-311); run once by the workflow `business-value` on the photo (D-315), which it refuses if built before the new rule |
