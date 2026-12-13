@@ -460,14 +460,23 @@ def world(monkeypatch: pytest.MonkeyPatch) -> Iterator[_World]:
         yield _World(boto3.client("logs", region_name="eu-north-1"))
 
 
-def test_the_watch_hands_on_a_build_that_moves_and_says_when_it_ended_well(world: _World) -> None:
-    world.write(1, driver.STARTED.format(month="2014-01", version="v42", final="2018-10"))
+def test_the_watch_hands_on_a_build_that_moves_and_says_when_it_ended_well(
+    world: _World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    started = driver.STARTED.format(month="2014-01", version="v42", final="2018-10")
+    world.write(1, started)
     for minute in range(20, 400, 20):
-        world.write(minute, MONTH)
+        world.write(minute, driver.PROGRESS.format(month=f"m{minute}", seconds=60))
     world.write(1, "a line of Prefect that is not the build's")
     assert world.watch(330) == "running"
     assert 330 * 60 <= world.seconds <= 331 * 60
     assert world.asked[0] == {"cluster": "credit-risk", "tasks": [ARN]}
+    # Each line of the build the watch read reaches the log of the job once, in order, on
+    # stderr; stdout stays for the state the workflow keeps (E-115).
+    seen = capsys.readouterr()
+    assert seen.out == ""
+    lived = [driver.PROGRESS.format(month=f"m{m}", seconds=60) for m in range(20, 340, 20)]
+    assert seen.err.splitlines() == [started, *lived]
     # The next job watches on, from where the build is, not from its start.
     world.stopped = (360, 0, "Essential container in task exited")
     assert world.watch(330) == "done"
