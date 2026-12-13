@@ -1,0 +1,743 @@
+[
+ {
+  "month": "2015-02-01",
+  "investor": "model",
+  "k": 3510,
+  "eligible": 23632,
+  "stored": 0.11200549268261292,
+  "file": "scores-2015-01-pair-of-2015-02.parquet",
+  "pair": [
+   "5",
+   "6",
+   "4"
+  ]
+ },
+ {
+  "month": "2015-02-01",
+  "investor": "grade",
+  "k": 3510,
+  "eligible": 23632,
+  "stored": 0.1054878411538231,
+  "file": "scores-2015-01-pair-of-2015-02.parquet",
+  "pair": [
+   "5",
+   "6",
+   "4"
+  ]
+ },
+ {
+  "month": "2015-02-01",
+  "investor": "random",
+  "k": 3510,
+  "eligible": 23632,
+  "stored": 0.852211393741294,
+  "file": "scores-2015-01-pair-of-2015-02.parquet",
+  "pair": [
+   "5",
+   "6",
+   "4"
+  ]
+ },
+ {
+  "month": "2015-08-01",
+  "investor": "model",
+  "k": 4596,
+  "eligible": 30866,
+  "stored": 0.12970642514122832,
+  "file": "scores-2015-07-pair-of-2015-08.parquet",
+  "pair": [
+   "9",
+   "6",
+   "5"
+  ]
+ },
+ {
+  "month": "2015-08-01",
+  "investor": "grade",
+  "k": 4596,
+  "eligible": 30866,
+  "stored": 0.08926233374089346,
+  "file": "scores-2015-07-pair-of-2015-08.parquet",
+  "pair": [
+   "9",
+   "6",
+   "5"
+  ]
+ },
+ {
+  "month": "2015-08-01",
+  "investor": "random",
+  "k": 4596,
+  "eligible": 30866,
+  "stored": 0.8512482671845175,
+  "file": "scores-2015-07-pair-of-2015-08.parquet",
+  "pair": [
+   "9",
+   "6",
+   "5"
+  ]
+ },
+ {
+  "month": "2015-11-01",
+  "investor": "model",
+  "k": 4863,
+  "eligible": 33202,
+  "stored": 0.12205135346755766,
+  "file": "scores-2015-10-pair-of-2015-11.parquet",
+  "pair": [
+   "11",
+   "9",
+   "6"
+  ]
+ },
+ {
+  "month": "2015-11-01",
+  "investor": "grade",
+  "k": 4863,
+  "eligible": 33202,
+  "stored": 0.07111998003789755,
+  "file": "scores-2015-10-pair-of-2015-11.parquet",
+  "pair": [
+   "11",
+   "9",
+   "6"
+  ]
+ },
+ {
+  "month": "2015-11-01",
+  "investor": "random",
+  "k": 4863,
+  "eligible": 33202,
+  "stored": 0.8504682544618304,
+  "file": "scores-2015-10-pair-of-2015-11.parquet",
+  "pair": [
+   "11",
+   "9",
+   "6"
+  ]
+ },
+ {
+  "month": "2016-02-01",
+  "investor": "model",
+  "k": 3236,
+  "eligible": 22675,
+  "stored": 0.12221058316444376,
+  "file": "scores-2016-01-pair-of-2016-02.parquet",
+  "pair": [
+   "13",
+   "10",
+   "7"
+  ]
+ },
+ {
+  "month": "2016-02-01",
+  "investor": "grade",
+  "k": 3236,
+  "eligible": 22675,
+  "stored": 0.07006386231025563,
+  "file": "scores-2016-01-pair-of-2016-02.parquet",
+  "pair": [
+   "13",
+   "10",
+   "7"
+  ]
+ },
+ {
+  "month": "2016-02-01",
+  "investor": "random",
+  "k": 3236,
+  "eligible": 22675,
+  "stored": 0.8565144033044504,
+  "file": "scores-2016-01-pair-of-2016-02.parquet",
+  "pair": [
+   "13",
+   "10",
+   "7"
+  ]
+ },
+ {
+  "month": "2016-04-01",
+  "investor": "model",
+  "k": 6199,
+  "eligible": 44836,
+  "stored": 0.12358619534554359,
+  "file": "scores-2016-03-pair-of-2016-04.parquet",
+  "pair": [
+   "15",
+   "11",
+   "8"
+  ]
+ },
+ {
+  "month": "2016-04-01",
+  "investor": "grade",
+  "k": 6199,
+  "eligible": 44836,
+  "stored": 0.08898366271629748,
+  "file": "scores-2016-03-pair-of-2016-04.parquet",
+  "pair": [
+   "15",
+   "11",
+   "8"
+  ]
+ },
+ {
+  "month": "2016-04-01",
+  "investor": "random",
+  "k": 6199,
+  "eligible": 44836,
+  "stored": 0.8628873755340296,
+  "file": "scores-2016-03-pair-of-2016-04.parquet",
+  "pair": [
+   "15",
+   "11",
+   "8"
+  ]
+ },
+ {
+  "month": "2016-08-01",
+  "investor": "model",
+  "k": 3469,
+  "eligible": 25375,
+  "stored": 0.12751419816128473,
+  "file": "scores-2016-07-pair-of-2016-08.parquet",
+  "pair": [
+   "18",
+   "13",
+   "9"
+  ]
+ },
+ {
+  "month": "2016-08-01",
+  "investor": "grade",
+  "k": 3469,
+  "eligible": 25375,
+  "stored": 0.10978784829660768,
+  "file": "scores-2016-07-pair-of-2016-08.parquet",
+  "pair": [
+   "18",
+   "13",
+   "9"
+  ]
+ },
+ {
+  "month": "2016-08-01",
+  "investor": "random",
+  "k": 3469,
+  "eligible": 25375,
+  "stored": 0.8589029279314044,
+  "file": "scores-2016-07-pair-of-2016-08.parquet",
+  "pair": [
+   "18",
+   "13",
+   "9"
+  ]
+ },
+ {
+  "month": "2016-11-01",
+  "investor": "model",
+  "k": 3277,
+  "eligible": 32772,
+  "stored": 0.21586000379808432,
+  "file": "scores-2016-10-pair-of-2016-11.parquet",
+  "pair": [
+   "20",
+   "13",
+   "10"
+  ]
+ },
+ {
+  "month": "2016-11-01",
+  "investor": "grade",
+  "k": 3277,
+  "eligible": 32772,
+  "stored": 0.24261787666171167,
+  "file": "scores-2016-10-pair-of-2016-11.parquet",
+  "pair": [
+   "20",
+   "13",
+   "10"
+  ]
+ },
+ {
+  "month": "2016-11-01",
+  "investor": "random",
+  "k": 3277,
+  "eligible": 32772,
+  "stored": 0.9024302626953407,
+  "file": "scores-2016-10-pair-of-2016-11.parquet",
+  "pair": [
+   "20",
+   "13",
+   "10"
+  ]
+ },
+ {
+  "month": "2017-01-01",
+  "investor": "model",
+  "k": 3618,
+  "eligible": 36183,
+  "stored": 0.20627366595779972,
+  "file": "scores-2016-12-pair-of-2017-01.parquet",
+  "pair": [
+   "22",
+   "13",
+   "11"
+  ]
+ },
+ {
+  "month": "2017-01-01",
+  "investor": "grade",
+  "k": 3618,
+  "eligible": 36183,
+  "stored": 0.24248254085195295,
+  "file": "scores-2016-12-pair-of-2017-01.parquet",
+  "pair": [
+   "22",
+   "13",
+   "11"
+  ]
+ },
+ {
+  "month": "2017-01-01",
+  "investor": "random",
+  "k": 3618,
+  "eligible": 36183,
+  "stored": 0.901418664053435,
+  "file": "scores-2016-12-pair-of-2017-01.parquet",
+  "pair": [
+   "22",
+   "13",
+   "11"
+  ]
+ },
+ {
+  "month": "2017-03-01",
+  "investor": "model",
+  "k": 2776,
+  "eligible": 27763,
+  "stored": 0.19428152454292444,
+  "file": "scores-2017-02-pair-of-2017-03.parquet",
+  "pair": [
+   "25",
+   "13",
+   "12"
+  ]
+ },
+ {
+  "month": "2017-03-01",
+  "investor": "grade",
+  "k": 2776,
+  "eligible": 27763,
+  "stored": 0.22118486111555846,
+  "file": "scores-2017-02-pair-of-2017-03.parquet",
+  "pair": [
+   "25",
+   "13",
+   "12"
+  ]
+ },
+ {
+  "month": "2017-03-01",
+  "investor": "random",
+  "k": 2776,
+  "eligible": 27763,
+  "stored": 0.9017166543748584,
+  "file": "scores-2017-02-pair-of-2017-03.parquet",
+  "pair": [
+   "25",
+   "13",
+   "12"
+  ]
+ },
+ {
+  "month": "2017-04-01",
+  "investor": "model",
+  "k": 3718,
+  "eligible": 37181,
+  "stored": 0.1855403164047602,
+  "file": "scores-2017-03-pair-of-2017-04.parquet",
+  "pair": [
+   "27",
+   "18",
+   "13"
+  ]
+ },
+ {
+  "month": "2017-04-01",
+  "investor": "grade",
+  "k": 3718,
+  "eligible": 37181,
+  "stored": 0.2202303445516811,
+  "file": "scores-2017-03-pair-of-2017-04.parquet",
+  "pair": [
+   "27",
+   "18",
+   "13"
+  ]
+ },
+ {
+  "month": "2017-04-01",
+  "investor": "random",
+  "k": 3718,
+  "eligible": 37181,
+  "stored": 0.8997586449767271,
+  "file": "scores-2017-03-pair-of-2017-04.parquet",
+  "pair": [
+   "27",
+   "18",
+   "13"
+  ]
+ },
+ {
+  "month": "2017-06-01",
+  "investor": "model",
+  "k": 3768,
+  "eligible": 37681,
+  "stored": 0.18220109735633006,
+  "file": "scores-2017-05-pair-of-2017-06.parquet",
+  "pair": [
+   "30",
+   "18",
+   "14"
+  ]
+ },
+ {
+  "month": "2017-06-01",
+  "investor": "grade",
+  "k": 3768,
+  "eligible": 37681,
+  "stored": 0.22186687398367783,
+  "file": "scores-2017-05-pair-of-2017-06.parquet",
+  "pair": [
+   "30",
+   "18",
+   "14"
+  ]
+ },
+ {
+  "month": "2017-06-01",
+  "investor": "random",
+  "k": 3768,
+  "eligible": 37681,
+  "stored": 0.8998829701640988,
+  "file": "scores-2017-05-pair-of-2017-06.parquet",
+  "pair": [
+   "30",
+   "18",
+   "14"
+  ]
+ },
+ {
+  "month": "2017-07-01",
+  "investor": "model",
+  "k": 3808,
+  "eligible": 38087,
+  "stored": 0.17983320828543722,
+  "file": "scores-2017-06-pair-of-2017-07.parquet",
+  "pair": [
+   "32",
+   "18",
+   "15"
+  ]
+ },
+ {
+  "month": "2017-07-01",
+  "investor": "grade",
+  "k": 3808,
+  "eligible": 38087,
+  "stored": 0.24151949227547503,
+  "file": "scores-2017-06-pair-of-2017-07.parquet",
+  "pair": [
+   "32",
+   "18",
+   "15"
+  ]
+ },
+ {
+  "month": "2017-07-01",
+  "investor": "random",
+  "k": 3808,
+  "eligible": 38087,
+  "stored": 0.8993159219475004,
+  "file": "scores-2017-06-pair-of-2017-07.parquet",
+  "pair": [
+   "32",
+   "18",
+   "15"
+  ]
+ },
+ {
+  "month": "2017-08-01",
+  "investor": "model",
+  "k": 3941,
+  "eligible": 39415,
+  "stored": 0.1787793627455126,
+  "file": "scores-2017-07-pair-of-2017-08.parquet",
+  "pair": [
+   "34",
+   "18",
+   "16"
+  ]
+ },
+ {
+  "month": "2017-08-01",
+  "investor": "grade",
+  "k": 3941,
+  "eligible": 39415,
+  "stored": 0.24300921185398627,
+  "file": "scores-2017-07-pair-of-2017-08.parquet",
+  "pair": [
+   "34",
+   "18",
+   "16"
+  ]
+ },
+ {
+  "month": "2017-08-01",
+  "investor": "random",
+  "k": 3941,
+  "eligible": 39415,
+  "stored": 0.9030404979146288,
+  "file": "scores-2017-07-pair-of-2017-08.parquet",
+  "pair": [
+   "34",
+   "18",
+   "16"
+  ]
+ },
+ {
+  "month": "2017-10-01",
+  "investor": "model",
+  "k": 3971,
+  "eligible": 39713,
+  "stored": 0.17703292871468113,
+  "file": "scores-2017-09-pair-of-2017-10.parquet",
+  "pair": [
+   "36",
+   "18",
+   "17"
+  ]
+ },
+ {
+  "month": "2017-10-01",
+  "investor": "grade",
+  "k": 3971,
+  "eligible": 39713,
+  "stored": 0.2384474851825168,
+  "file": "scores-2017-09-pair-of-2017-10.parquet",
+  "pair": [
+   "36",
+   "18",
+   "17"
+  ]
+ },
+ {
+  "month": "2017-10-01",
+  "investor": "random",
+  "k": 3971,
+  "eligible": 39713,
+  "stored": 0.9004751532571103,
+  "file": "scores-2017-09-pair-of-2017-10.parquet",
+  "pair": [
+   "36",
+   "18",
+   "17"
+  ]
+ },
+ {
+  "month": "2018-02-01",
+  "investor": "model",
+  "k": 3634,
+  "eligible": 36347,
+  "stored": 0.13226462110698,
+  "file": "scores-2018-01-pair-of-2018-02.parquet",
+  "pair": [
+   "39",
+   "18",
+   "18"
+  ]
+ },
+ {
+  "month": "2018-02-01",
+  "investor": "grade",
+  "k": 3634,
+  "eligible": 36347,
+  "stored": 0.22459886973308663,
+  "file": "scores-2018-01-pair-of-2018-02.parquet",
+  "pair": [
+   "39",
+   "18",
+   "18"
+  ]
+ },
+ {
+  "month": "2018-02-01",
+  "investor": "random",
+  "k": 3634,
+  "eligible": 36347,
+  "stored": 0.9002925485646713,
+  "file": "scores-2018-01-pair-of-2018-02.parquet",
+  "pair": [
+   "39",
+   "18",
+   "18"
+  ]
+ },
+ {
+  "month": "2018-05-01",
+  "investor": "model",
+  "k": 4292,
+  "eligible": 42928,
+  "stored": 0.1328307644295148,
+  "file": "scores-2018-04-pair-of-2018-05.parquet",
+  "pair": [
+   "41",
+   "18",
+   "19"
+  ]
+ },
+ {
+  "month": "2018-05-01",
+  "investor": "grade",
+  "k": 4292,
+  "eligible": 42928,
+  "stored": 0.20273056204593437,
+  "file": "scores-2018-04-pair-of-2018-05.parquet",
+  "pair": [
+   "41",
+   "18",
+   "19"
+  ]
+ },
+ {
+  "month": "2018-05-01",
+  "investor": "random",
+  "k": 4292,
+  "eligible": 42928,
+  "stored": 0.8980960513048605,
+  "file": "scores-2018-04-pair-of-2018-05.parquet",
+  "pair": [
+   "41",
+   "18",
+   "19"
+  ]
+ },
+ {
+  "month": "2018-07-01",
+  "investor": "model",
+  "k": 4153,
+  "eligible": 41533,
+  "stored": 0.13781075651826827,
+  "file": "scores-2018-06-pair-of-2018-07.parquet",
+  "pair": [
+   "43",
+   "18",
+   "20"
+  ]
+ },
+ {
+  "month": "2018-07-01",
+  "investor": "grade",
+  "k": 4153,
+  "eligible": 41533,
+  "stored": 0.21282676021721805,
+  "file": "scores-2018-06-pair-of-2018-07.parquet",
+  "pair": [
+   "43",
+   "18",
+   "20"
+  ]
+ },
+ {
+  "month": "2018-07-01",
+  "investor": "random",
+  "k": 4153,
+  "eligible": 41533,
+  "stored": 0.8983576409673091,
+  "file": "scores-2018-06-pair-of-2018-07.parquet",
+  "pair": [
+   "43",
+   "18",
+   "20"
+  ]
+ },
+ {
+  "month": "2018-08-01",
+  "investor": "model",
+  "k": 4308,
+  "eligible": 43089,
+  "stored": 0.150050291600234,
+  "file": "scores-2018-07-pair-of-2018-08.parquet",
+  "pair": [
+   "45",
+   "28",
+   "21"
+  ]
+ },
+ {
+  "month": "2018-08-01",
+  "investor": "grade",
+  "k": 4308,
+  "eligible": 43089,
+  "stored": 0.2210397689368549,
+  "file": "scores-2018-07-pair-of-2018-08.parquet",
+  "pair": [
+   "45",
+   "28",
+   "21"
+  ]
+ },
+ {
+  "month": "2018-08-01",
+  "investor": "random",
+  "k": 4308,
+  "eligible": 43089,
+  "stored": 0.8979210111255871,
+  "file": "scores-2018-07-pair-of-2018-08.parquet",
+  "pair": [
+   "45",
+   "28",
+   "21"
+  ]
+ },
+ {
+  "month": "2018-09-01",
+  "investor": "model",
+  "k": 4607,
+  "eligible": 46079,
+  "stored": 0.1530584996585352,
+  "file": "scores-2018-08-pair-of-2018-09.parquet",
+  "pair": [
+   "47",
+   "28",
+   "22"
+  ]
+ },
+ {
+  "month": "2018-09-01",
+  "investor": "grade",
+  "k": 4607,
+  "eligible": 46079,
+  "stored": 0.219642866333425,
+  "file": "scores-2018-08-pair-of-2018-09.parquet",
+  "pair": [
+   "47",
+   "28",
+   "22"
+  ]
+ },
+ {
+  "month": "2018-09-01",
+  "investor": "random",
+  "k": 4607,
+  "eligible": 46079,
+  "stored": 0.9001231055620837,
+  "file": "scores-2018-08-pair-of-2018-09.parquet",
+  "pair": [
+   "47",
+   "28",
+   "22"
+  ]
+ }
+]

@@ -238,13 +238,16 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-307](#d-307) | 2026-12-10 | F7b | The business value is shown in the README, in Grafana and in the F8 demo, from one source | Active |
 | [D-308](#d-308) | 2026-12-10 | F7b | Phase F7b Business value: pre-registered design, then three pull requests before the golden photo | Active |
 | [D-309](#d-309) | 2026-12-10 | F7b | The corrections of the score are two shares of the scheduled interest, by grade and term | Active |
-| [D-310](#d-310) | 2026-12-10 | F7b | Shortfall of K: at most 5% for each investor, model and grade within 2%, a fallback fixed in advance | Active |
+| [D-310](#d-310) | 2026-12-10 | F7b | Shortfall of K: at most 5% for each investor, model and grade within 2%, a fallback fixed in advance | Partly superseded by D-317 (the aim of 1.1 x K) |
 | [D-311](#d-311) | 2026-12-10 | F7b | A monthly table for the live view, and a single command for the final result, kept in the repository | Active (its MLflow run is not kept: D-315) |
 | [D-312](#d-312) | 2026-12-10 | F7b | The threshold of each month is computed by the monthly flow and stored | Active |
 | [D-313](#d-313) | 2026-12-10 | F7b | The grade baseline of the investor by grade is fitted inside each buy rule | Active |
 | [D-314](#d-314) | 2026-12-10 | F7b | Grafana shows only what the system knows at its date | Active |
 | [D-315](#d-315) | 2026-12-10 | F7b | The single measurement runs in a GitHub workflow that reads the photo with the read-only role | Active |
 | [D-316](#d-316) | 2026-12-12 | F7b | The photo is checked against the fingerprint of the rehearsal's decisions before the single measurement | Active |
+| [D-317](#d-317) | 2026-12-13 | F7b | The threshold aims at 1.4 x K, and buying still stops at K | Active |
+| [D-318](#d-318) | 2026-12-13 | F7b | The measurement recomputes the thresholds of the three investors from the scores the photo keeps, without building it again | Active |
+| [D-319](#d-319) | 2026-12-13 | F7b | The system aims at 1.4 x K from 2018-12; the photo keeps its history at K | Active |
 
 ## Decisions
 
@@ -2747,7 +2750,7 @@ Date: 2026-12-10 · Step: F7b (detail of D-303) · Status: Active
 <a id="d-310"></a>
 ### D-310 Shortfall of K: at most 5% for each investor, model and grade within 2%, a fallback fixed in advance
 
-Date: 2026-12-10 · Step: F7b (detail of D-304) · Status: Active
+Date: 2026-12-10 · Step: F7b (detail of D-304) · Status: Partly superseded by [D-317](#d-317): the limits and the check stay; the aim of 1.1 x K is replaced
 
 - **Context**: with the threshold of the month before (D-304) an investor never buys more than K, but may buy fewer. The shortfall `(K - bought) / K` is idle money and breaks "the same money for all" (D-302). It is computed from scores and counts only, without any outcome, so it can be checked before any return is read.
 - **Decision**: (B) on the window of D-305, the mean monthly shortfall of each investor is at most 5%, and the money invested by the model and by the grade differ by at most 2%. If either fails, the fallback is: the threshold aims at 1.1 x K instead of K (buying still stops at K), and the check is made again, still without reading any return.
@@ -2820,3 +2823,36 @@ Date: 2026-12-12 · Step: F7b (adds to D-305 and D-315) · Status: Active
 - **Alternatives considered**: measuring the rehearsal as a baseline (spends the clean test before the photo exists); a separate workflow for the fingerprint, launched by hand before the measurement (Juan wants it done in the same analysis, not by hand); a step that only reports, or one with tolerances (the measurement would run before the difference is understood, or a tolerance would have to be chosen in advance for a run made once); computing it in a session in AWS (about 0.50 dollars).
 - **Why**: chosen by Juan (the fingerprint instead of measuring the rehearsal, in the thread of F7; the check inside the measurement, with an alert, in the thread of F7b). The comparison reads no outcome, so it is free to make, and it is made before the clean test is spent.
 - **Consequences**: the job may open issues and lasts up to 100 minutes (free for a public repository). Models trained on other CPUs could differ in their last digits: then the run stops at the fingerprint and the difference is studied before deciding to measure.
+
+<a id="d-317"></a>
+### D-317 The threshold aims at 1.4 x K, and buying still stops at K
+
+Date: 2026-12-13 · Step: F7b (replaces the fallback of D-310) · Status: Active
+
+- **Context**: the first run of `business-value` on the golden photo (v49078162656) passed the fingerprint and failed the check of the shortfall of K (D-310): mean shortfall 12.17% for the model, 8.09% for the grade and 10.38% for random, and a gap of 5.26% of money invested between model and grade (limits 5% and 2%). Nothing was measured. The cause is the volume of each month, not a bug (E-203): the threshold is the K-th score of the month before, so in a month with fewer listings than the one before fewer than K loans reach it. Counting, with no outcome, what each aim would have given on the 9 months of the window (`reports/business_value/shortfall-diagnosis/`) showed that the fallback fixed in advance, 1.1 x K, would fail too (7.97%, 4.19%, 6.50%, gap 4.55%). Aims of 1.3, 1.4 and 1.5 pass.
+- **Decision**: the threshold of every investor is the score of the `ceil(1.4 x K)`-th eligible loan of the month before, instead of the K-th; each investor still buys in id order and stops at K (D-304). The aim is the smallest on a grid of 0.1 that passes at half of both limits: 2.24%, 1.52% and 0.53% of shortfall and a gap of 0.83%. One value, `value.AIM`, used by the measurement (D-318) and by the system from now on (`thresholds.AIM`, D-319). The check of D-310 still comes first.
+- **Alternatives considered**: (A) apply the fallback of 1.1 x K as fixed in advance: the counts show it fails, so it would cost a rebuild of the photo for a second failure; 1.3 x K: passes, but with a gap of 1.92% against a limit of 2%, too close for a run that happens once; 1.5 x K: the most room, but more loans of the month enter by id order instead of by score, which brings each investor closer to buying in id order; (C) measure on the money actually invested: no rebuild, but it changes the unit of D-301 and D-302 after the failure was seen.
+- **Why**: chosen by Juan (first B, a fixed rule instead of the fallback; then 1.4 x K). The rule that picks the aim (smallest on the grid that passes at half of both limits) is fixed, and the counts read no return, so the clean test is still unseen. The check of D-310 did its job: it stopped an unfair comparison before any return was read.
+- **Consequences**: the golden photo is not built again (D-318). T61.6 and T64.1 check the aim. With the threshold aimed higher, each investor's purchases depend a little more on the order of ids within its passing loans; that is the same for the four investors.
+
+<a id="d-318"></a>
+### D-318 The measurement recomputes the thresholds of the three investors from the scores the photo keeps, without building it again
+
+Date: 2026-12-13 · Step: F7b (changes D-300 and D-302 in how the model investor is taken; with D-317) · Status: Active
+
+- **Context**: the golden photo (v49078162656) was built with the threshold at K, and building it again costs about 15 hours in AWS and 10 to 11 dollars. Juan: the failure is one of measurement, so it is fixed in the measurement. The photo keeps, for every month, the scores of the three investors of every eligible loan (`monitoring.business_scores`) and the threshold, K and eligible loans the system stored (`serving.thresholds`). The threshold of a month comes from the scores of the month before as the pair that served the month gives them (D-304); when the pair changed between both months, the system rescored the month before and kept only the threshold.
+- **Decision**: the measurement no longer takes the model investor as what the system bought: like the grade and the random investor, it buys with a threshold at 1.4 x K (D-317) that the measurement computes from the scores of the month before. Those scores come from `monitoring.business_scores` when the same pair served both months, and otherwise from a file taken on the local rehearsal (`reports/business_value/pair-change/`, 19 months from 2015-02 to 2018-10; id and the three scores, no outcome), whose decisions are identical to the photo's (D-316). Before using them, the measurement checks on the photo that, at the aim the photo was built with (K, read from its commit), they give back exactly the threshold and the eligible loans the system stored; anything else stops it before reading an outcome. What the system bought is still checked: its stored thresholds must give back exactly its purchases. The months after the holdout use the same thresholds.
+- **Alternatives considered**: (B) the workflow rescores those months itself with the models of the photo, downloading also its MLflow: self-contained, but much new code that would run for real only in the single measurement; (C) in those months, the scores of the month before with the old pair: nothing new, but not what the system would have done, in 2 of the 9 months of the holdout.
+- **Why**: chosen by Juan (no rebuild; option A for the files). It is exact, costs nothing, and each file is checked against the photo itself before it is used.
+- **Consequences**: the headline compares the model and the grade as investors that both aim at 1.4 x K, which is what D-302 asked (the same money for all). The fingerprint of the rehearsal stays the reference (D-316). `simulator/pair_change.py` writes the files (from a system whose MLflow still holds the models) and reads them; the script that took them on the rehearsal is kept with them.
+
+<a id="d-319"></a>
+### D-319 The system aims at 1.4 x K from 2018-12; the photo keeps its history at K
+
+Date: 2026-12-13 · Step: F7b (with D-317) · Status: Active
+
+- **Context**: after D-317 and D-318, the system could keep aiming at K, so that its months in the demo match the photo, or adopt the new aim.
+- **Decision**: (B) the system aims at 1.4 x K from now on (`thresholds.AIM = value.AIM`). The photo ends at 2018-10 and already stores the threshold of 2018-11 at K, so the first month the system lives at 1.4 x K is 2018-12. The history of the photo stays at K, documented here.
+- **Alternatives considered**: (A) the system stays at K and only the measurement aims at 1.4 x K: the photo and the demo match, but the system keeps a known defect (idle money in small months) and the threshold has two definitions; (C) 1.4 x K also for 2018-11, recomputing its threshold when the photo is restored: one month earlier, with new code in the restore only for that.
+- **Why**: chosen by Juan. It works like a change of policy in a real company: the analysis finds the problem and the system adopts the fix from a date on, with the code already written.
+- **Consequences**: a photo built by a commit with D-317 stores thresholds at 1.4 x K, and the measurement checks it at that aim (T66.10). Grafana shows months at K up to 2018-11 and at 1.4 x K after.

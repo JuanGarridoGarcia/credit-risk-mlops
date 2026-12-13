@@ -392,11 +392,17 @@ def test_the_shortfall_of_k_uses_counts_only() -> None:
     short = shortfall({MODEL: {m1: 8, m2: 9}, GRADE: {m1: 8, m2: 9}}, k)
     assert short.mean[MODEL] == pytest.approx(0.15)
     assert not short.passed
-    # The fallback aims at 1.1 x K and still stops at K.
+    # The threshold aims at 1.4 x K (D-317) and still stops at K.
+    assert value.AIM == 1.4
     month = pl.DataFrame({"id": list(range(20)), "score": [float(i) for i in range(20)]})
-    cut = threshold(month["score"].to_numpy(), 10, aim=value.FALLBACK_AIM)
-    assert cut == 9.0  # the 11th best score
+    cut = threshold(month["score"].to_numpy(), 10, aim=value.AIM)
+    assert cut == 6.0  # the 14th best score of 19 down to 0
     assert fill(month, cut, 10).height == 10
+    assert threshold(month["score"].to_numpy(), 10, aim=1.0) == 10.0  # the 10th best
+    # 1.1 x 50 is 55.00000000000001 in floating point: still the 55th best, not the 56th (E-204).
+    assert 1.1 * 50 != 55
+    hundred = np.arange(100, dtype=np.float64)
+    assert threshold(hundred, 50, aim=1.1) == 45.0
 
 
 # T61.7

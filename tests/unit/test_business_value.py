@@ -1,12 +1,20 @@
 """T66.4 and T66.5: the single measurement is written once, and the README says what it
-found, or that it is pending (D-305, D-311)."""
+found, or that it is pending (D-305, D-311). T66.8, T66.10 and T66.11: the thresholds at
+1.4 x K the measurement recomputes, the aim of the photo and the files of the months whose
+pair changed (D-317, D-318), approved by Juan on 2026-12-13."""
 
 import json
+from datetime import date
 from pathlib import Path
 
+import numpy as np
+import polars as pl
 import pytest
 
+from credit_risk import value
+from credit_risk.contracts import OUTCOME_ONLY_COLUMNS
 from credit_risk.simulator import business_value as bv
+from credit_risk.simulator import pair_change
 
 RESULT = {
     "schema": 1,
@@ -56,3 +64,83 @@ def test_the_readme_says_pending_until_the_result_exists_then_its_numbers(
                  "100,000", "5 of 9", "| model | 102 | +7.00% |", "40%"):  # fmt: skip
         assert text in block, text
     assert copy.read_text().replace(block, "") == readme.replace(bv.published(readme), "")
+
+
+def _kept(scores: pl.DataFrame, k: int, aim: float) -> dict[str, tuple[float, int, int]]:
+    """What a system built at ``aim`` stored, from ``scores``."""
+    out = {}
+    for name in ("model", "grade", "random"):
+        values = scores[name].drop_nulls().to_numpy()
+        out[name] = (value.threshold(values, k, aim), k, len(values))
+    return out
+
+
+# T66.8
+def test_the_thresholds_are_recomputed_at_the_aim_only_from_scores_that_give_back_the_system(
+) -> None:  # fmt: skip
+    rng = np.random.default_rng(0)
+    m1, m2 = date(2015, 2, 1), date(2015, 3, 1)
+    before = {
+        m: pl.DataFrame({"id": np.arange(40), "model": rng.normal(0, 1, 40),
+                         "grade": rng.normal(0, 1, 40), "random": rng.uniform(0, 1, 40)})
+        for m in (m1, m2)
+    }  # fmt: skip
+    before[m2] = before[m2].with_columns(pl.when(pl.col("id") < 3).then(None)
+                                         .otherwise(pl.col("random")).alias("random"))  # fmt: skip
+    k = {m1: 10, m2: 7}
+    kept = {m: _kept(before[m], k[m], 1.0) for m in (m1, m2)}
+    cut = bv.remeasured(before, kept, photo=1.0)
+    assert value.AIM == 1.4
+    for m in (m1, m2):
+        for name in ("model", "grade", "random"):
+            values = before[m][name].drop_nulls().to_numpy()
+            assert cut[name][m] == value.threshold(values, k[m], 1.4), (m, name)
+            assert cut[name][m] < kept[m][name][0], "aimed lower than the K-th best"
+    # A system built at 1.4 is checked at 1.4, and gives the same thresholds.
+    assert bv.remeasured(before, {m: _kept(before[m], k[m], 1.4) for m in (m1, m2)},
+                         photo=1.4) == cut  # fmt: skip
+    # Scores that do not give back what the system stored: nothing is computed.
+    wrong = {**kept, m2: {**kept[m2], "grade": (kept[m2]["grade"][0] + 1e-12, 7, 40)}}
+    with pytest.raises(pair_change.PairChangeError, match="give back"):
+        bv.remeasured(before, wrong, photo=1.0)
+    fewer = {**kept, m1: {**kept[m1], "model": (kept[m1]["model"][0], 10, 41)}}
+    with pytest.raises(pair_change.PairChangeError):
+        bv.remeasured(before, fewer, photo=1.0)
+    with pytest.raises(pair_change.PairChangeError):
+        bv.remeasured(before, kept, photo=1.4)
+
+
+# T66.10
+def test_the_aim_of_the_photo_is_1_4_once_built_with_d_317_and_k_before() -> None:
+    assert bv.RULE_COMMIT == "78ee6c9f8f2ec4310868f7fb5ac911b83559d05a"
+    assert bv.AIM_COMMIT == "34e1eed8a40065c898c74f18dd4520ff575e2af8"  # D-317
+
+    def contains(old: str, new: str) -> bool:
+        return old == bv.AIM_COMMIT and new == "abc1234"
+
+    assert bv.photo_aim("abc1234", contains) == value.AIM
+    assert bv.photo_aim("44330f7", contains) == 1.0  # the golden photo of 2026-12-13
+    with pytest.raises(bv.NotBuiltWithRuleError, match="not a commit"):
+        bv.photo_aim("main; rm -rf /", contains)
+
+
+# T66.11
+def test_the_files_of_the_months_whose_pair_changed_hold_decisions_that_give_back_the_system(
+) -> None:  # fmt: skip
+    lists = pair_change.LISTS
+    summary = json.loads((lists / pair_change.SUMMARY).read_text())
+    files = sorted(p.name for p in lists.glob("*.parquet"))
+    months = sorted({e["month"] for e in summary})
+    assert len(months) == len(files) == 19
+    assert all(bv.WINDOW[0].isoformat() <= m <= "2018-10-01" for m in months)
+    assert months[:2] == ["2015-02-01", "2015-08-01"]
+    for month in months:
+        entries = [e for e in summary if e["month"] == month]
+        assert sorted(e["investor"] for e in entries) == ["grade", "model", "random"]
+        pair = {tuple(e["pair"]) for e in entries}
+        assert len(pair) == 1, month
+        frame = pair_change.read(date.fromisoformat(month), pair.pop(), lists)
+        assert frame.columns == ["id", "model", "grade", "random"]
+        assert not set(frame.columns) & set(OUTCOME_ONLY_COLUMNS)  # the id is the join key
+        kept = {e["investor"]: (e["stored"], e["k"], e["eligible"]) for e in entries}
+        assert pair_change.gives_back(frame, kept, 1.0), month
