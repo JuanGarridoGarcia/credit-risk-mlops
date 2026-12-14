@@ -32,6 +32,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from credit_risk import files, flows, logs
 from credit_risk.files import Mirror
 from credit_risk.settings import Settings
+from credit_risk.simulator.core import last_listing_month
 from credit_risk.simulator.io import SOURCE_SHA256
 from credit_risk.simulator.publish import load_prepared, publish
 from credit_risk.simulator.replayer import invest_task
@@ -105,6 +106,24 @@ class ClockBusyError(RuntimeError):
     """Another advance of the clock is running (D-227)."""
 
 
+class WorldEndedError(RuntimeError):
+    """A month after the last month with new loans of the simulated world (D-231)."""
+
+
+def within_world(month: date, world: World) -> None:
+    """Refuse a month after the end of the world: its last month with new loans (D-231).
+
+    The source of 2019 holds listings up to 2018-12; the three months after it hold only
+    outcomes of older loans, in which the API and the investor have nothing to do.
+    """
+    last = last_listing_month(load_prepared(world.source, world.cache, world.source_sha256).loans)
+    if month > last:
+        raise WorldEndedError(
+            f"the simulated world ends in {last:%Y-%m}, its last month with new loans: "
+            f"there is no {month:%Y-%m} (D-231)"
+        )
+
+
 @contextmanager
 def _one_at_a_time() -> Iterator[None]:
     """Hold the lock of the clock while the block runs, or fail at once if another
@@ -174,6 +193,7 @@ def advance(
         month = _month(start) if last is None else _next(last)
         period = f"{month:%Y-%m}"
         log.info("clock: %s -> %s", f"{last:%Y-%m}" if last else "empty", period)
+        within_world(month, world)  # before anything is published (D-231)
         publish_task(period, world, paths.landing, history=last is None)
         # The investor decides with the champions of the month before, then the system's
         # month runs (D-123). A subflow: if it fails, so does this, and the clock stays.
@@ -195,6 +215,8 @@ def replay(
 ) -> list[str]:
     """Advance month after month until the clock reaches ``until``; return the months run."""
     end = _month(until)
+    # Before any month is lived: a replay past the end would stop half way (D-231).
+    within_world(end, world or WorldSettings().world())
     months = []
     while (last := now()) is None or last < end:
         summary = advance(world, paths, start, prefix, trials, cadence)

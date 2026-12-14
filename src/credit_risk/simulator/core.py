@@ -4,7 +4,7 @@ Pure functions on polars frames; file input and output live in ``io.py``.
 """
 
 from datetime import date
-from typing import Final
+from typing import Final, cast
 
 import polars as pl
 
@@ -111,6 +111,15 @@ def outcomes_for(prepared: pl.LazyFrame, period: date) -> pl.DataFrame:
     """The ``outcomes`` delivery of a month: loans resolved that month, outcome columns only."""
     rows = prepared.filter(pl.col("resolution_period") == period).select(OUTCOME_COLUMNS)
     return _sorted(rows.collect())
+
+
+def last_listing_month(prepared: pl.LazyFrame) -> date:
+    """The last month with new loans: the end of the simulated world (D-231). After it the
+    source only holds outcomes of older loans, and a lending system has nothing to decide."""
+    last = prepared.select(pl.col("listing_period").max()).collect().item()
+    if last is None:
+        raise SourceError("the source has no listing")
+    return cast(date, last)
 
 
 def all_periods(prepared: pl.LazyFrame) -> list[date]:

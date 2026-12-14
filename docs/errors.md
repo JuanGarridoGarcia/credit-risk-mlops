@@ -134,6 +134,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-124](#e-124) | 2026-12-14 | F7c | The clock of a demo had 3 GB: a live month that retrains was killed for memory 7 seconds into its training set | Major |
 | [E-125](#e-125) | 2026-12-14 | F7c | The reference of a new pair explained again some 500,000 past loans and threw the explanations away: 38 minutes of a live month on 1 vCPU | Major |
 | [E-126](#e-126) | 2026-12-14 | F7c | A task whose process was killed left no trace: no failed row, no alert, 0 failed attempts in Grafana | Major |
+| [E-128](#e-128) | 2026-12-14 | F7c | Past the end of the source, the clock failed with a cryptic FileNotFoundError at every click | Minor |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1407,6 +1408,16 @@ Date: 2026-12-14 · Step: F7c (local rehearsal of a demo, family "silent failure
 - **Cause**: each task wrote its row of `ops.task_runs` when it ended, well or with an exception (D-154). A process killed by the kernel or by ECS runs no more code, so it wrote nothing.
 - **Fix**: a task writes its row when it starts, as running, and says every minute that it is alive (`seen`). A running row silent for 5 minutes belongs to a process that died: Grafana counts it as failed at once, and the next task to start, of any flow, marks it failed with the error "the process died before the task ended" and records an alert `task_killed` of error, once per row (D-230). A panel shows the task running now.
 - **Prevention**: T16.14 kills a real process in the middle of a task; T31.1 checks that a month leaves no row running; T30.4 keeps the kinds of alert of the code and of the database the same.
+
+<a id="e-128"></a>
+### E-128 Past the end of the source, the clock failed with a cryptic FileNotFoundError at every click
+
+Date: 2026-12-14 · Step: F7c (local rehearsal of a demo, family "real data shapes") · Severity: minor (a demo from the photo, at its sixth click)
+
+- **Symptom**: in the rehearsal, 2019-04 failed in the task `invest` with `FileNotFoundError: .../landing/2019-04/listings.csv.gz`; the clock stayed in 2019-03 and every later click failed the same way. Nothing said that the world had ended. Before that, 2019-01 to 2019-03 ran, but with no new loans the investor bought 0 of its K and the panel of the shortfall showed 100%.
+- **Cause**: the clock had no last month. The source holds listings up to 2018-12 and outcomes up to its snapshot, 2019-03; past it `publish` wrote nothing and still ended well, and the investor found no file. The months 2019-01 to 2019-03 had never been run (the exam of the thresholds stopped in 2018-12).
+- **Fix**: the world ends in its last month with new loans, read from the source (2018-12 for the real one). An advance past it, or a replay asked to reach past it, refuses at once with a clear message, before anything is published (D-231).
+- **Prevention**: T17.11.
 
 <a id="e-200"></a>
 ### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it

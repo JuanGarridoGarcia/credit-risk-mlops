@@ -29,7 +29,7 @@ import uuid
 from collections.abc import Iterator
 from contextlib import ExitStack
 from dataclasses import dataclass, field, replace
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -1161,3 +1161,32 @@ def test_after_a_rollback_the_next_month_has_its_threshold_and_the_investor_buys
         (lgd_name, new_lgd, lgd_now), (rule_name, fitted, rule_now),
     } <= rolled  # fmt: skip
     assert [a for a in found if a["kind"] == "no_threshold"] == []
+
+
+# T17.11
+def test_the_world_ends_in_its_last_month_with_new_loans(story: Story) -> None:
+    """D-231 (E-128): past its last month with new loans the clock refuses at once, before
+    anything is published, and a replay asked to go past it lives no month."""
+    # The last month with new loans, read from the source file itself.
+    with gzip.open(story.good.source, "rt") as text:
+        issued = pl.read_csv(text, columns=["issue_d"], infer_schema=False)["issue_d"]
+    last = max(datetime.strptime(d, "%b-%Y").date() for d in issued.to_list())
+    assert last == UNTIL
+    clock.replay(f"{UNTIL:%Y-%m}", story.good, story.paths, START, story.prefix, TRIALS)
+    assert clock.now() == last
+    landing = Path(story.paths.landing)
+    files = sorted(landing.rglob("*"))
+    after = thresholds.next_month(last)
+    for _ in range(2):  # the lock is freed: the second click gets the same answer
+        state = _advance(story, return_state=True)
+        assert state.is_failed()
+        message = state.message or ""
+        assert f"the simulated world ends in {last:%Y-%m}" in message, message
+        assert f"there is no {after:%Y-%m}" in message, message
+        assert "another advance is running" not in message
+        assert clock.now() == last
+        assert sorted(landing.rglob("*")) == files, "nothing was published"
+    with pytest.raises(clock.WorldEndedError, match=f"ends in {last:%Y-%m}"):
+        clock.replay(f"{after:%Y-%m}", story.good, story.paths, START, story.prefix, TRIALS)
+    assert clock.now() == last
+    assert sorted(landing.rglob("*")) == files

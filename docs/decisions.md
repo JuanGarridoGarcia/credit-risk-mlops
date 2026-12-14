@@ -238,6 +238,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-228](#d-228) | 2026-12-14 | F7c | The reference of a new pair is scored without explanations: past loans are never explained again | Active |
 | [D-229](#d-229) | 2026-12-14 | F7c | The clock has 4 vCPU and 8 GB in every session, so that a demo can retrain | Active |
 | [D-230](#d-230) | 2026-12-14 | F7c | A task writes its row when it starts and beats every minute; a silent running row is a task that died, alerted once | Active |
+| [D-231](#d-231) | 2026-12-14 | F7c | The simulated world ends in its last month with new loans, 2018-12 | Active |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -2757,6 +2758,17 @@ Date: 2026-12-14 · Step: F7c (audit of the code) · Status: Active (extends D-1
 - **Alternatives considered**: the first form of (A) let the next advance of the clock, under its lock (D-227), mark every running row as dead; but the flow `monthly` can also run from the worker, outside that lock, and a live task would have been taken for dead. (B) Ask Prefect at the next advance for its runs marked Crashed: it makes the record depend on another service, which E-119 taught us to avoid, and Prefect does not know which of our tasks died. (C) A hook `on_crashed` of Prefect: it runs inside the process that was killed, so it never runs.
 - **Why**: chosen by Juan, with the beat proposed before he chose: it uses only our database, needs no lock and no next month, and a live demo shows what is running.
 - **Consequences**: one migration (the state `running`, the column `seen`, the kind `task_killed`). A task that outlives a database outage of more than 5 minutes may be alerted as dead; its real end still overwrites the row.
+
+<a id="d-231"></a>
+### D-231 The simulated world ends in its last month with new loans, 2018-12
+
+Date: 2026-12-14 · Step: F7c (local rehearsal of a demo) · Status: Active (completes D-043, D-107)
+
+- **Context**: E-128. The source of 2019 holds listings up to 2018-12; from 2019-01 to its snapshot, 2019-03, it holds only outcomes of older loans. The clock had no end.
+- **Decision**: (A) the world ends in its last month with new loans, read from the source itself (`core.last_listing_month`), so a made-up world ends where its own listings end. The clock refuses an advance past it, and a replay asked to reach past it, before publishing anything, with "the simulated world ends in 2018-12, its last month with new loans".
+- **Alternatives considered**: (B) end at the snapshot, 2019-03: three more months of outcomes for the monitoring, but with no loan to score or buy, the API and the investor have nothing to do, the shortfall of K is 100% and those months look broken in a demo; their K would need a decision of its own. Juan had first asked why the world did not end when the loans stopped.
+- **Why**: chosen by Juan: a lending system with no new loans has nothing to decide. The measurement of the business value already ended in 2018-12 (D-305).
+- **Consequences**: from the photo (2018-10) a demo has two clicks, 2018-11 and 2018-12; the second retrains (E-124). The outcomes of 2019-01 to 2019-03 are never delivered.
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle
