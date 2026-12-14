@@ -15,6 +15,7 @@ Phase F7b, between F7 (cloud) and F8 (public demo). Designed by Juan on 2026-12-
 9. [Plan and order with F7](#9-plan-and-order-with-f7)
 10. [Known limits](#10-known-limits)
 11. [Details decided for the implementation](#11-details-decided-for-the-implementation)
+12. [Result](#12-result)
 
 ## 1. Why this phase
 
@@ -99,7 +100,7 @@ Choosing this window is not looking ahead. The simulated investor decides each m
 
 [D-307](decisions.md#d-307). The number is computed once by the pipeline and stored in one place (an MLflow run and a table in the database); everything else reads it from there, so it is the same everywhere.
 
-- **README**: the headline in dollars, the ladder table and a link to this file. A test checks that the README matches the stored result.
+- **README**: the headline in dollars, model against grade only, and a link to this file; the random investor and the oracle are shown here, in section 12 ([D-320](decisions.md#d-320)). A test checks that the README matches the stored result.
 - **Grafana**, a "Business" panel: the ladder month by month, the money accumulated by each investor, and the 2015-11 to 2018 curve marked "observed so far".
 - **F8 demo**: the public page shows the ladder and the headline from the same source. Its look is decided in F8.
 
@@ -150,3 +151,23 @@ The tests of the workflow, T67, were approved by Juan on 2026-12-10 before being
 The tests of pull request 2, T63 to T66, and the changes to T16.8, T17.6, T18.1, T18.10, T18.15, T19.1, T21.1, T31.1, T32.1, T32.2 and T36.5 were approved by Juan on 2026-12-10 before being written.
 
 The tests of pull request 1, T60 to T62, were approved by Juan on 2026-12-10 before being written ([tests.md](tests.md)).
+
+## 12. Result
+
+The single measurement ran on 2026-12-14 ([run 49238507434](https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/runs/49238507434)) on the golden photo v49078162656 (commit 44330f7), whose fingerprint was identical to the rehearsal's over 57 months. Every check passed before any outcome was read: the shortfall of K (model 2.24%, grade 1.52%, random 0.53%, invested gap 0.83%) and the thresholds recomputed at 1.4 x K ([D-317](decisions.md#d-317), [D-318](decisions.md#d-318)). The file is [`reports/business_value/result.json`](../reports/business_value/result.json).
+
+**Headline (pre-registered, [D-306](decisions.md#d-306))**: the model wins against the grade. +0.88 points of annual return (95% bootstrap interval +0.63 to +1.13), +883 dollars a year on 100,000, 9 of 9 months won. 2015-02 to 2015-10, 203,933 eligible loans of 36 months, 21 of them still running at the snapshot.
+
+| Investor | Notes | Invested (dollars) | Annual return | Dollars a year on 100,000 |
+|---|---|---|---|---|
+| Oracle (ceiling) | 29,056 | 726,400 | +18.05% | 18,053 |
+| Random | 28,888 | 722,200 | +5.16% | 5,162 |
+| Our model | 28,327 | 708,175 | +4.82% | 4,818 |
+| Grade | 28,564 | 714,100 | +3.93% | 3,934 |
+
+**The random investor earned more than both.** It is not luck: with thousands of notes a month, buying at random gives almost exactly the average loan of the market. Both rules buy the loans they judge safest, with lower interest rates; in 2015 the average loan paid more in extra interest than it lost in extra defaults. So the random investor carries more risk of default per note, and the returns here are not adjusted for risk. The share of the ceiling captured, measured from the random investor, is -2.7%.
+
+The project does not look for the best buying strategy: it measures what the model adds over the usual rule, buying by grade, with the same money and the same number of notes ([D-320](decisions.md#d-320)). The random investor and the oracle stay in the result file and here, as reference, and leave the README.
+
+**The months after the holdout** (2015-11 to 2018-10, in the file under `later`): most of their loans were still running at the snapshot (from about 2016-03, thousands a month), so their returns only count the loans already closed, early defaults and prepayments above all. They are kept as recorded and not read as a result.
+
