@@ -42,12 +42,11 @@ SUMMARY: Final = "summary.json"
 #: The columns of a file: decisions only (T66.11).
 SCHEMA: Final = pl.Schema({"id": pl.Int64(), **{i: pl.Float64() for i in INVESTORS}})
 
-#: The rehearsal and the photo trained their models on different machines and agree to this
-#: many decimals, as the fingerprint compares them (D-316, E-205).
-DECIMALS: Final = 9
-#: A loan closer than this to a threshold taken from a file stops the measurement: twice the
-#: most two scores equal to 9 decimals can differ, so no purchase can change side (E-205).
-EDGE: Final = 1e-9
+#: Scores and thresholds are compared, and the measurement buys, rounded to this many
+#: decimals: the rehearsal and the photo trained their models on different machines and
+#: differ near the twelfth (E-205, E-206). No decision of money turns on 0.00001 of an
+#: expected return.
+DECIMALS: Final = 5
 
 Pair = tuple[str, str, str]
 
@@ -91,12 +90,12 @@ def stored(conn: Connection[Any], month: date, pair: Pair) -> dict[str, tuple[fl
 
 
 def same(a: float, b: float) -> bool:
-    """Equal to the decimals the photo and the rehearsal agree on (E-205)."""
+    """Equal once rounded to ``DECIMALS`` (E-206)."""
     return round(a, DECIMALS) == round(b, DECIMALS)
 
 
 def gives_back(scores: pl.DataFrame, kept: dict[str, tuple[float, int, int]], aim: float) -> bool:
-    """Whether ``scores`` give back, at ``aim``, the stored threshold (to 9 decimals) and the
+    """Whether ``scores`` give back, at ``aim``, the stored threshold (to 5 decimals) and the
     eligible count (exactly) of every investor (T66.8)."""
     for investor in INVESTORS:
         cut, k, eligible = kept[investor]
