@@ -18,6 +18,8 @@ has an interval schedule, paused by default.
 
 import argparse
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 from typing import Any, Final, cast
@@ -95,6 +97,31 @@ def _connect() -> psycopg.Connection[Any]:
     return psycopg.connect(Settings().postgres_conninfo(), autocommit=True)
 
 
+#: The key of the advisory lock one advance holds while it runs (D-227).
+LOCK: Final = 20261214
+
+
+class ClockBusyError(RuntimeError):
+    """Another advance of the clock is running (D-227)."""
+
+
+@contextmanager
+def _one_at_a_time() -> Iterator[None]:
+    """Hold the lock of the clock while the block runs, or fail at once if another
+    advance holds it (D-227): two advances at once would live the same month twice. The
+    lock belongs to the connection, so a process that dies frees it."""
+    with _connect() as conn:
+        row = conn.execute("SELECT pg_try_advisory_lock(%s)", (LOCK,)).fetchone()
+        if row is None or not row[0]:
+            raise ClockBusyError(
+                "another advance is running: this one did nothing; wait for it to end"
+            )
+        try:
+            yield
+        finally:
+            conn.execute("SELECT pg_advisory_unlock(%s)", (LOCK,))
+
+
 def now() -> date | None:
     """The last month the system completed, or None before the first one."""
     with _connect() as conn:
@@ -142,16 +169,17 @@ def advance(
     settings = WorldSettings()
     world, paths = world or settings.world(), paths or flows.Paths()
     start = start or settings.sim_t0
-    last = now()
-    month = _month(start) if last is None else _next(last)
-    period = f"{month:%Y-%m}"
-    log.info("clock: %s -> %s", f"{last:%Y-%m}" if last else "empty", period)
-    publish_task(period, world, paths.landing, history=last is None)
-    # The investor decides with the champions of the month before, then the system's month
-    # runs (D-123). A subflow: if it fails, so does this, and the clock does not move.
-    investor = invest_task(period, paths.landing, start)
-    summary = flows.monthly(period, paths, prefix, trials, cadence)
-    _done(month)
+    with _one_at_a_time():
+        last = now()
+        month = _month(start) if last is None else _next(last)
+        period = f"{month:%Y-%m}"
+        log.info("clock: %s -> %s", f"{last:%Y-%m}" if last else "empty", period)
+        publish_task(period, world, paths.landing, history=last is None)
+        # The investor decides with the champions of the month before, then the system's
+        # month runs (D-123). A subflow: if it fails, so does this, and the clock stays.
+        investor = invest_task(period, paths.landing, start)
+        summary = flows.monthly(period, paths, prefix, trials, cadence)
+        _done(month)
     return {**summary, "investor": investor}
 
 

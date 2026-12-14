@@ -130,6 +130,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-120](#e-120) | 2026-12-14 | 7.3 | In AWS the panels of the API in Grafana were empty: on the micro database their queries hit the 30 second limit | Major |
 | [E-121](#e-121) | 2026-12-14 | F7c | After a rollback the investor would buy nothing until the next monthly flow: the pair had no buy rule and no threshold, and nothing alerted | Major |
 | [E-122](#e-122) | 2026-12-14 | F7c | A hyperparameter search with NaN scores chose its value in silence, or stopped the month with an obscure error | Major |
+| [E-123](#e-123) | 2026-12-14 | F7c | Two advances of the clock could run at once and live the same month twice | Major |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1363,6 +1364,16 @@ Date: 2026-12-14 · Step: F7c (audit of the code, family "silent failures") · S
 - **Cause**: a NaN score comes from the data, never from one value of a parameter: an inner validation with one class only (no AUC) or with rows that have no prediction (E-065). Nothing checked for it.
 - **Fix**: one function, `train.best`, chooses for the four searches: the best trial among those with a score, with a warning when some had none; with none it raises `SearchError`, naming the search. The monthly flow keeps the champion of that model for the month, records an alert `training_skipped` (error) and goes on; the next retraining month tries again (D-226). With no champion yet, the grade baseline becomes the champion, as when the first model does not beat it (D-090).
 - **Prevention**: T7.6 (the choice, and each search on made-up data whose inner validation has one class or no prediction) and T16.13 (the month with a PD search that has no score: completed, champion kept, one alert; with no champion yet, the baseline made champion).
+
+<a id="e-123"></a>
+### E-123 Two advances of the clock could run at once and live the same month twice
+
+Date: 2026-12-14 · Step: F7c (audit of the code, family "timing and races") · Severity: major (in a demo, a double click on Run)
+
+- **Symptom**: none seen yet. Found by reading the code: nothing kept two runs of `advance`, or `advance` and `replay`, from running together. A double click on Run in Prefect, which is how a live month of a demo starts (T47.3), would do it.
+- **Cause**: each advance reads the last month done and lives the next one; two at once read the same month and both publish it, invest (the check of a month already invested is not atomic) and train. In AWS the clock has 3 GB and a month of 2018 needs close to that, so the likely end is a clock killed for memory in the middle of the month; on a larger machine, purchases or promotions twice.
+- **Fix**: each advance, the ones inside `replay` too, takes an advisory lock of Postgres when it starts and does not wait: if another advance holds it, it fails at once with "another advance is running" and does nothing (D-227). The lock belongs to the connection, so a process that dies frees it.
+- **Prevention**: T17.10, in the clock story, with the lock held from another connection.
 
 <a id="e-200"></a>
 ### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it

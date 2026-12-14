@@ -114,7 +114,7 @@ Changing what an approved test checks needs Juan's approval again. B6 fails if a
 | T14 Model card | F3, third pull request (T14.7 from the sixth run in AWS) | 7 | 2026-11-24 | [technical.md, F3](technical.md#third-pull-request-explanations-and-business) |
 | T15 Buy rule and business metric | F3, third pull request | 7 | 2026-11-24 | [technical.md, F3](technical.md#third-pull-request-explanations-and-business) |
 | T16 Orchestration | F4, step 4.1, first pull request (T16.11 from the first runs in AWS, T16.12 from the first live month in AWS, T16.13 from the audit F7c) | 13 | 2026-11-24 (T16.13 on 2026-12-14) | [technical.md, F4](technical.md#6-f4-automation) |
-| T17 Clock and alerts | F4, step 4.1, second pull request | 9 | 2026-11-24 | [technical.md, F4](technical.md#second-pull-request-the-simulated-clock-cadence-and-alerts) |
+| T17 Clock and alerts | F4, step 4.1, second pull request (T17.10 from the audit F7c) | 10 | 2026-11-24 (T17.10 on 2026-12-14) | [technical.md, F4](technical.md#second-pull-request-the-simulated-clock-cadence-and-alerts) |
 | T18 API | F5, step 5.1, first pull request | 15 | 2026-11-24 (T18.13 changed the same day, D-122) | [technical.md, F5](technical.md#first-pull-request-the-api-and-the-predictions-table) |
 | T19 Buy rule in the flow | F5, step 5.1, first pull request | 2 | 2026-11-24 | [technical.md, F5](technical.md#first-pull-request-the-api-and-the-predictions-table) |
 | T20 Purchases | F5, old step 4.2, second pull request | 5 | 2026-11-25 | [technical.md, F5](technical.md#second-pull-request-the-simulated-investor-and-its-purchases) |
@@ -154,7 +154,7 @@ Changing what an approved test checks needs Juan's approval again. B6 fails if a
 | T66 The single measurement | F7b, pull request 2 (T66.7 from the second build of the photo, T66.8 to T66.15 from its first measurements, D-318, E-205 to E-207) | 14 | 2026-12-10 | [business_value.md](business_value.md) |
 | T67 The workflow of the single measurement | F7b, pull request 3 | 4 | 2026-12-10 | [decisions.md, D-315](decisions.md#d-315) |
 | T68 The fingerprint of the decisions | F7b, pull request 4 | 4 | 2026-12-12 | [decisions.md, D-316](decisions.md#d-316) |
-| **Total** | | **350** | | |
+| **Total** | | **351** | | |
 
 ## B Foundations
 
@@ -441,6 +441,7 @@ F4, step 4.1, second pull request (D-106 to D-108). Unit tests need no Docker (T
 | T17.7 | `ops.alerts` (D-108): the failed month leaves exactly one `flow_failed` alert naming the `load` task and the error; every challenger rejected in MLflow has one `rejected` alert with the same reasons, and no other has one; each model's first champion has a `promoted` alert with no previous champion, and the last `promoted` names the current champion; running April again adds no alert; a rollback through `registry.rollback` records one `rolled_back` alert (on a toy model) | `tests/integration/test_clock.py::test_every_event_is_in_the_alerts_table_once` | Integration | CI |
 | T17.8 | The `advance` deployment is on the server with its 10-minute schedule paused, and `replay` is deployed with no schedule; `replay` (the flow `make replay` runs) advances month by month until the month asked and returns the months it ran; the ready file of the clock, which its health check reads, names both (D-222) | `tests/integration/test_clock.py::test_the_clock_is_deployed_paused_and_replay_loops_months` | Integration | CI |
 | T17.9 | A real year: from an empty clock, `replay` lives 2014-01 to 2014-12 on the real file with the real number of trials: 12 months, 4 training sets, one challenger of each model per quarter with its verdict carried out in MLflow and, when rejected, its alert in `ops.alerts`; no flow fails. It fixes no winner: it prints the verdicts | `tests/data/test_clock_data.py::test_a_real_year_runs_twelve_months_and_retrains_four_times` | Data | Local |
+| T17.10 | One advance at a time (D-227, E-123): in the clock story, with the lock of the clock held from another connection, as if another advance ran, an advance fails at once with "another advance is running": the clock stays, nothing is published and nothing invested; once the other is over the lock is free | `tests/integration/test_clock.py::test_a_second_advance_while_one_runs_does_nothing` | Integration | CI |
 
 ## T18 API
 
@@ -1071,3 +1072,4 @@ F7b, pull request 4 (D-316). Before measuring, the workflow `business-value` com
 | 2026-12-14 | T42.13, T42.14, T42.5 | New: T42.13 (compose and ECS give each service the same variables, with a closed list of differences) and T42.14 (only the clock reaches the source of the world, in compose, in the variables of ECS and in the roles). Changed: T42.5, the worker and the clock have a role each. What T42.5 checked before is unchanged | Audit F7c, family "wiring between layers"; [D-224](decisions.md#d-224). Approved by Juan |
 | 2026-12-14 | T64.8, T64.9 | New: the alert of the API for a month with thresholds but none for its pair, and two rollbacks after the clock story. Numbered T64.8 and T64.9 because T64.7 is already the name the history gives to T64.6. Both fail on the code before the fix (no alert; 0 loans bought) | Audit F7c, family "silent failures"; [E-121](errors.md#e-121), [D-225](decisions.md#d-225). Approved by Juan |
 | 2026-12-14 | T7.6, T16.13 | New: a search with NaN scores keeps its best trial with a score, and with none the champion stays for the month with an alert | Audit F7c, family "silent failures"; [E-122](errors.md#e-122), [D-226](decisions.md#d-226). Approved by Juan |
+| 2026-12-14 | T17.10 | New: one advance of the clock at a time | Audit F7c, family "timing and races"; [E-123](errors.md#e-123), [D-227](decisions.md#d-227). Approved by Juan |

@@ -234,6 +234,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-224](#d-224) | 2026-12-14 | F7c | The worker has a role of its own that reaches only its session; only the clock reaches the source of the world, in AWS as in compose | Active |
 | [D-225](#d-225) | 2026-12-14 | F7c | A rollback puts the buy rule and the thresholds of the next month in step with the new pair, and the API alerts a month with thresholds but none for its pair | Active |
 | [D-226](#d-226) | 2026-12-14 | F7c | A hyperparameter search keeps its best trial with a score; with none, the champion stays that month with an alert of error | Active |
+| [D-227](#d-227) | 2026-12-14 | F7c | One advance of the clock at a time: an advisory lock of Postgres, and a second advance fails at once | Active |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -2709,6 +2710,17 @@ Date: 2026-12-14 · Step: F7c (audit of the code by families of errors) · Statu
 - **Alternatives considered**: (B alone) leave out the NaN trials and stop only when all are NaN, with no automatic answer: the clock would stop until someone looks. (A2) widen the inner validation by itself until it has both classes: always a new model, but the method would change from month to month and a NaN from rows with no prediction is an error that must be seen. (A3) train with the champion's hyperparameters: with one class inside, the outer validation is likely as poor and the comparison with the champion fails the same.
 - **Why**: chosen by Juan (first A, stop on NaN, with an automatic answer; then keeping the best trial with a score when only some are NaN, and the baseline when there is no champion to keep). When in doubt the champion is not changed, the clock keeps running, and the alert says why no model was trained.
 - **Consequences**: a new kind of alert, `training_skipped` (migration `20261214130000`); T7.6 and T16.13.
+
+<a id="d-227"></a>
+### D-227 One advance of the clock at a time: an advisory lock of Postgres, and a second advance fails at once
+
+Date: 2026-12-14 · Step: F7c (audit of the code by families of errors) · Status: Active (extends D-107)
+
+- **Context**: E-123. Two advances at once would live the same month twice; in a demo a double click on Run is enough.
+- **Decision**: (A) every advance, those inside `replay` included, takes the advisory lock of the clock in Postgres when it starts, without waiting; if another advance holds it, it fails at once with "another advance is running" and publishes, invests and trains nothing.
+- **Alternatives considered**: (B) the clock runs one flow at a time: nothing fails, but a second click waits in the queue and then lives one more month, a surprise in a demo. (C) a concurrency limit of Prefect per deployment that cancels the new run: a feature of Prefect, but per deployment, so it does not cover an advance while `replay` runs, and it depends on a Prefect server that answers (E-119).
+- **Why**: chosen by Juan. It covers every case, never lives a month more, and does not depend on Prefect; the same in compose and in AWS.
+- **Consequences**: the second run shows as failed in Prefect, with a clear message; T17.10.
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle

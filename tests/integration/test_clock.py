@@ -10,7 +10,7 @@ each month and the business value inside the clock (D-311 to D-314), approved by
 2026-12-10; T66.1 to T66.3 and T66.6: the single measurement of the business value on the
 made-up system the story leaves, approved by Juan on 2026-12-10; T64.9: a rollback after the
 story writes the thresholds of the next month for the pair it leaves (D-225, E-121),
-approved by Juan on 2026-12-14.
+and T17.10: one advance at a time (D-227), approved by Juan on 2026-12-14.
 
 As in ``test_flows.py``, the flows run in this process on a database of their own and model
 names of their own, with the small made-up source of ``credit_risk.simulator.synthetic``;
@@ -454,6 +454,29 @@ def test_every_event_is_in_the_alerts_table_once(story: Story) -> None:
         name, second, first,
     )  # fmt: skip
     assert rolled[0]["severity"] == "warning"
+
+
+# T17.10
+def test_a_second_advance_while_one_runs_does_nothing(story: Story) -> None:
+    """D-227: a click on advance while another advance (or a replay) runs fails at once
+    and changes nothing: two advances at once would live the same month twice."""
+    landing = Path(story.paths.landing)
+    files = sorted(landing.rglob("*"))
+    last = clock.now()
+    with psycopg.connect(story.conninfo, autocommit=True) as other:
+        # Another advance is running: it holds the lock of the clock.
+        assert other.execute("SELECT pg_try_advisory_lock(%s)", (clock.LOCK,)).fetchone() == (True,)
+        invested = _count(story, "SELECT count(*) FROM sim.invested")
+        state = _advance(story, return_state=True)
+        assert state.is_failed()
+        assert "another advance is running" in (state.message or "")
+        assert clock.now() == last
+        assert sorted(landing.rglob("*")) == files, "nothing was published"
+        assert _count(story, "SELECT count(*) FROM sim.invested") == invested
+    # Once the other one is over, the lock is free again: a process that ends frees it.
+    with psycopg.connect(story.conninfo, autocommit=True) as conn:
+        assert conn.execute("SELECT pg_try_advisory_lock(%s)", (clock.LOCK,)).fetchone() == (True,)
+        conn.execute("SELECT pg_advisory_unlock(%s)", (clock.LOCK,))
 
 
 # T17.8
