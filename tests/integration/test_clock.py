@@ -8,7 +8,9 @@ the thresholds (D-150) and its command line on the history the story leaves (D-1
 approved by Juan on 2026-11-26; T64.2, T64.6, T64.7 and T65.2 to T65.4: the thresholds of
 each month and the business value inside the clock (D-311 to D-314), approved by Juan on
 2026-12-10; T66.1 to T66.3 and T66.6: the single measurement of the business value on the
-made-up system the story leaves, approved by Juan on 2026-12-10.
+made-up system the story leaves, approved by Juan on 2026-12-10; T64.9: a rollback after the
+story writes the thresholds of the next month for the pair it leaves (D-225, E-121),
+approved by Juan on 2026-12-14.
 
 As in ``test_flows.py``, the flows run in this process on a database of their own and model
 names of their own, with the small made-up source of ``credit_risk.simulator.synthetic``;
@@ -31,6 +33,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+import httpx
 import mlflow
 import polars as pl
 import psycopg
@@ -1025,3 +1028,108 @@ def test_the_measurement_on_a_made_up_system_is_what_the_value_functions_give(
     # Written once, with no NaN.
     path = business_value.write(result, tmp_path / "result.json")
     assert json.loads(path.read_text())["headline"]["months"] == len(months)
+
+
+# ---------------------------------------------------------------- a rollback (D-225)
+
+
+def _promote_by_hand(name: str, current: str) -> str:
+    """A new version of the champion ``current`` (the same model), promoted the way the
+    flow promotes, so that a rollback can put ``current`` back."""
+    source = MlflowClient().get_model_version(name, current)
+    new = registry.register(name, str(source.run_id), str(source.source))
+    registry._move(name, new, current, "promoted")
+    return new
+
+
+def _reload(url: str) -> None:
+    with httpx.Client(trust_env=False, timeout=60) as client:
+        answer = client.post(f"{url}/admin/reload", headers={"X-API-Key": ADMIN_KEY})
+    assert answer.status_code == 200, answer.text
+
+
+# T64.9
+def test_after_a_rollback_the_next_month_has_its_threshold_and_the_investor_buys(
+    story: Story, tmp_path: Path
+) -> None:
+    """Last of the module: it changes the champions. E-121: ``make rollback`` left the
+    month the investor acts on next with no rule and no threshold for the pair served,
+    so nothing could pass and nothing was bought, with no alert."""
+    pd_name, lgd_name = f"{story.prefix}pd", f"{story.prefix}lgd"
+    rule_name = f"{story.prefix}{buy_rule.NAME}"
+    with psycopg.connect(story.conninfo, autocommit=True) as conn:
+        # The story to its end (T17.8 may have done it already): the flow of its last
+        # month wrote the thresholds of the next.
+        clock.replay(f"{UNTIL:%Y-%m}", story.good, story.paths, START, story.prefix, TRIALS)
+        assert clock.now() == UNTIL
+        nxt = thresholds.next_month(UNTIL)
+        assert thresholds.latest_month(conn) == nxt
+        pd_now, lgd_now = registry.champion(pd_name), registry.champion(lgd_name)
+        rule_now = registry.champion(rule_name)
+        assert pd_now is not None
+        assert lgd_now is not None
+        assert rule_now is not None
+        # As if the flow of the last month had promoted a new PD and a new LGD, fitted
+        # their rule and written the thresholds of the next month for them.
+        new_pd, new_lgd = _promote_by_hand(pd_name, pd_now), _promote_by_hand(lgd_name, lgd_now)
+        old = buy_rule.load(rule_name, rule_now)
+        new_rule = buy_rule.register(
+            replace(old, pd_version=new_pd, lgd_version=new_lgd),
+            prefix=story.prefix, commit="e" * 40, seed=0,
+        )  # fmt: skip
+        MlflowClient().set_registered_model_alias(rule_name, registry.CHAMPION, new_rule)
+        assert thresholds.ensure(conn, UNTIL, story.prefix)
+
+        # make rollback MODEL=pd: the pair (old PD, new LGD) never had a rule, so one is
+        # fitted on the training set of the rule it replaces.
+        thresholds.rollback(conn, "pd", story.prefix, story.paths.training_sets)
+        assert registry.champion(pd_name) == pd_now
+        fitted = registry.champion(rule_name)
+        assert fitted is not None
+        assert fitted not in {rule_now, new_rule}
+        assert buy_rule.load(rule_name, fitted).matches(pd_now, new_lgd)
+        served = (pd_now, new_lgd, fitted)
+        cut = _cuts(conn, nxt, served)
+        assert set(cut) == {"model", "grade", "random"}
+        # The API sees the new champions (it also polls them every minute), and the
+        # investor of the next month buys at that threshold.
+        _reload(os.environ["API_URL"])
+        source = Path(story.paths.landing)
+        frame = read_delivery(delivery_path(source, UNTIL, LISTINGS), LISTINGS)
+        frame = frame.with_columns(
+            id=(frame["id"].cast(int) + 80_000_000).cast(str),
+            issue_d=frame["issue_d"].str.replace(r".*", month_text(nxt)),
+        )
+        # The investor reads the month before too (K, D-085): the real one.
+        landing = tmp_path / "landing"
+        _write_delivery(
+            landing, UNTIL, read_delivery(delivery_path(source, UNTIL, LISTINGS), LISTINGS)
+        )
+        _write_delivery(landing, nxt, frame)
+        summary = replayer.invest(f"{nxt:%Y-%m}", str(landing), START)
+        assert summary["invested"] is True
+        assert summary["bought"] > 0
+        assert _served(conn, nxt) == served
+        minimums = conn.execute(
+            "SELECT DISTINCT minimum FROM serving.predictions WHERE listed = %s AND covered",
+            (nxt,),
+        ).fetchall()
+        assert minimums == [(cut["model"][0],)]
+
+        # make rollback MODEL=lgd: back to the pair of the story, whose rule is reused.
+        thresholds.rollback(conn, "lgd", story.prefix, story.paths.training_sets)
+        assert registry.champion(lgd_name) == lgd_now
+        assert registry.champion(rule_name) == rule_now
+        assert set(_cuts(conn, nxt, (pd_now, lgd_now, rule_now))) == {"model", "grade", "random"}
+
+    # Each rollback and the rule that followed it left an alert; the API had a threshold
+    # for every month it was asked, so nothing was missing.
+    found = _alerts(story)
+    rolled = {
+        (a["model"], a["previous"], a["version"]) for a in found if a["kind"] == "rolled_back"
+    }
+    assert {
+        (pd_name, new_pd, pd_now), (rule_name, new_rule, fitted),
+        (lgd_name, new_lgd, lgd_now), (rule_name, fitted, rule_now),
+    } <= rolled  # fmt: skip
+    assert [a for a in found if a["kind"] == "no_threshold"] == []

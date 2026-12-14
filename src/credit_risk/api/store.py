@@ -13,6 +13,7 @@ the loan, so two requests at once cannot both create the same order or overfill 
 
 import json
 import logging
+import time
 import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -24,10 +25,15 @@ from psycopg import Connection
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
+from credit_risk import alerts
 from credit_risk.api.purchases import Order, Outcome, Prediction, Stored, judge
 from credit_risk.api.scoring import Scored
 
 log = logging.getLogger(__name__)
+
+#: Seconds before a month with no threshold at all is looked at again (D-225): a batch of
+#: a thousand loans of such a month asks once, and thresholds written later are seen.
+LOOK_AGAIN: Final = 60.0
 
 #: Columns of ``serving.predictions`` read back for an answer, in this order.
 ANSWER: Final = (
@@ -123,6 +129,10 @@ class Saver(Protocol):
         self, month: date, pd_version: str, lgd_version: str, rule_version: str
     ) -> float | None: ...
 
+    def missing(
+        self, month: date, pd_version: str, lgd_version: str, rule_version: str
+    ) -> None: ...
+
     def purchase(
         self, row: RequestRow, orders: Sequence[Order], describe: Describe
     ) -> list[Outcome]: ...
@@ -138,6 +148,10 @@ class Store:
         )  # fmt: skip
         # Thresholds found are kept: a row of serving.thresholds never changes (D-312).
         self._thresholds: dict[tuple[date, str, str, str], float] = {}
+        # The pairs already alerted for a month with no threshold of theirs (D-225), and
+        # when a month with no threshold at all was last looked at.
+        self._missing: set[tuple[date, str, str, str]] = set()
+        self._looked: dict[tuple[date, str, str, str], float] = {}
 
     def open(self) -> None:
         self.pool.open(wait=False)
@@ -207,9 +221,34 @@ class Store:
                 key,
             ).fetchone()
         if found is None:
+            self.missing(*key)
             return None
         self._thresholds[key] = float(found[0])
         return self._thresholds[key]
+
+    def missing(self, month: date, pd_version: str, lgd_version: str, rule_version: str) -> None:
+        """No threshold of ``month`` for the pair and rule in use: return None, and alert
+        when the flow did write thresholds of that month, for another pair or rule. That
+        is a champion changed outside the flow (D-225, E-121): no loan of the month can
+        pass, so the investor would buy nothing. Once per month and pair; a month with no
+        threshold at all (not reached yet, or before the first rule) is not alerted, and
+        is looked at again after ``LOOK_AGAIN`` seconds, never on every loan."""
+        key = (month, pd_version, lgd_version, rule_version)
+        now = time.monotonic()
+        if key in self._missing or now - self._looked.get(key, -LOOK_AGAIN) < LOOK_AGAIN:
+            return None
+        self._looked[key] = now
+        try:
+            with self.pool.connection(timeout=2.0) as conn:
+                other = conn.execute(
+                    "SELECT 1 FROM serving.thresholds WHERE month = %s LIMIT 1", (month,)
+                ).fetchone()
+                if other is not None:
+                    alerts.record(alerts.no_threshold(*key), conn)
+                    self._missing.add(key)
+        except Exception as error:  # noqa: BLE001 - the answer must not depend on it
+            log.warning("could not check the thresholds of %s: %r", month, error)
+        return None
 
     def record(self, row: RequestRow) -> bool:
         """Write a request with no prediction (rejected, refused, failed); best effort."""

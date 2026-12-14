@@ -34,6 +34,9 @@ KINDS: Final = {
     # D-158: the API started before any champion was registered, the normal state of a
     # fresh system until its first training: recorded, never delivered.
     "no_champion_yet": "info",
+    # D-225 (E-121): a month has thresholds, but not for the pair the API serves: a
+    # champion changed outside the monthly flow, and no loan of the month can pass.
+    "no_threshold": "error",
     # Step 6.2 (D-149, D-151): what the monitoring of a month and a new LGD found.
     "prediction_drift": "warning",
     "early_warning": "warning",
@@ -127,6 +130,20 @@ def verdict_alerts(
             )
         )
     return found
+
+
+def no_threshold(month: date, pd_version: str, lgd_version: str, rule_version: str) -> Alert:
+    """The alert of a month with thresholds, none of them for the pair in use (D-225)."""
+    pair = f"pd {pd_version}, lgd {lgd_version}, buy rule {rule_version}"
+    return Alert(
+        "no_threshold",
+        f"no threshold of {month:%Y-%m} for {pair}: a champion changed outside the monthly "
+        "flow, so no loan of that month can be bought until its thresholds are written",
+        period=month,
+        model="api",
+        version=f"{pd_version}/{lgd_version}/{rule_version}",
+        details={"pd": pd_version, "lgd": lgd_version, "buy_rule": rule_version},
+    )
 
 
 def rolled_back(name: str, current: str, previous: str) -> Alert:

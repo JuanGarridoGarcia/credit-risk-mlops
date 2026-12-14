@@ -266,6 +266,24 @@ def update(
     return version, True
 
 
+def reuse(prefix: str = "") -> tuple[str | None, bool]:
+    """Make the champion rule match the champion pair from the rules already registered,
+    with no fitting (D-225); return (the matching champion rule or None, whether the
+    alias moved). None when no rule of this pair was ever registered."""
+    name = f"{prefix}{NAME}"
+    pd_version = registry.champion(f"{prefix}pd")
+    lgd_version = registry.champion(f"{prefix}lgd")
+    if pd_version is None or lgd_version is None:
+        return None, False
+    current = registry.champion(name)
+    if current is not None and load(name, current).matches(pd_version, lgd_version):
+        return current, False
+    version = _registered(name, pd_version, lgd_version)
+    if version is not None:
+        MlflowClient().set_registered_model_alias(name, registry.CHAMPION, version)
+    return version, version is not None
+
+
 def load(name: str, version: str) -> BuyRule:
     """A registered rule."""
     rule: Any = registry.load(name, version)

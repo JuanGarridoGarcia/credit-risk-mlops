@@ -232,6 +232,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-222](#d-222) | 2026-12-14 | 7.3 | The worker and the clock are healthy by a file of their own, written once their deployments exist: no health check asks another service | Active |
 | [D-223](#d-223) | 2026-12-14 | 7.3 | A demo from the photo has the db.t4g.large of a build; a demo from T0 keeps the micro | Active |
 | [D-224](#d-224) | 2026-12-14 | F7c | The worker has a role of its own that reaches only its session; only the clock reaches the source of the world, in AWS as in compose | Active |
+| [D-225](#d-225) | 2026-12-14 | F7c | A rollback puts the buy rule and the thresholds of the next month in step with the new pair, and the API alerts a month with thresholds but none for its pair | Active |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -2685,6 +2686,17 @@ Date: 2026-12-14 · Step: F7c (audit of the code by families of errors) · Statu
 - **Alternatives considered**: (B) leave it and document it: no change, but the boundary that matters most against data from the future would stand on the code alone in AWS.
 - **Why**: chosen by Juan. AWS enforces the boundary as compose does, at no cost: roles of IAM are free and nothing new runs.
 - **Consequences**: T42.5 checks the two roles; T42.14 checks the boundary in compose, in the variables of ECS and in the roles; T42.13 compares the variables of each service in compose and in ECS, with a closed list of the differences allowed.
+
+<a id="d-225"></a>
+### D-225 A rollback puts the buy rule and the thresholds of the next month in step with the new pair, and the API alerts a month with thresholds but none for its pair
+
+Date: 2026-12-14 · Step: F7c (audit of the code by families of errors) · Status: Active (extends D-090 and D-312)
+
+- **Context**: E-121. The monthly flow is the only code that kept the buy rule and the thresholds of the next month in step with the champions. A rollback (D-090) moves a champion outside the flow, and the investor of the next month would buy nothing, with no alert.
+- **Decision**: (C) both: (1) `make rollback` (`credit_risk.thresholds.rollback`) puts the previous champion back, makes the champion rule match the new pair (the one registered for it, D-101, or else one fitted on the training set of the rule it replaces, as the flow would do), records a `rolled_back` alert for the rule too, and writes the thresholds of the newest month with thresholds for the new pair; (2) the API records an alert `no_threshold` (error, once per month and pair, by a unique index) when a month has thresholds, but none for the pair and rule it serves, or the rule does not fit the pair. A month with no thresholds at all is normal (not reached yet, or before the first rule): not alerted, and looked at again at most once a minute, never once per loan.
+- **Alternatives considered**: (A) only the rollback fixed: the case known is closed, but a champion moved by hand in MLflow would still leave a silent month; (B) only the alert: the month would still be lost, at least someone would know.
+- **Why**: chosen by Juan. The rollback is the documented way to react to a bad model; it must leave the system able to buy. The alert covers any other way the same state can be reached. The newest month with thresholds is the one the investor acts on next, so the system still never reads the clock of the world (D-043).
+- **Consequences**: a new kind of alert, `no_threshold` (migration `20261214120000`); `make rollback` needs the database, MLflow and the training sets, as the flow does; T64.8 and T64.9.
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle
