@@ -5,6 +5,7 @@ being lost by an edit of the YAML.
 """
 
 import re
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -287,3 +288,94 @@ def test_the_grafana_image_is_built_tested_scanned_and_published_with_the_others
     assert "--exit-code 1" in trivy
     pull = publish[_index(publish, "Pull the images the commit published")]["run"]
     assert "for image in serve train grafana; do" in pull
+
+
+ROOT = Path(__file__).parents[2]
+UV_IMAGE = re.compile(r"^FROM astral/uv:(\d+\.\d+\.\d+)@sha256:[0-9a-f]{64} AS uv$", re.M)
+UV_BUILD = re.compile(r"^uv_build>=(\d+)\.(\d+)\.(\d+),<(\d+)\.(\d+)$")
+OTHER_UV_INSTALL = re.compile(r"pip install[^\n]*\buv\b|astral\.sh/uv|install-uv")
+
+
+def _uv_versions(pyproject: str, dockerfile: str) -> list[str]:
+    """Every version of uv the repository names; [] means they all agree (D-221)."""
+    found: list[str] = []
+    project = tomllib.loads(pyproject)
+    required = project.get("tool", {}).get("uv", {}).get("required-version", "")
+    exact = re.fullmatch(r"==(\d+\.\d+\.\d+)", required)
+    if not exact:
+        return [f"required-version is not an exact pin: {required!r}"]
+    version = exact.group(1)
+    images = UV_IMAGE.findall(dockerfile)
+    if images != [version]:
+        found.append(f"astral/uv of the Dockerfile {images} is not {version}")
+    major, minor, _ = version.split(".")
+    builds = [r for r in project["build-system"]["requires"] if r.startswith("uv_build")]
+    bounds = [UV_BUILD.fullmatch(r) for r in builds]
+    expected = (*version.split("."), major, str(int(minor) + 1))
+    if len(bounds) != 1 or bounds[0] is None or bounds[0].groups() != expected:
+        found.append(f"uv_build {builds} is not >={version},<{major}.{int(minor) + 1}")
+    return found
+
+
+def _uv_in_workflow(name: str, workflow: dict[str, Any], text: str) -> list[str]:
+    """What in one workflow could install a uv other than the one of pyproject.toml."""
+    found = [f"{name}: UV_VERSION"] if "UV_VERSION" in text else []
+    if OTHER_UV_INSTALL.search(text):
+        found.append(f"{name}: installs uv without setup-uv")
+    for job_name, job in workflow["jobs"].items():
+        checked_out = False
+        for step in job.get("steps", []):
+            uses = step.get("uses", "")
+            checked_out = checked_out or uses.startswith("actions/checkout@")
+            if uses.startswith("astral-sh/setup-uv@"):
+                with_ = step.get("with", {})
+                if "version" in with_ or "version-file" in with_:
+                    found.append(f"{name}/{job_name}: setup-uv is given a version")
+                if "working-directory" in with_:
+                    found.append(f"{name}/{job_name}: setup-uv reads another directory")
+                # Without the checkout there is no pyproject.toml, and setup-uv installs
+                # the latest uv without a word.
+                if not checked_out:
+                    found.append(f"{name}/{job_name}: setup-uv before the checkout")
+    return found
+
+
+# T37.2
+def test_the_version_of_uv_is_one() -> None:
+    found = _uv_versions((ROOT / "pyproject.toml").read_text(), (ROOT / "Dockerfile").read_text())
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        found += _uv_in_workflow(path.name, _load(path.name), path.read_text())
+    assert found == []
+
+
+# T37.2
+def test_a_second_version_of_uv_is_caught() -> None:
+    pyproject = (ROOT / "pyproject.toml").read_text()
+    dockerfile = (ROOT / "Dockerfile").read_text()
+    pin = re.search(r'required-version = "==([\d.]+)"', pyproject)
+    assert pin
+    version = pin.group(1)
+    assert _uv_versions(pyproject.replace(f"=={version}", f">={version}"), dockerfile)
+    assert _uv_versions(pyproject, dockerfile.replace(f"astral/uv:{version}", "astral/uv:0.0.1"))
+    assert _uv_versions(pyproject.replace(f"uv_build>={version}", "uv_build>=0.0.1"), dockerfile)
+    good = {
+        "jobs": {"j": {"steps": [{"uses": "actions/checkout@x"}, {"uses": "astral-sh/setup-uv@y"}]}}
+    }
+    assert _uv_in_workflow("w", good, "") == []
+    assert _uv_in_workflow("w", good, "env:\n  UV_VERSION: '1'")
+    assert _uv_in_workflow("w", good, "run: pip install uv")
+    given = {
+        "jobs": {
+            "j": {
+                "steps": [
+                    {"uses": "actions/checkout@x"},
+                    {"uses": "astral-sh/setup-uv@y", "with": {"version": "1"}},
+                ]
+            }
+        }
+    }
+    assert _uv_in_workflow("w", given, "")
+    early = {
+        "jobs": {"j": {"steps": [{"uses": "astral-sh/setup-uv@y"}, {"uses": "actions/checkout@x"}]}}
+    }
+    assert _uv_in_workflow("w", early, "")

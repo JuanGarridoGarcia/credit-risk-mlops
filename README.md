@@ -2,7 +2,15 @@
 
 [![CI](https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/workflows/ci.yml)
 
-Production system (MLOps) for a Lending Club credit risk model: for every loan listed on the platform it serves the probability of default (PD), the loss given default (LGD) and the expected loss (EL) through an API, stores every prediction, and monitors and retrains the models over a simulated 2014 to 2018 timeline.
+A production system (MLOps) for a Lending Club credit risk model. For every loan listed it serves the probability of default (PD), the loss given default (LGD) and the expected loss through an API, keeps every answer, and monitors and retrains its models while a simulated clock lives 2014 to 2018 one month at a time. The same system runs on a laptop with docker compose and in AWS, created and destroyed by Terraform.
+
+## In 30 seconds
+
+- **A real question, answered honestly.** Does a model know more than the grade Lending Club already shows for free, enough to lose less money with the same budget? At the first training it did not: better ranking, no better return ([D-097](docs/decisions.md#d-097)). The result stays in the README, and the next measurement was written down before anyone looked at the data ([business value](docs/business_value.md)).
+- **The whole system lived five years in the cloud.** One session in AWS lived January 2014 to October 2018 on its own: 58 months of data, predictions, purchases, monitoring and retraining, in about 15 hours and about 10 USD. Every decision it took matched, month by month, a rehearsal run on another machine ([D-214](docs/decisions.md#d-214), [D-316](docs/decisions.md#d-316)).
+- **Monitoring that found a real problem early.** The alert thresholds were fixed with what was known in January 2014 and then frozen. Over 2014 to 2018 they raised no false alarm, and they caught a PD that underestimated default more and more, two years before the loans matured ([thresholds](docs/thresholds.md#61-what-the-exam-found)).
+- **Nothing skipped.** Data validated before it is used, every model tested against a grade-only baseline before promotion, every prediction explained with its reasons, no access key to AWS anywhere (GitHub enters by OpenID Connect), and every image scanned before it is published.
+- **Every choice written down.** Over 240 decisions, each with its alternatives and why ([decision log](docs/decisions.md)), over 120 errors, each with its cause and how it is now prevented ([error log](docs/errors.md)), and over 330 tests, each approved before it was written ([test catalogue](docs/tests.md)).
 
 ## Authorship
 
@@ -12,32 +20,36 @@ Designed by **Juan Garrido García**: every design decision in this repository w
 
 An investor on Lending Club decides, every time a loan is listed, whether to buy it, and holds it until it ends. Lending Club already shows a grade (A1 to G5) and an interest rate. The question this system answers: **does a model know more than the grade the investor already sees for free, enough to lose less money with the same budget?** Full definition in [`docs/problem.md`](docs/problem.md).
 
+There is no live Lending Club any more, so the system lives the past: a simulated provider delivers each month of the public file (2007 to 2018) as if it had just happened, and the system never sees a month before its time.
+
 ## Architecture
 
-Target architecture; the parts already built are marked.
-
 ```
-   simulated month of listings
-             |
-             v
-   replayer -----> API (PD, LGD, EL + explanation) -----> Postgres [built]
-   (investor,       [built]                                (loans, predictions,
-    buys) [built]   ^                                       purchases, labels,
-                    |                                       metrics)
-            model registry <---- training flow                  |
-              (MLflow)  [built]   (Prefect) [built]              v
-                    ^                  ^                   monitoring job
-                    |                  |                  (drift, early warning,
-                    +---- retraining decision <------------ performance, fairness)
-                                                                 |
-                                                                 v
-                                                             dashboard
-
-   Underneath, from day one [built]: one Python package, pinned environment,
-   Docker image, docker compose, CI on every pull request, weekly security scans;
-   since F5, every merge publishes the tested images to GHCR (continuous delivery);
-   since F7, the same system runs in AWS on demand, created and destroyed by Terraform.
+  GitHub: CI on every pull request; images tested, scanned and published to GHCR on main;
+  Terraform planned by a read-only role, applied only from main (OpenID Connect, no keys)
+                                     |
+                                     v  docker compose locally, or ECS Fargate + RDS in AWS
+  +------------------------------------------------------------------------------------+
+  |  simulated provider: one month of listings ---> landing zone                       |
+  |        |                                            |                              |
+  |        v                                            v                              |
+  |  simulated investor ---> API (PD, LGD,       monthly flow (Prefect): load and      |
+  |  buys up to K notes      expected loss,      validate, version the training set,   |
+  |                          reasons, buy rule)  train, test against the baseline,     |
+  |                                ^    |        promote, monitor                      |
+  |                     champions  |    v                 |              |             |
+  |                   MLflow registry   Postgres: loans, predictions,    |             |
+  |                          ^          purchases, labels, monitoring    |             |
+  |                          |                    |                      |             |
+  |                          +---- retraining: every quarter, or when an outcome       |
+  |                                alert says the champion misses                      |
+  |                                               v                                    |
+  |                          Grafana: system, data, model and business dashboards,     |
+  |                          alerts to Telegram                                        |
+  +------------------------------------------------------------------------------------+
 ```
+
+In AWS the system lives only while it is wanted: one workflow creates it, restores the photo of the world at October 2018 and gives back its HTTPS addresses; another destroys it, and a kill switch inside AWS turns it off if GitHub does not ([how it works](docs/technical.md#step-72-cloud-and-infrastructure-as-code-the-system)).
 
 ## Results
 
@@ -56,7 +68,7 @@ Business result: an investor using the T0 models for the next 12 months (loans l
 | 10% | +8.46% | +8.95% |
 | 20% | +7.49% | +8.70% |
 
-Our investor is more selective, so more money stays idle, and the notes it buys do not default less. Better ranking did not become better choices under this buy rule; the result is reported as measured and the rule will be reviewed in a later step ([D-097](docs/decisions.md#d-097)). That review is now designed and pre-registered, before any new result exists: an investor buying by our model against one buying by grade, with the same money, in dollars and annual return, a new rule, and a single measurement on loans nobody had looked at ([business value](docs/business_value.md)). Details in the [technical document](docs/technical.md#5-f3-model).
+Our investor is more selective, so more money stays idle, and the notes it buys do not default less. Better ranking did not become better choices under this buy rule; the result is reported as measured ([D-097](docs/decisions.md#d-097)). The review of that rule was designed and pre-registered before any new result existed: an investor buying by our model against one buying by grade, with the same money, in dollars and annual return, a new rule, and a single measurement on loans nobody had looked at ([business value](docs/business_value.md)). Details in the [technical document](docs/technical.md#5-f3-model).
 
 <!-- business-value:begin -->
 Result (2015-02 to 2015-10, loans nobody had looked at): **wins**. Model against grade: +0.88 points of annual return (95% interval +0.63 to +1.13), +883 dollars a year on 100,000; months won 9 of 9.
@@ -71,26 +83,27 @@ Both buy the same number of notes each month. The measurement shows only what th
 
 ## Key decisions
 
-One line per theme; each links to its full card with the alternatives considered.
+One line per theme; each links to its full card with the alternatives considered. The full list is in the [decision log](docs/decisions.md), and the whole story, step by step, in the [technical document](docs/technical.md).
 
 | Theme | Decision |
 |---|---|
-| Framing | The user is an investor deciding at listing time ([D-001](docs/decisions.md#d-001)); the PD target is default at any point of the loan's life, with the 12-month rate as early warning ([D-003](docs/decisions.md#d-003)) |
-| No leakage | A column is a feature only if it is proven visible to the investor at listing ([D-014](docs/decisions.md#d-014)); fields reported only from a given year enter at a retraining, never as "missing" ([D-016](docs/decisions.md#d-016)) |
-| Features | Seven engineered candidates, each with a meaning an analyst can explain (payment to income, DTI after the loan...), were offered to the PD and the LGD by forward selection inside the training data and one confirmation on validation; none cleared the confirmation, so the models keep the 30 listing features ([D-159](docs/decisions.md#d-159), [D-160](docs/decisions.md#d-160), [result](docs/features.md#4-what-it-means)) |
-| Fairness | State and zip code are not features (proxies for protected attributes); the state is kept only to monitor fairness ([D-018](docs/decisions.md#d-018)) |
-| Architecture | A single prediction path, the API, with every prediction stored ([D-008](docs/decisions.md#d-008)) |
-| Engineering | Three families of tests (code now; data from F2, model from F3), each approved before it is written and listed in the [test catalogue](docs/tests.md) ([D-057](docs/decisions.md#d-057)); CI is the only way into `main`, with no exceptions ([D-028](docs/decisions.md#d-028), [D-032](docs/decisions.md#d-032)); everything from outside is pinned by its fingerprint ([D-030](docs/decisions.md#d-030)) |
-| Orchestration | Prefect runs the monthly cycle: load and validate, version, train PD and LGD, promote; only identifiers travel between tasks ([D-099](docs/decisions.md#d-099), [D-100](docs/decisions.md#d-100)); running a month again changes nothing ([D-101](docs/decisions.md#d-101)); only transient failures are retried ([D-102](docs/decisions.md#d-102)); the simulator stays outside the system ([D-105](docs/decisions.md#d-105)); retraining every quarter ([D-106](docs/decisions.md#d-106)); a simulated clock moves the system one month at a time and never skips or repeats a month ([D-107](docs/decisions.md#d-107)); failures, promotions, rejections and rollbacks recorded as alerts ([D-108](docs/decisions.md#d-108)) |
-| Serving | One API, the only way to a prediction ([D-008](docs/decisions.md#d-008)): it takes listings as the provider delivers them and cleans them with the code of the monthly load ([D-116](docs/decisions.md#d-116)); it answers PD, LGD, expected loss, expected return and whether the loan passes the buy threshold, with four reasons and the versions used ([D-112](docs/decisions.md#d-112)); every answer is stored before it leaves, once per loan and pair of models ([D-113](docs/decisions.md#d-113), [D-114](docs/decisions.md#d-114), [D-121](docs/decisions.md#d-121)); champions come from the MLflow registry and are swapped as a whole after a notice from the flow ([D-110](docs/decisions.md#d-110), [D-111](docs/decisions.md#d-111)); API keys per permission ([D-118](docs/decisions.md#d-118)); a simulated investor sends each month to the API before the system's flow and reports what it bought, so monitoring measures real orders ([D-123](docs/decisions.md#d-123), [D-124](docs/decisions.md#d-124)), each tied to the answer it was decided on and made harmless to repeat by its order number ([D-126](docs/decisions.md#d-126), [D-129](docs/decisions.md#d-129)) |
-| Delivery | Every merge to main publishes the serve and train images that CI tested, without building them again, to GitHub Container Registry ([D-130](docs/decisions.md#d-130), [D-131](docs/decisions.md#d-131), [D-133](docs/decisions.md#d-133)); each is named by its commit for ever, and `main` moves to it only after Trivy finds nothing serious and a smoke test gets a real prediction from the published images ([D-132](docs/decisions.md#d-132), [D-134](docs/decisions.md#d-134), [D-135](docs/decisions.md#d-135)); a release tag `vX.Y.Z` adds the version to what main published ([D-132](docs/decisions.md#d-132)) |
-| Monitoring | Every month the flow measures what the models received and answered against the 12 months before their cutoff, with the PSI ([D-138](docs/decisions.md#d-138), [D-139](docs/decisions.md#d-139), [D-141](docs/decisions.md#d-141)); labels come 3 to 5 years late, so a 12-month default rate checks the PD after 17 months ([D-143](docs/decisions.md#d-143)) and matured cohorts are measured like a challenger ([D-144](docs/decisions.md#d-144)); the flow itself decides what is an alert, by layers: input drift is only shown, prediction drift and early warning are warnings, a real drop is an error ([D-147](docs/decisions.md#d-147), [D-149](docs/decisions.md#d-149)), with thresholds calibrated only on what was known at T0 and frozen for the simulation, its exam ([D-150](docs/decisions.md#d-150), [D-156](docs/decisions.md#d-156), [thresholds](docs/thresholds.md)). On 2014 to 2018 they raised no false alarm and caught a PD that underestimates default more and more, the early warning two years before the loans matured ([result](docs/thresholds.md#61-what-the-exam-found)); Grafana shows three dashboards (system, data, model) read-only and sends each alert once to Telegram ([D-148](docs/decisions.md#d-148), [D-152](docs/decisions.md#d-152), [D-155](docs/decisions.md#d-155)) |
-| Cloud | AWS on demand: one command creates the system and another destroys it, so only the hours of use are paid, and a budget warns while an expiry destroys a forgotten system ([D-178](docs/decisions.md#d-178), [D-184](docs/decisions.md#d-184)); Terraform in Stockholm, with the states in S3 ([D-180](docs/decisions.md#d-180), [D-182](docs/decisions.md#d-182), [D-183](docs/decisions.md#d-183)); GitHub enters AWS with OpenID Connect, so no access key exists anywhere: pull requests only plan with a read-only role, and only main applies ([D-181](docs/decisions.md#d-181)); the system runs on ECS Fargate, RDS and a load balancer, pulling the published images from GHCR ([D-179](docs/decisions.md#d-179), [D-185](docs/decisions.md#d-185)), in private subnets, reached only through CloudFront with HTTPS and a password in front of the tools ([D-187](docs/decisions.md#d-187), [D-188](docs/decisions.md#d-188)); the real file waits in a bucket that outlives the sessions, and the secrets are new in each one ([D-189](docs/decisions.md#d-189), [D-190](docs/decisions.md#d-190)); if GitHub does not turn the system off, a kill switch inside AWS does ([D-197](docs/decisions.md#d-197)) |
-| Modelling | Baselines use only the grade ([D-004](docs/decisions.md#d-004)); models are judged on ranking and calibration ([D-006](docs/decisions.md#d-006)) and on realised return at equal budget ([D-007](docs/decisions.md#d-007)). Training decisions come in F3 |
+| Framing | The user is an investor deciding at listing time, judged on realised return at equal budget against the grade alone ([D-001](docs/decisions.md#d-001), [D-004](docs/decisions.md#d-004), [D-007](docs/decisions.md#d-007)) |
+| No leakage | A column is a feature only if it is proven visible at listing ([D-014](docs/decisions.md#d-014)); training uses only loans whose outcome is fully known ([D-040](docs/decisions.md#d-040)) |
+| Fairness | State and zip code are not features, being proxies for protected attributes; the state is kept only to monitor ([D-018](docs/decisions.md#d-018)) |
+| Models | The simpler model wins unless the other is better by more than the noise ([D-068](docs/decisions.md#d-068)); seven engineered features were offered and none passed its confirmation ([D-160](docs/decisions.md#d-160)) |
+| Architecture | One prediction path, the API, and every answer stored before it leaves ([D-008](docs/decisions.md#d-008), [D-113](docs/decisions.md#d-113)) |
+| Orchestration | A simulated clock moves the system one month at a time, and running a month again changes nothing ([D-101](docs/decisions.md#d-101), [D-107](docs/decisions.md#d-107)) |
+| Monitoring | Alerts by layers (drift is shown, early warning warns, a real drop is an error) with thresholds fixed at T0 and frozen ([D-147](docs/decisions.md#d-147), [D-150](docs/decisions.md#d-150)) |
+| Retraining | Every quarter, and out of the calendar when an outcome alert shows the champion itself misses ([D-106](docs/decisions.md#d-106), [D-165](docs/decisions.md#d-165)) |
+| Engineering | Tests approved before they are written ([D-057](docs/decisions.md#d-057)); CI is the only way into `main` ([D-028](docs/decisions.md#d-028)); everything from outside pinned by its fingerprint ([D-030](docs/decisions.md#d-030)) |
+| Delivery | Main publishes the images CI tested, never built again, and only after a scan and a smoke test ([D-131](docs/decisions.md#d-131), [D-134](docs/decisions.md#d-134)) |
+| Cloud | AWS on demand, so only the hours of use are paid, with a budget, an expiry and a kill switch ([D-178](docs/decisions.md#d-178), [D-197](docs/decisions.md#d-197)); no access keys, only OpenID Connect ([D-181](docs/decisions.md#d-181)) |
+| Demo | Five years are lived once in AWS and kept as a photo that every session restores ([D-199](docs/decisions.md#d-199), [D-214](docs/decisions.md#d-214)) |
+| Business value | One measurement, pre-registered, on loans nobody has looked at, with the criterion to win fixed in advance ([D-305](docs/decisions.md#d-305), [D-308](docs/decisions.md#d-308)) |
 
 ## How to run it
 
-Requirements: [uv](https://docs.astral.sh/uv/), Docker with docker compose, and `make`. On Windows, use WSL2.
+Requirements: [uv](https://docs.astral.sh/uv/) at the exact version of `required-version` in `pyproject.toml` (`uv self update <version>`), Docker with docker compose, and `make`. On Windows, use WSL2.
 
 ### The whole system in a few minutes, on a made-up world
 
@@ -160,18 +173,29 @@ GRAFANA_IMAGE=ghcr.io/juangarridogarcia/credit-risk-grafana:main make up
 
 ### In AWS, for a few hours
 
-The system runs in AWS only while it is wanted, and turns itself off ([how it works](docs/technical.md#step-72-cloud-and-infrastructure-as-code-the-system)). Once per account, the owner creates the base from AWS CloudShell (`infra/bootstrap/bootstrap.sh`, [steps](docs/technical.md#step-72-cloud-and-infrastructure-as-code-the-base-of-the-account)), sets the GitHub variable `AWS_ACCOUNT_ID` and the secret `BUDGET_ALERT_EMAIL`, checks that the account may run 8 vCPU of Fargate at once (Service Quotas; every start checks it too), and runs the workflow **AWS data** once, then **AWS golden** once (about 20 hours, a few dollars) to build the photo of the system after 2014 to 2018. Then, from the Actions tab, on main:
+The system runs in AWS only while it is wanted, and turns itself off ([how it works](docs/technical.md#step-72-cloud-and-infrastructure-as-code-the-system)). Once per account, the owner creates the base from AWS CloudShell (`infra/bootstrap/bootstrap.sh`, [steps](docs/technical.md#step-72-cloud-and-infrastructure-as-code-the-base-of-the-account)), sets the GitHub variable `AWS_ACCOUNT_ID` and the secret `BUDGET_ALERT_EMAIL`, checks that the account may run 8 vCPU of Fargate at once (Service Quotas; every start checks it too), and runs the workflow **AWS data** once, then **AWS golden** once (about 15 hours and about 10 USD in December 2026) to build the photo of the system after 2014 to 2018. Then, from the Actions tab, on main:
 
 | Workflow | What it does |
 |---|---|
 | **AWS up** | creates the system for the hours asked (1 to 12, 4 by default), restores the photo of the system at 2018-10 (or, with `start` = `t0`, lives up to T0), and writes its HTTPS addresses and the photo it started from in the summary of the run; the password of MLflow, Prefect and Grafana is in Parameter Store, `/credit-risk/web-password` |
-| **AWS golden** | by hand, with the word `build`: builds a new photo in five chunks of a year, and moves the demos to it only if all five ended well |
+| **AWS golden** | by hand, with the word `build`: one session lives 2014-01 to 2018-10 inside AWS, with a checkpoint every 90 minutes, and moves the demos to the new photo only if every step ended well; a failed build is resumed from its newest checkpoint |
 | **AWS down** | destroys it, keeping the data |
 | **AWS ttl** | every hour, destroys it once its hours are over |
 
-Every failure or cancelled run opens an issue for the owner, and a budget of 10 USD a month warns by e-mail.
+A demo costs about 0.31 USD an hour. Every failure or cancelled run opens an issue for the owner, and a budget of 10 USD a month warns by e-mail.
 
 `make help` lists every command; `make check` runs everything the CI runs. The data audit notebook needs a Kaggle token: see [`notebooks/00_data_audit.ipynb`](notebooks/00_data_audit.ipynb).
+
+
+## Limitations
+
+- **A simulation of the past.** Lending Club no longer sells notes to the public, so the system lives the public file of 2007 to 2018 month by month. The outcomes are real, but no investor ever traded on these answers.
+- **The model does not yet beat the grade on money.** It ranks better, but at T0 it did not earn more than the grade alone ([D-097](docs/decisions.md#d-097)); the pre-registered measurement of the new buy rule gives the answer once. The LGD model never beat the mean by grade, so the baseline serves.
+- **The PD is one probability over the whole life of the loan**, not a curve in time; a survival model (a lifetime PD, as in IFRS 9) is a candidate for a later phase.
+- **Fairness is watched, not measured on people.** The file has no protected attributes; the state is only monitored ([D-018](docs/decisions.md#d-018)).
+- **The cloud is on demand, not always on.** A session lasts 1 to 12 hours and starts from the photo of October 2018; a change of code that changes the system's decisions needs a new photo (about 15 hours, about 10 USD). The database has one zone and no backups, on purpose, so it can be destroyed without a hand.
+- **The tools share one password** behind CloudFront, with no domain of its own ([D-188](docs/decisions.md#d-188)); an interface for users and a public demo come in F8. Alerts reach Telegram only once a bot is set.
+- **The hourly expiry of GitHub does not always run** (scheduled workflows are best effort, [E-099](docs/errors.md#e-099)); the kill switch inside AWS covers it at the end of each session.
 
 ## Status
 
@@ -182,13 +206,13 @@ Every failure or cancelled run opens an issue for the owner, and a budget of 10 
 | F2 Data | Ingestion, validation, versioning, features | Done |
 | F3 Model | Baselines, experiments, model tests, registry, explainability | Done |
 | F4 Automation | Orchestrated monthly cycle and simulated clock | Done |
-| F5 Deployment | API, replayer, published image, continuous delivery | Done (API in #12; simulated investor and purchases in #13; published images in #14, first publication after the fixes of #15 to #17) |
-| F6 Monitoring | Drift, dashboard, alerts, triggered retraining | Done (drift, early warning and real performance every month in #19; dashboards, alerts and their calibrated thresholds in #20 and #21, with the exam of the thresholds; retraining triggered by outcome alerts and a level correction of the PD in #26, with the exam again) |
-| F7 Closing | End to end, AWS with infrastructure as code, final documentation | In progress (CI under its limit, end to end, the base of the AWS account and the system in AWS from T0 done; the photo of the system, restored at each start, in review) |
-| F7b Business value | How much the models earn against not using them: four investors, dollars and annual return, a new buy rule, a single pre-registered measurement | Design in review ([business value](docs/business_value.md)); implementation in three pull requests before the golden photo of F7 |
+| F5 Deployment | API, simulated investor, published images, continuous delivery | Done |
+| F6 Monitoring | Drift, dashboards, calibrated alerts, triggered retraining | Done |
+| F7 Closing | End to end, AWS with infrastructure as code, the photo of 2014 to 2018, final documentation | Done, but for two checks in AWS (a session restored from the photo, a month lived live), which run after the measurement of F7b |
+| F7b Business value | Four investors, dollars and annual return, a new buy rule, a single pre-registered measurement | Built; the measurement runs once on the photo |
 | F8 Interface and public demo | A user-facing interface and a public demo | Pending |
 
-Step by step detail in the [tracking sheet](docs/technical.md#1-tracking-sheet).
+Step by step detail, with the pull requests of each step, in the [tracking sheet](docs/technical.md#1-tracking-sheet).
 
 ## Repository map
 
