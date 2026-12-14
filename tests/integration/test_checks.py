@@ -1,10 +1,11 @@
-"""T66.13 and T66.14: the checks of the measurement on a migrated Postgres. Approved by Juan
+"""T66.13, T66.14 and T66.15: the checks of the measurement on a migrated Postgres. Approved by Juan
 on 2026-12-14.
 
 The third run on the photo passed every check of the holdout and then failed in the months
 after it (E-207): from 2016 the system buys loans of 60 months too, and the check of its
 purchases looked at the 36 month loans only. T66.13 checks the purchases on both terms;
 T66.14 runs every check, of the holdout and of the months after it, before any outcome.
+T66.15 runs the months after the holdout to their returns, which no test did before.
 """
 
 import json
