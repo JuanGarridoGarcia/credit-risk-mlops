@@ -96,8 +96,12 @@ def _file(lists: Path, month: date, pair: tuple[str, str, str], scores: pl.DataF
 
 
 def _loans(month: date, pair: tuple[str, str, str]) -> pl.DataFrame:
+    """One loan of ``month`` served by ``pair``, its scores far from any threshold."""
     return pl.DataFrame(
-        [(month, *pair)], schema=["issue_d", "pd_version", "lgd_version", "rule_version"],
+        [(month, *pair, 10.0, 10.0, 0.999)],
+        schema={"issue_d": pl.Date, "pd_version": pl.String, "lgd_version": pl.String,
+                "rule_version": pl.String, "model": pl.Float64, "grade": pl.Float64,
+                "random": pl.Float64},
         orient="row",
     )  # fmt: skip
 

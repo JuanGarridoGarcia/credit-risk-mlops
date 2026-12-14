@@ -42,6 +42,13 @@ SUMMARY: Final = "summary.json"
 #: The columns of a file: decisions only (T66.11).
 SCHEMA: Final = pl.Schema({"id": pl.Int64(), **{i: pl.Float64() for i in INVESTORS}})
 
+#: The rehearsal and the photo trained their models on different machines and agree to this
+#: many decimals, as the fingerprint compares them (D-316, E-205).
+DECIMALS: Final = 9
+#: A loan closer than this to a threshold taken from a file stops the measurement: twice the
+#: most two scores equal to 9 decimals can differ, so no purchase can change side (E-205).
+EDGE: Final = 1e-9
+
 Pair = tuple[str, str, str]
 
 
@@ -83,13 +90,18 @@ def stored(conn: Connection[Any], month: date, pair: Pair) -> dict[str, tuple[fl
     }
 
 
+def same(a: float, b: float) -> bool:
+    """Equal to the decimals the photo and the rehearsal agree on (E-205)."""
+    return round(a, DECIMALS) == round(b, DECIMALS)
+
+
 def gives_back(scores: pl.DataFrame, kept: dict[str, tuple[float, int, int]], aim: float) -> bool:
-    """Whether ``scores`` give back, at ``aim``, the stored threshold and eligible count of
-    every investor (T66.8)."""
+    """Whether ``scores`` give back, at ``aim``, the stored threshold (to 9 decimals) and the
+    eligible count (exactly) of every investor (T66.8)."""
     for investor in INVESTORS:
         cut, k, eligible = kept[investor]
         values = scores[investor].drop_nulls().to_numpy().astype(np.float64)
-        if len(values) != eligible or threshold(values, k, aim) != cut:
+        if len(values) != eligible or not same(threshold(values, k, aim), cut):
             return False
     return True
 

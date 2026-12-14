@@ -1,7 +1,8 @@
 """T66.4 and T66.5: the single measurement is written once, and the README says what it
 found, or that it is pending (D-305, D-311). T66.8, T66.10 and T66.11: the thresholds at
 1.4 x K the measurement recomputes, the aim of the photo and the files of the months whose
-pair changed (D-317, D-318), approved by Juan on 2026-12-13."""
+pair changed (D-317, D-318), approved by Juan on 2026-12-13; T66.12, the guard of the edge
+(E-205), approved the same day."""
 
 import json
 from datetime import date
@@ -99,8 +100,12 @@ def test_the_thresholds_are_recomputed_at_the_aim_only_from_scores_that_give_bac
     # A system built at 1.4 is checked at 1.4, and gives the same thresholds.
     assert bv.remeasured(before, {m: _kept(before[m], k[m], 1.4) for m in (m1, m2)},
                          photo=1.4) == cut  # fmt: skip
-    # Scores that do not give back what the system stored: nothing is computed.
-    wrong = {**kept, m2: {**kept[m2], "grade": (kept[m2]["grade"][0] + 1e-12, 7, 40)}}
+    # Compared to 9 decimals, as the fingerprint (E-205): the models of the photo and of the
+    # rehearsal were trained on other machines. The 12th decimal passes, the 8th does not.
+    assert pair_change.DECIMALS == 9
+    close = {**kept, m2: {**kept[m2], "grade": (kept[m2]["grade"][0] + 1e-12, 7, 40)}}
+    assert bv.remeasured(before, close, photo=1.0) == cut
+    wrong = {**kept, m2: {**kept[m2], "grade": (kept[m2]["grade"][0] + 1e-8, 7, 40)}}
     with pytest.raises(pair_change.PairChangeError, match="give back"):
         bv.remeasured(before, wrong, photo=1.0)
     fewer = {**kept, m1: {**kept[m1], "model": (kept[m1]["model"][0], 10, 41)}}
@@ -144,3 +149,30 @@ def test_the_files_of_the_months_whose_pair_changed_hold_decisions_that_give_bac
         assert not set(frame.columns) & set(OUTCOME_ONLY_COLUMNS)  # the id is the join key
         kept = {e["investor"]: (e["stored"], e["k"], e["eligible"]) for e in entries}
         assert pair_change.gives_back(frame, kept, 1.0), month
+
+
+# T66.12
+def test_a_loan_on_the_edge_of_a_threshold_taken_from_a_file_stops_the_measurement() -> None:
+    assert pair_change.EDGE == 1e-9
+    m1, m2 = date(2015, 2, 1), date(2015, 3, 1)
+    cut = {name: {m1: 0.1, m2: 0.2} for name in ("model", "grade", "random")}
+    cut["random"] = {m1: 0.5, m2: 0.5}
+
+    def loans(model_in_m2: float) -> pl.DataFrame:
+        return pl.DataFrame({
+            "issue_d": [m1, m1, m2, m2], "id": [1, 2, 3, 4],
+            "model": [0.1 + 1e-10, 0.3, model_in_m2, 0.4],
+            "grade": [0.05, 0.3, 0.2 + 2e-9, None], "random": [0.2, 0.9, 0.3, 0.7],
+        })  # fmt: skip
+
+    # m1 is on the edge, but its threshold came from the photo itself: exact, not checked.
+    bv.off_the_edge(loans(0.25), cut, [m2])
+    # 2e-9 away is off the edge; 5e-10 away, in a month taken from a file, stops it.
+    bv.off_the_edge(loans(0.2 + 2e-9), cut, [m2])
+    with pytest.raises(pair_change.PairChangeError, match="2015-03 model"):
+        bv.off_the_edge(loans(0.2 - 5e-10), cut, [m2])
+    with pytest.raises(pair_change.PairChangeError, match="2015-02 model"):
+        bv.off_the_edge(loans(0.25), cut, [m1, m2])
+    # An infinite threshold (everything or nothing passes) has no edge.
+    infinite = {name: {m2: float("inf")} for name in ("model", "grade", "random")}
+    bv.off_the_edge(loans(0.2), infinite, [m2])
