@@ -154,13 +154,18 @@ KILLED: Final = (
 
 
 def _run_values(
-    task_name: str, period: str, started: datetime, seconds: float, error: BaseException | None
+    task_name: str,
+    period: str,
+    started: datetime,
+    seconds: float,
+    error: BaseException | None,
+    flow: str = FLOW,
 ) -> dict[str, Any]:
     from prefect.runtime import task_run
 
     return {
         "period": _month(period),
-        "flow": FLOW,
+        "flow": flow,
         "task": task_name,
         "flow_run": str(flow_run.id) if flow_run.id else None,
         "attempt": max(int(task_run.run_count or 1), 1),
@@ -177,6 +182,7 @@ def write_task_run(
     started: datetime,
     seconds: float,
     error: BaseException | None,
+    flow: str = FLOW,
 ) -> None:
     """One whole row of ``ops.task_runs``, written at the end: only when the row of its
     start could not be written. Never fails the task: a row that cannot be written (the
@@ -190,7 +196,7 @@ def write_task_run(
                 VALUES (%(period)s, %(flow)s, %(task)s, %(flow_run)s, %(attempt)s,
                         %(started)s, %(seconds)s, %(state)s, %(error)s, now())
                 """,
-                _run_values(task_name, period, started, seconds, error),
+                _run_values(task_name, period, started, seconds, error, flow),
             )
     except Exception:
         log.exception("could not record the run of task %s of %s", task_name, period)
@@ -217,7 +223,7 @@ def reap_dead_runs(conn: psycopg.Connection[Any]) -> int:
     return len(dead)
 
 
-def start_task_run(task_name: str, period: str, started: datetime) -> int | None:
+def start_task_run(task_name: str, period: str, started: datetime, flow: str = FLOW) -> int | None:
     """The row of a task that starts, as running (D-230); None if it cannot be written,
     and the task then writes its whole row at the end, as before."""
     try:
@@ -234,7 +240,7 @@ def start_task_run(task_name: str, period: str, started: datetime) -> int | None
                         %(started)s, 0, 'running', now())
                 RETURNING task_run_id
                 """,
-                _run_values(task_name, period, started, 0.0, None),
+                _run_values(task_name, period, started, 0.0, None, flow),
             ).fetchone()
             return int(row[0]) if row else None
     except Exception:
@@ -293,11 +299,13 @@ def end_task_run(task_run_id: int, seconds: float, error: BaseException | None) 
         log.exception("could not record the end of task run %s", task_run_id)
 
 
-def recorded[**P, R](task_name: str) -> Callable[[Callable[P, R]], Callable[P, R]]:
-    """Record every attempt of the task in ``ops.task_runs``: its month (the argument
-    ``period``), start, duration and how it ended (D-154). The row is written when the
-    task starts and beats while it runs, so that a process killed in the middle is seen
-    (D-230, E-126)."""
+def recorded[**P, R](
+    task_name: str, flow: str = FLOW
+) -> Callable[[Callable[P, R]], Callable[P, R]]:
+    """Record every attempt of the task of ``flow`` in ``ops.task_runs``: its month (the
+    argument ``period``), start, duration and how it ended (D-154). The row is written when
+    the task starts and beats while it runs, so that a process killed in the middle is seen
+    (D-230, E-126). The tasks of the clock, publish and invest, are recorded too (D-232)."""
 
     def decorate(function: Callable[P, R]) -> Callable[P, R]:
         signature = inspect.signature(function)
@@ -306,12 +314,12 @@ def recorded[**P, R](task_name: str) -> Callable[[Callable[P, R]], Callable[P, R
         def run(*args: P.args, **kwargs: P.kwargs) -> R:
             period = str(signature.bind(*args, **kwargs).arguments["period"])
             started, clock = datetime.now(UTC), time.perf_counter()
-            task_run_id = start_task_run(task_name, period, started)
+            task_run_id = start_task_run(task_name, period, started, flow)
 
             def ended(error: BaseException | None) -> None:
                 seconds = time.perf_counter() - clock
                 if task_run_id is None:
-                    write_task_run(task_name, period, started, seconds, error)
+                    write_task_run(task_name, period, started, seconds, error, flow)
                 else:
                     end_task_run(task_run_id, seconds, error)
 

@@ -134,6 +134,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-124](#e-124) | 2026-12-14 | F7c | The clock of a demo had 3 GB: a live month that retrains was killed for memory 7 seconds into its training set | Major |
 | [E-125](#e-125) | 2026-12-14 | F7c | The reference of a new pair explained again some 500,000 past loans and threw the explanations away: 38 minutes of a live month on 1 vCPU | Major |
 | [E-126](#e-126) | 2026-12-14 | F7c | A task whose process was killed left no trace: no failed row, no alert, 0 failed attempts in Grafana | Major |
+| [E-127](#e-127) | 2026-12-14 | F7c | The clock's own tasks, publish and invest, left no row and no alert when they failed | Major |
 | [E-128](#e-128) | 2026-12-14 | F7c | Past the end of the source, the clock failed with a cryptic FileNotFoundError at every click | Minor |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
@@ -1408,6 +1409,16 @@ Date: 2026-12-14 · Step: F7c (local rehearsal of a demo, family "silent failure
 - **Cause**: each task wrote its row of `ops.task_runs` when it ended, well or with an exception (D-154). A process killed by the kernel or by ECS runs no more code, so it wrote nothing.
 - **Fix**: a task writes its row when it starts, as running, and says every minute that it is alive (`seen`). A running row silent for 5 minutes belongs to a process that died: Grafana counts it as failed at once, and the next task to start, of any flow, marks it failed with the error "the process died before the task ended" and records an alert `task_killed` of error, once per row (D-230). A panel shows the task running now.
 - **Prevention**: T16.14 kills a real process in the middle of a task; T31.1 checks that a month leaves no row running; T30.4 keeps the kinds of alert of the code and of the database the same.
+
+<a id="e-127"></a>
+### E-127 The clock's own tasks, publish and invest, left no row and no alert when they failed
+
+Date: 2026-12-14 · Step: F7c (local rehearsal of a demo, family "silent failures") · Severity: major (the investor is the longest task of a month that does not retrain: 6.6 minutes in AWS)
+
+- **Symptom**: in the rehearsal, 2019-04 failed in the task `invest` (E-128), and no alert and no row of `ops.task_runs` said so: only Prefect knew. The panel "Seconds per task" never showed the investor either.
+- **Cause**: D-154 recorded the tasks of the monthly flow only, and only the monthly flow had the hook that writes `flow_failed`. The flows of the clock, `advance` and `replay`, and their tasks `publish` and `invest`, came later (D-107, D-123) and were left out.
+- **Fix**: `publish` and `invest` are recorded like the others, with the beat of D-230, under the flow `advance`; `advance` and `replay` write `flow_failed` when they fail, except for a refusal (another advance runs, D-227; the world has ended, D-231) and when a flow inside them already alerted the same failure (D-232).
+- **Prevention**: T17.7 (one alert per failure, the investor's too), T31.1 (the clock's tasks leave their rows), T17.10 and T17.11 (a refusal alerts nothing), T27.4 (no second alert for a failure of the monthly flow).
 
 <a id="e-128"></a>
 ### E-128 Past the end of the source, the clock failed with a cryptic FileNotFoundError at every click

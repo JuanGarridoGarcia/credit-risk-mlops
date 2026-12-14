@@ -239,6 +239,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-229](#d-229) | 2026-12-14 | F7c | The clock has 4 vCPU and 8 GB in every session, so that a demo can retrain | Active |
 | [D-230](#d-230) | 2026-12-14 | F7c | A task writes its row when it starts and beats every minute; a silent running row is a task that died, alerted once | Active |
 | [D-231](#d-231) | 2026-12-14 | F7c | The simulated world ends in its last month with new loans, 2018-12 | Active |
+| [D-232](#d-232) | 2026-12-14 | F7c | The clock records its own tasks and alerts its own failures, one alert per failure and none for a refusal | Active |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -2769,6 +2770,17 @@ Date: 2026-12-14 · Step: F7c (local rehearsal of a demo) · Status: Active (com
 - **Alternatives considered**: (B) end at the snapshot, 2019-03: three more months of outcomes for the monitoring, but with no loan to score or buy, the API and the investor have nothing to do, the shortfall of K is 100% and those months look broken in a demo; their K would need a decision of its own. Juan had first asked why the world did not end when the loans stopped.
 - **Why**: chosen by Juan: a lending system with no new loans has nothing to decide. The measurement of the business value already ended in 2018-12 (D-305).
 - **Consequences**: from the photo (2018-10) a demo has two clicks, 2018-11 and 2018-12; the second retrains (E-124). The outcomes of 2019-01 to 2019-03 are never delivered.
+
+<a id="d-232"></a>
+### D-232 The clock records its own tasks and alerts its own failures, one alert per failure and none for a refusal
+
+Date: 2026-12-14 · Step: F7c (audit of the code) · Status: Active (extends D-154 and D-108 to the clock)
+
+- **Context**: E-127. The tasks of the clock, `publish` and `invest`, wrote no row of `ops.task_runs`, and the flows `advance` and `replay` had no alert on failure.
+- **Decision**: (A) `publish` and `invest` are recorded with the flow `advance`, with the beat of D-230. `advance` and `replay` have an `on_failure` hook that writes one `flow_failed` with the month the clock was living and the failed tasks. It writes nothing for a refusal, which is the right answer to a click (`ClockBusyError`, `WorldEndedError`), and nothing when a `flow_failed` was already written since the flow started: the monthly flow inside an advance, or the advance inside a replay, alerted the same failure.
+- **Alternatives considered**: (B) only the alert, with no rows: simpler, but Grafana would still not show the investor nor its time; (C) leave it: a failure of the investor seen only in Prefect.
+- **Why**: chosen by Juan: it reuses the record with the beat, and shows in Grafana the longest task of a month that does not retrain.
+- **Consequences**: `ops.task_runs` holds rows of two flows; the panels that count months read the task `load`, so they do not change.
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle

@@ -359,7 +359,8 @@ def test_every_task_of_a_month_leaves_its_run(story: Story) -> None:
     for period, summary in story.summaries.items():
         month = _month(period)
         done = {r["task"] for r in runs if r["period"] == month and r["state"] == "completed"}
-        expected = {"load", "monitor", "business", "thresholds"}  # every month (D-311, D-312)
+        # Every month: the clock's own tasks (D-232) and the system's (D-311, D-312).
+        expected = {"publish", "invest", "load", "monitor", "business", "thresholds"}
         if summary["triggered"] is not None:
             expected.add("trigger")  # out of the cadence (D-165)
         if summary["retrained"]:
@@ -367,8 +368,13 @@ def test_every_task_of_a_month_leaves_its_run(story: Story) -> None:
             if summary["api_reloaded"] is not None:
                 expected.add("reload")
         assert done == expected, period
+    # The investor with the API out of reach (2012-04): every attempt left its failed row.
+    down = [r for r in runs if r["task"] == "invest" and r["state"] == "failed"]
+    assert len(down) == 1 + replayer.RETRIES
+    assert {r["period"] for r in down} == {date(2012, 4, 1)}
+    assert all("Connection refused" in r["error"] for r in down)
     for run in runs:
-        assert run["flow"] == "monthly"
+        assert run["flow"] == ("advance" if run["task"] in {"publish", "invest"} else "monthly")
         assert run["seconds"] >= 0
         assert run["attempt"] >= 1
         assert run["flow_run"]
@@ -400,12 +406,19 @@ def test_a_failed_task_leaves_its_failed_run_and_the_month_again_adds_rows(
 def test_every_event_is_in_the_alerts_table_once(story: Story) -> None:
     found = _alerts(story)
     failed = [a for a in found if a["kind"] == "flow_failed"]
-    assert len(failed) == 1
-    assert failed[0]["severity"] == "error"
-    assert failed[0]["flow"] == flows.FLOW
-    assert failed[0]["period"] == BAD_MONTH
-    assert failed[0]["task"] == "load"
-    assert "ValidationFailed" in failed[0]["message"]
+    # One alert per failure: the month that failed inside its advance alerted once, from
+    # the monthly flow, and the investor that failed alerted once, from the advance (D-232).
+    assert len(failed) == 2
+    monthly, advance = failed
+    assert monthly["severity"] == advance["severity"] == "error"
+    assert monthly["flow"] == flows.FLOW
+    assert monthly["period"] == BAD_MONTH
+    assert monthly["task"] == "load"
+    assert "ValidationFailed" in monthly["message"]
+    assert advance["flow"] == "advance"
+    assert advance["period"] == date(2012, 4, 1)
+    assert advance["task"] == "invest"
+    assert "Connection refused" in advance["message"]
 
     # Every verdict on a challenger is there, as MLflow recorded it.
     client = MlflowClient()
@@ -472,9 +485,14 @@ def test_a_second_advance_while_one_runs_does_nothing(story: Story) -> None:
         # Another advance is running: it holds the lock of the clock.
         assert other.execute("SELECT pg_try_advisory_lock(%s)", (clock.LOCK,)).fetchone() == (True,)
         invested = _count(story, "SELECT count(*) FROM sim.invested")
+        alerted = _count(story, "SELECT count(*) FROM ops.alerts WHERE kind = 'flow_failed'")
         state = _advance(story, return_state=True)
         assert state.is_failed()
         assert "another advance is running" in (state.message or "")
+        # A refusal is the right answer to a click, not a failure: no alert (D-232).
+        assert (
+            _count(story, "SELECT count(*) FROM ops.alerts WHERE kind = 'flow_failed'") == alerted
+        )
         assert clock.now() == last
         assert sorted(landing.rglob("*")) == files, "nothing was published"
         assert _count(story, "SELECT count(*) FROM sim.invested") == invested
@@ -1176,6 +1194,7 @@ def test_the_world_ends_in_its_last_month_with_new_loans(story: Story) -> None:
     assert clock.now() == last
     landing = Path(story.paths.landing)
     files = sorted(landing.rglob("*"))
+    alerted = _count(story, "SELECT count(*) FROM ops.alerts WHERE kind = 'flow_failed'")
     after = thresholds.next_month(last)
     for _ in range(2):  # the lock is freed: the second click gets the same answer
         state = _advance(story, return_state=True)
@@ -1190,3 +1209,5 @@ def test_the_world_ends_in_its_last_month_with_new_loans(story: Story) -> None:
         clock.replay(f"{after:%Y-%m}", story.good, story.paths, START, story.prefix, TRIALS)
     assert clock.now() == last
     assert sorted(landing.rglob("*")) == files
+    # Refusals, not failures: no alert, from the advance nor from the replay (D-232).
+    assert _count(story, "SELECT count(*) FROM ops.alerts WHERE kind = 'flow_failed'") == alerted

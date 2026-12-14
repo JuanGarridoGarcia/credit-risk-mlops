@@ -29,7 +29,7 @@ from prefect import flow, task
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from credit_risk import files, flows, logs
+from credit_risk import alerts, files, flows, logs
 from credit_risk.files import Mirror
 from credit_risk.settings import Settings
 from credit_risk.simulator.core import last_listing_month
@@ -160,6 +160,7 @@ def _done(month: date) -> None:
 
 
 @task(name="publish", **flows.RETRY)
+@flows.recorded("publish", flow="advance")  # D-232
 def publish_task(period: str, world: World, landing: str, history: bool) -> int:
     """The provider delivers ``period`` (D-043), and every month before it on the first
     run (``history``, D-041); return how many files."""
@@ -172,7 +173,63 @@ def publish_task(period: str, world: World, landing: str, history: bool) -> int:
     return len(written)
 
 
-@flow(name="advance", log_prints=True)
+#: The answers of the clock to a click it must refuse: right answers, not failures (D-232).
+REFUSALS: Final = (ClockBusyError, WorldEndedError)
+
+
+def _refused(state: Any) -> bool:
+    try:
+        error = state.result(raise_on_failure=False)
+    except Exception:  # noqa: BLE001 - a result that cannot be read: judged by its message
+        error = None
+    if isinstance(error, REFUSALS):
+        return True
+    message = state.message or ""
+    return "another advance is running" in message or "the simulated world ends" in message
+
+
+def alert_on_failure(flow_: Any, flow_run: Any, state: Any) -> None:
+    """Prefect ``on_failure`` hook of ``advance`` and ``replay``: one ``flow_failed`` alert
+    for a failure of the clock's own tasks or code (D-232, E-127).
+
+    No alert for a refusal (another advance runs, the world has ended), and none when a
+    flow inside it already alerted this failure (the monthly flow, or the advance inside a
+    replay), so that one failure makes one alert.
+    """
+    if _refused(state):
+        log.info("%s refused: %s", flow_.name, state.message)
+        return
+    started = flow_run.start_time or flow_run.expected_start_time
+    try:
+        with _connect() as conn:
+            row = conn.execute(
+                "SELECT count(*) FROM ops.alerts WHERE kind = 'flow_failed' AND at >= %s",
+                (started,),
+            ).fetchone()
+            if row is not None and row[0] > 0:
+                return
+            last = now()
+    except Exception:
+        log.exception("could not read the alerts and the clock for %s", flow_run.id)
+        last = None
+    try:
+        tasks = flows.failed_tasks(flow_run.id)
+    except Exception:
+        log.exception("could not read the task runs of %s", flow_run.id)
+        tasks = []
+    alerts.record(
+        alerts.Alert(
+            "flow_failed",
+            f"flow {flow_.name} failed: {state.message or 'no message'}",
+            period=_next(last) if last is not None else None,
+            flow=flow_.name,
+            task=",".join(tasks) or None,
+            details={"flow_run": str(flow_run.id)},
+        )
+    )
+
+
+@flow(name="advance", log_prints=True, on_failure=[alert_on_failure])
 def advance(
     world: World | None = None,
     paths: flows.Paths | None = None,
@@ -203,7 +260,7 @@ def advance(
     return {**summary, "investor": investor}
 
 
-@flow(name="replay", log_prints=True)
+@flow(name="replay", log_prints=True, on_failure=[alert_on_failure])
 def replay(
     until: str,
     world: World | None = None,

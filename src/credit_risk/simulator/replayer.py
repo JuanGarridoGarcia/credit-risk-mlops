@@ -40,7 +40,7 @@ from prefect.tasks import Task
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from credit_risk import business
+from credit_risk import business, flows
 from credit_risk.contracts import LISTINGS, delivery_path
 from credit_risk.files import Mirror
 from credit_risk.ingest import read_delivery
@@ -218,6 +218,7 @@ RETRY: Final[dict[str, Any]] = {
 
 
 @task(name="invest", **RETRY)
+@flows.recorded("invest", flow="advance")  # D-232
 def invest_task(period: str, landing: str, start: str) -> dict[str, Any]:
     """The investor's month (D-123); see :func:`invest`."""
     return invest(period, landing, start)
