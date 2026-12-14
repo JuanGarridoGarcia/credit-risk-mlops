@@ -149,10 +149,11 @@ def no_threshold(month: date, pd_version: str, lgd_version: str, rule_version: s
 
 
 def training_skipped(name: str, champion: str, reason: str, period: date) -> Alert:
-    """The alert of a training that could not choose its model (D-226): the champion stays."""
+    """The alert of a training that could not choose its model (D-226): ``champion`` is the
+    champion kept, or the baseline made champion when there was none."""
     return Alert(
         "training_skipped",
-        f"{name}: no model trained for {period:%Y-%m}, the champion v{champion} stays: {reason}",
+        f"{name}: no model could be chosen for {period:%Y-%m}, champion v{champion}: {reason}",
         period=period,
         model=name,
         version=champion,

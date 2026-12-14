@@ -69,7 +69,7 @@ from credit_risk.monitoring import store as monitoring
 from credit_risk.settings import Settings
 from credit_risk.snapshot import ROOT, SPLIT, build, git_commit, read_evaluation, read_features
 from credit_risk.storage import store_for
-from credit_risk.train import LIGHTGBM_TRIALS, SearchError
+from credit_risk.train import LIGHTGBM_TRIALS
 
 log = logging.getLogger(__name__)
 
@@ -306,14 +306,18 @@ def _with_alerts(target: str, prefix: str, period: str, train: Any) -> Trained:
     new LGD, a level correction above its threshold (D-151)."""
     name = f"{prefix}{target}"
     before = registry.champion(name)
-    try:
-        outcome: pipeline.Outcome = train()
-    except SearchError as error:
-        if before is None:
-            raise  # nothing to keep: the month fails and the clock stays (D-226)
-        return _kept(name, before, str(error), period)
+    outcome: pipeline.Outcome = train()
     after = registry.champion(name)
     summary = _summary(outcome)
+    if outcome.skipped is not None:
+        # No model could be chosen (D-226): the champion kept, or the baseline made
+        # champion; nothing was judged, so nothing is rejected.
+        champion = after or outcome.version
+        skipped = [alerts.training_skipped(name, champion, outcome.skipped, _month(period))]
+        skipped += alerts.verdict_alerts(name, champion, True, (), before, after, _month(period))
+        for each in skipped:
+            alerts.record(each)
+        return replace(summary, reasons=(outcome.skipped,), changed=after != before)
     found = alerts.verdict_alerts(
         name, outcome.version, summary.promoted, summary.reasons, before, after, _month(period)
     )
@@ -327,15 +331,6 @@ def _with_alerts(target: str, prefix: str, period: str, train: Any) -> Trained:
     for alert in found:
         alerts.record(alert)
     return replace(summary, changed=after != before)
-
-
-def _kept(name: str, champion: str, reason: str, period: str) -> Trained:
-    """No model could be chosen this month (D-226): the champion stays, with an alert of
-    error, and the month goes on; the next retraining month tries again."""
-    model: Any = registry.load(name, champion)
-    alerts.record(alerts.training_skipped(name, champion, reason, _month(period)))
-    log.error("%s: training skipped, champion v%s kept: %s", name, champion, reason)
-    return Trained(champion, tuple(model.covered_terms), False, (reason,), reused=False)
 
 
 @task(name="train-pd", **RETRY)

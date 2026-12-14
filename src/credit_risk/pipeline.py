@@ -26,7 +26,7 @@ from mlflow import MlflowClient
 
 from credit_risk import card, logs, registry
 from credit_risk.compare import interval
-from credit_risk.lgd import LGDTraining, fit_level, lgd_rows, train_lgd
+from credit_risk.lgd import LGDTraining, baseline_lgd, fit_level, lgd_rows, train_lgd
 from credit_risk.model import MONOTONE, LGDModel, PDModel
 from credit_risk.settings import Settings
 from credit_risk.snapshot import (
@@ -45,6 +45,8 @@ from credit_risk.train import (
     SEED,
     PDTraining,
     Search,
+    SearchError,
+    baseline_pd,
     prepare_frame,
     train_pd,
 )
@@ -226,6 +228,9 @@ class Outcome:
     verdict: registry.Verdict
     #: True when the key of D-101 was already registered and nothing was trained.
     reused: bool
+    #: Why no model could be chosen this month (D-226): the champion kept, or the
+    #: baseline made champion when there was none. None after a normal training.
+    skipped: str | None = None
 
 
 def _register_and_promote(
@@ -257,6 +262,42 @@ def _register_and_promote(
         if version is not None:
             card.write(name, version, target, validation)
     return challenger, verdict
+
+
+def _kept(context: Context, target: registry.Target, reason: str) -> Outcome | None:
+    """No search could choose a model (D-226): the champion stays for the month, and
+    nothing of this training is registered. None when there is no champion yet."""
+    name = f"{context.prefix}{target}"
+    champion = registry.champion(name)
+    if champion is None:
+        return None
+    model: Any = registry.load(name, champion)
+    log.error("%s: no model could be chosen, champion v%s kept: %s", name, champion, reason)
+    return Outcome(target, champion, tuple(model.covered_terms), registry.Verdict(),
+                   reused=False, skipped=reason)  # fmt: skip
+
+
+def _baseline_champion(
+    context: Context,
+    target: registry.Target,
+    run_id: str,
+    terms: tuple[int, ...],
+    validation: pl.DataFrame,
+    existing: dict[str, str],
+    reason: str,
+) -> Outcome:
+    """No search could choose a model and there is no champion yet: the baseline becomes
+    the champion, as when the first model does not beat it (D-090, D-226)."""
+    name = f"{context.prefix}{target}"
+    version = existing.get("baseline") or registry.register(
+        name, run_id, f"runs:/{run_id}/{registry.MODEL_DIR}",
+        registry.key_tags(context.version, context.commit, "baseline"),
+    )  # fmt: skip
+    registry.make_champion(name, version)
+    card.write(name, version, target, validation)
+    log.error("%s: no model could be chosen, baseline v%s made champion: %s", name, version,
+              reason)  # fmt: skip
+    return Outcome(target, version, terms, registry.Verdict(), reused=False, skipped=reason)
 
 
 def _reuse(
@@ -308,7 +349,16 @@ def retrain_pd(
         return _reuse(context, "pd", existing["challenger"], validation_listings)
     frame = prepare_frame(training_set)
     validation = frame.filter(pl.col(SPLIT) == "validation")
-    training = train_pd(frame, cutoff, seed, trials=trials)
+    try:
+        training = train_pd(frame, cutoff, seed, trials=trials)
+    except SearchError as error:
+        if (kept := _kept(context, "pd", str(error))) is not None:
+            return kept
+        training = baseline_pd(frame, cutoff, seed)
+        counts = _counts(frame, LABEL, training.covered_terms)
+        run = _log_pd(context, training.baseline, training, validation, counts)
+        return _baseline_champion(context, "pd", run, training.covered_terms, validation_listings,
+                                  existing, str(error))  # fmt: skip
     counts = _counts(frame, LABEL, training.covered_terms)
     runs = {
         m.name: _log_pd(context, m, training, validation, counts)
@@ -338,7 +388,16 @@ def retrain_lgd(
         return _reuse(context, "lgd", existing["challenger"], validation_listings)
     frame = prepare_frame(training_set)
     validation = lgd_rows(frame.filter(pl.col(SPLIT) == "validation"))
-    training = train_lgd(frame, cutoff, covered_terms, seed, trials=trials)
+    try:
+        training = train_lgd(frame, cutoff, covered_terms, seed, trials=trials)
+    except SearchError as error:
+        if (kept := _kept(context, "lgd", str(error))) is not None:
+            return kept
+        training = baseline_lgd(frame, cutoff, covered_terms, seed)
+        counts = _counts(lgd_rows(frame), LGD, training.covered_terms)
+        run = _log_lgd(context, training.baseline, training, validation, counts)
+        return _baseline_champion(context, "lgd", run, training.covered_terms, validation_listings,
+                                  existing, str(error))  # fmt: skip
     counts = _counts(lgd_rows(frame), LGD, training.covered_terms)
     runs = {
         m.name: _log_lgd(context, m, training, validation, counts)

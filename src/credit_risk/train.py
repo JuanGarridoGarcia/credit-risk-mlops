@@ -301,6 +301,22 @@ class PDTraining:
     searches: dict[str, Search] = field(default_factory=dict)
 
 
+def baseline_pd(frame: pl.DataFrame, cutoff: date, seed: int = SEED) -> PDTraining:
+    """Only the grade baseline (D-090) of ``frame``, calibrated on validation: what becomes
+    the champion when no search could choose a model and there is no champion yet
+    (D-226)."""
+    train = frame.filter(pl.col(SPLIT) == "train")
+    validation = frame.filter(pl.col(SPLIT) == "validation")
+    terms = covered_terms(train, validation)
+    if not terms:
+        raise NotCoveredError("no term has enough defaults in training and in validation")
+    prepare, estimator, _ = fit_logistic(train, math.inf, BASELINE_FEATURES)
+    baseline = calibrate(
+        PDModel("baseline", prepare, estimator, terms, params={"C": math.inf}), validation
+    )
+    return PDTraining(cutoff, seed, terms, baseline, baseline, baseline, baseline, None, {})
+
+
 class NotCoveredError(RuntimeError):
     """No term has enough defaults to train and validate a model (D-070)."""
 

@@ -323,6 +323,13 @@ def _move(name: str, version: str, previous: str | None, event: str) -> None:
     log.warning("champion %s %s: %s -> %s at %s", name, event, previous or "none", version, now)
 
 
+def make_champion(name: str, version: str) -> None:
+    """Make ``version`` the champion where there is none yet (D-090, D-226)."""
+    if champion(name) is not None:
+        raise RegistryError(f"{name} already has a champion: use promote")
+    _move(name, version, None, "promoted")
+
+
 def promote(
     name: str,
     version: str,

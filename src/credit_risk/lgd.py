@@ -183,6 +183,20 @@ def search_lightgbm(
     return Search(params, score, done)
 
 
+def baseline_lgd(
+    frame: pl.DataFrame, cutoff: date, terms: tuple[int, ...], seed: int = SEED
+) -> "LGDTraining":
+    """Only the grade baseline (D-005) of ``frame``, its level set on validation (D-094):
+    what becomes the champion when no search could choose a model and there is no
+    champion yet (D-226)."""
+    rows = lgd_rows(frame)
+    train = rows.filter(pl.col(SPLIT) == "train")
+    validation = rows.filter(pl.col(SPLIT) == "validation")
+    covered = validation.filter(pl.col("term").is_in(list(terms)))
+    baseline = fit_level(fit_baseline(train, terms), covered)
+    return LGDTraining(cutoff, seed, terms, baseline, baseline, baseline, baseline, None, {})
+
+
 @dataclass
 class LGDTraining:
     cutoff: date
@@ -192,7 +206,7 @@ class LGDTraining:
     lightgbm: LGDModel
     baseline: LGDModel
     chosen: LGDModel
-    comparison: Comparison
+    comparison: Comparison | None
     searches: dict[str, Search] = field(default_factory=dict)
 
 

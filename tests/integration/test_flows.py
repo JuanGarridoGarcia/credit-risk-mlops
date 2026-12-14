@@ -293,7 +293,8 @@ def test_a_search_with_no_score_keeps_the_champion_and_the_month_goes_on(
 ) -> None:
     """D-226: the inner validation of the PD gives no AUC (one class, as if no loan of it
     defaulted), so no model can be chosen. The champion stays, an error is alerted once,
-    and the month completes. Last of the module: it trains under another commit."""
+    and the month completes; with no champion yet the baseline becomes the champion. Last
+    of the module: it trains under another commit."""
     _, before = first
     name = f"{scenario.prefix}pd"
     champion = before["champion.pd"]
@@ -322,3 +323,27 @@ def test_a_search_with_no_score_keeps_the_champion_and_the_month_goes_on(
     # No model of this commit was registered for the PD: nothing could be chosen.
     versions = [v.version for v in MlflowClient().search_model_versions(f"name='{name}'")]
     assert sorted(versions) == before["versions.pd"]
+
+    # With no champion yet (model names of their own), the baseline becomes the champion
+    # (D-090) and the month completes.
+    fresh = f"{scenario.prefix}fresh-"
+    try:
+        state = monthly(PERIOD, scenario.paths, fresh, TRIALS, return_state=True)
+        assert state.is_completed(), state.message
+        summary = state.result()
+        baseline = registry.champion(f"{fresh}pd")
+        assert summary["pd"].version == baseline
+        assert summary["pd"].changed
+        assert "PD logistic search" in summary["pd"].reasons[0]
+        tags = MlflowClient().get_model_version(f"{fresh}pd", str(baseline)).tags
+        assert tags[registry.ROLE] == "baseline"
+        with psycopg.connect(scenario.conninfo, row_factory=dict_row) as conn:
+            kinds = conn.execute(
+                "SELECT kind, version FROM ops.alerts WHERE model = %s ORDER BY alert_id",
+                (f"{fresh}pd",),
+            ).fetchall()
+        assert [(k["kind"], k["version"]) for k in kinds] == [
+            ("training_skipped", baseline), ("promoted", baseline),
+        ]  # fmt: skip
+    finally:
+        _remove_models(fresh)
