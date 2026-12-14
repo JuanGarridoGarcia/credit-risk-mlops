@@ -201,7 +201,7 @@ A demo costs about 0.31 USD an hour. Every failure or cancelled run opens an iss
 | F4 Automation | Orchestrated monthly cycle and simulated clock | Done |
 | F5 Deployment | API, simulated investor, published images, continuous delivery | Done |
 | F6 Monitoring | Drift, dashboards, calibrated alerts, triggered retraining | Done |
-| F7 Closing | End to end, AWS with infrastructure as code, the photo of 2014 to 2018, final documentation | Done |
+| F7 Closing | End to end, AWS with infrastructure as code, the photo of 2014 to 2018, final documentation | Done, but for two checks in AWS (a session restored from the photo, a month lived live), which run after the measurement of F7b |
 | F7b Business value | Four investors, dollars and annual return, a new buy rule, a single pre-registered measurement | Built; the measurement runs once on the photo |
 | F8 Interface and public demo | A user-facing interface and a public demo | Pending |
 
