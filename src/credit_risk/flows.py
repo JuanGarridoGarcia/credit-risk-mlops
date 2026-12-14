@@ -886,15 +886,31 @@ def register(deployments: Sequence[Any], ready: Path = READY) -> None:
     ready.write_text("\n".join(names) + "\n")
 
 
+def start_serving(
+    build: Callable[[], Sequence[Any]],
+    ready: Path = READY,
+    wait: Callable[[], None] | None = None,
+) -> list[Any]:
+    """The start of every process that serves deployments (the worker and the clock).
+
+    ``ready`` is deleted first of all: in compose a restarted container keeps its ``/tmp``,
+    and the file of the earlier start would make it healthy while it still waits for the
+    Prefect server (E-130). Then it waits for the server, builds the deployments and
+    registers them, which writes ``ready`` again (D-222)."""
+    ready.unlink(missing_ok=True)
+    (wait or wait_for_prefect)()
+    deployments = list(build())
+    register(deployments, ready)
+    return deployments
+
+
 def serve() -> None:  # pragma: no cover - runs until stopped; covered by T16.10
     """Register the deployment ``monthly/monthly`` and run what the server sends it."""
     from prefect import serve as serve_all
     from prefect.deployments.runner import RunnerDeployment
 
-    wait_for_prefect()
-    deployment = cast(RunnerDeployment, monthly.to_deployment(name=FLOW))
-    register([deployment])
-    serve_all(deployment)
+    served = start_serving(lambda: [cast(RunnerDeployment, monthly.to_deployment(name=FLOW))])
+    serve_all(*served)
 
 
 def main(argv: list[str] | None = None) -> None:  # pragma: no cover - thin command line

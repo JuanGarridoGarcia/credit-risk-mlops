@@ -315,7 +315,7 @@ def test_the_lgd_gets_the_terms_of_the_pd_and_the_same_models(
 # T16.11 (E-103): in ECS every service starts at once, and a worker or clock that failed
 # three starts in a row would never be started again.
 def test_a_process_that_serves_waits_for_the_prefect_server_with_a_limit(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setenv("PREFECT_API_URL", "http://prefect.local:4200/api/")
     asked: list[str] = []
@@ -357,11 +357,21 @@ def test_a_process_that_serves_waits_for_the_prefect_server_with_a_limit(
         server.server_close()
     assert not flows._answers(f"http://127.0.0.1:{server.server_port}/api/health")
     assert not flows._answers("not-an-address")
-    # Both processes that serve deployments wait first.
+    # Both processes that serve deployments start through the shared start (D-234), which
+    # waits for the server before it registers anything.
     for module in ("flows.py", "simulator/clock.py"):
         text = (Path(flows.__file__).parent / module).read_text()
         serve = text[text.index("def serve() -> None:") :]
-        assert "wait_for_prefect()" in serve.split("\ndef ")[0], module
+        assert "start_serving(" in serve.split("\ndef ")[0], module
+    order: list[str] = []
+    monkeypatch.setattr(flows, "wait_for_prefect", lambda: order.append("wait"))
+
+    def build() -> list[Any]:
+        order.append("build")
+        return []
+
+    flows.start_serving(build, tmp_path / "ready")
+    assert order == ["wait", "build"]
 
 
 class _Deployment:
@@ -407,6 +417,24 @@ def test_a_deployment_that_cannot_be_registered_leaves_no_ready_file(tmp_path: P
             ready,
         )  # fmt: skip
     assert not ready.exists()
+
+
+# T16.12
+def test_a_ready_file_left_by_an_earlier_start_is_gone_before_waiting(tmp_path: Path) -> None:
+    # In compose a restarted container keeps its /tmp (E-130).
+    ready = tmp_path / "ready"
+    ready.write_text("monthly/monthly\n")
+    applied: list[str] = []
+    seen: list[bool] = []
+    served = flows.start_serving(
+        lambda: [_Deployment("monthly", "monthly", applied)],
+        ready,
+        wait=lambda: seen.append(ready.exists()),
+    )
+    assert seen == [False]  # not healthy while it waits for the Prefect server
+    assert applied == ["monthly/monthly"]
+    assert [f"{d.flow_name}/{d.name}" for d in served] == applied
+    assert ready.read_text().split() == applied
 
 
 # T16.12

@@ -297,9 +297,9 @@ def serve() -> None:  # pragma: no cover - runs until stopped; covered by T17.8
     from prefect import serve as serve_all
     from prefect.deployments.runner import RunnerDeployment
 
-    flows.wait_for_prefect()  # in ECS the services start at once (E-103)
-    served = [cast(RunnerDeployment, d) for d in deployments()]
-    flows.register(served)  # its health check reads only the file this writes (D-222)
+    # It waits for the Prefect server (in ECS the services start at once, E-103); its
+    # health check reads only the file this writes (D-222, E-130).
+    served = flows.start_serving(lambda: [cast(RunnerDeployment, d) for d in deployments()])
     serve_all(*served)
 
 

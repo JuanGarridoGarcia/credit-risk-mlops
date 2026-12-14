@@ -241,6 +241,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-231](#d-231) | 2026-12-14 | F7c | The simulated world ends in its last month with new loans, 2018-12 | Active |
 | [D-232](#d-232) | 2026-12-14 | F7c | The clock records its own tasks and alerts its own failures, one alert per failure and none for a refusal | Active |
 | [D-233](#d-233) | 2026-12-14 | F7c | A bootstrap with a resample that has no value fails loudly | Active |
+| [D-234](#d-234) | 2026-12-14 | F7c | A process that serves deployments deletes its ready file first of all, through one shared start | Active |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -2793,6 +2794,17 @@ Date: 2026-12-14 · Step: F7c (audit of the code) · Status: Active (amends D-07
 - **Alternatives considered**: (B) leave it, documented as unreachable with the measurement of 3,655 values.
 - **Why**: chosen by Juan. What cannot happen must fail loudly if it does: the month fails with its alert instead of deciding on a thinner or empty interval.
 - **Consequences**: none on the months run so far. Polars still skips nulls in its means where that is meant (loans with no outcome yet); the rule covers numpy only.
+
+<a id="d-234"></a>
+### D-234 A process that serves deployments deletes its ready file first of all, through one shared start
+
+Date: 2026-12-14 · Step: F7c (audit of the code) · Status: Active (amends D-222)
+
+- **Context**: E-130. In compose a restarted container kept the ready file of its earlier start while it waited for the Prefect server.
+- **Decision**: (A) `flows.start_serving` deletes the file, waits for the server, builds and registers the deployments; the worker and the clock both start through it.
+- **Alternatives considered**: (B) leave it, documented as local only.
+- **Why**: chosen by Juan. A health check that says healthy before the process serves is the kind of state this audit looks for, and the two starts no longer repeat the same steps.
+- **Consequences**: none in ECS; in compose a restarted worker or clock is unhealthy until its deployments are registered again.
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle
