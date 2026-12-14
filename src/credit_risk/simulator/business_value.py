@@ -34,7 +34,7 @@ import math
 import re
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Final
@@ -144,9 +144,11 @@ def months_between(first: date, last: date) -> list[date]:
 # ---------------------------------------------------------------- what the system decided
 
 
-def decisions(conn: Connection[Any], months: Sequence[date]) -> pl.DataFrame:
-    """Every eligible 36 month loan of ``months``: its listing, its three scores, whether
-    the system bought it."""
+def decisions(
+    conn: Connection[Any], months: Sequence[date], term: int | None = TERM
+) -> pl.DataFrame:
+    """Every eligible loan of ``months`` of ``term`` months (of every term with ``None``):
+    its listing, its three scores, whether the system bought it."""
     rows = conn.execute(
         """
         SELECT b.month, b.loan_id, b.model, b.grade, b.random, l.int_rate, l.term,
@@ -157,10 +159,11 @@ def decisions(conn: Connection[Any], months: Sequence[date]) -> pl.DataFrame:
                          AND s.listed = b.month) AS bought
         FROM monitoring.business_scores AS b
         JOIN clean.listings AS l ON l.id = b.loan_id
-        WHERE b.month = ANY(%(months)s) AND l.term = %(term)s
+        WHERE b.month = ANY(%(months)s)
+          AND (%(term)s::integer IS NULL OR l.term = %(term)s::integer)
         ORDER BY b.month, b.loan_id
         """,
-        {"client": INVESTOR, "months": list(months), "term": TERM},
+        {"client": INVESTOR, "months": list(months), "term": term},
     ).fetchall()
     # The types are given, never guessed from the first rows (E-107).
     schema = {
@@ -263,19 +266,66 @@ def counts(loans: pl.DataFrame, cut: Mapping[str, Mapping[date, float]],
     return out
 
 
-def decide(
-    loans: pl.DataFrame,
-    system: Mapping[str, Mapping[date, float]],
-    cut: Mapping[str, Mapping[date, float]],
-    k: Mapping[date, int],
-) -> dict[str, list[int]]:
-    """The loans each investor buys with the thresholds of the measurement, decided on every
-    eligible loan as the system did, on the rounded scores. The thresholds the system stored
-    must first give back exactly what it bought, on the exact scores (T66.2)."""
-    scored = loans.select("id", "issue_d", pl.col(MODEL).alias("score"))
-    mine = loans.filter(pl.col("bought"))["id"].to_list()
+def check_purchases(conn: Connection[Any], months: Sequence[date]) -> None:
+    """The thresholds the system stored give back exactly what it bought, on the exact
+    scores of every eligible loan of each month, of both terms: the system buys among all
+    of them, the investors of the measurement among the 36 month loans (T66.2, T66.13)."""
+    every = decisions(conn, months, term=None)
+    if every.height == 0:
+        return
+    system, k = cuts(conn, every)
+    scored = every.select("id", "issue_d", pl.col(MODEL).alias("score"))
+    mine = every.filter(pl.col("bought"))["id"].to_list()
     if sorted(buy_by_threshold(scored, system[MODEL], k)["id"].to_list()) != sorted(mine):
         raise ValueError("the thresholds of the system do not give back what it bought")
+
+
+@dataclass(frozen=True)
+class Decided:
+    """The 36 month loans of some months, the thresholds the measurement buys with and K:
+    everything the measurement needs before it reads an outcome."""
+
+    loans: pl.DataFrame
+    cut: Cuts
+    k: dict[date, int]
+
+
+def prepare(
+    conn: Connection[Any], months: Sequence[date], photo: float, lists: Path = LISTS
+) -> Decided | None:
+    """Every check that needs no outcome, for ``months``: the purchases of the system, the
+    scores of the month before against the photo, the thresholds at 1.4 x K (T66.14)."""
+    loans = decisions(conn, months)
+    if loans.height == 0:
+        return None
+    _, k = cuts(conn, loans)
+    cut = aimed(conn, loans, photo, lists)
+    check_purchases(conn, months)
+    return Decided(loans, cut, k)
+
+
+def checks(
+    conn: Connection[Any],
+    window: Sequence[date],
+    later: Sequence[date],
+    photo: float,
+    lists: Path = LISTS,
+) -> tuple[Decided, Decided | None, Any]:
+    """Every check of the measurement, for the holdout and the months after it, before any
+    outcome is read: they fail here or not at all (T66.14)."""
+    found = prepare(conn, window, photo, lists)
+    missing = [m for m in window if found is None or m not in found.k]
+    if found is None or missing:
+        raise ValueError(f"the system has no thresholds for {missing}")
+    after = prepare(conn, later, photo, lists) if later else None
+    return found, after, shortfall(counts(found.loans, found.cut, found.k), found.k)
+
+
+def decide(
+    loans: pl.DataFrame, cut: Mapping[str, Mapping[date, float]], k: Mapping[date, int]
+) -> dict[str, list[int]]:
+    """The loans each investor buys with the thresholds of the measurement, decided on every
+    eligible 36 month loan as the system did, on the rounded scores."""
     out = {}
     for name in (MODEL, GRADE, RANDOM):
         scored = rounded(loans).select("id", "issue_d", pl.col(name).alias("score"))
@@ -351,13 +401,8 @@ def measure(
     the holdout of D-305; the tests give the months of a made-up system. ``photo`` is the
     aim the system stored its thresholds at (T66.10)."""
     window = tuple(window)
-    loans = decisions(conn, window)
-    system, k = cuts(conn, loans)
-    missing = [m for m in window if m not in k]
-    if missing:
-        raise ValueError(f"the system has no thresholds for {missing}")
-    cut = aimed(conn, loans, photo, lists)
-    check = shortfall(counts(loans, cut, k), k)
+    found, after, check = checks(conn, window, later, photo, lists)
+    loans, cut, k = found.loans, found.cut, found.k
     result: dict[str, Any] = {
         "schema": SCHEMA,
         "aim": {"measured": AIM, "photo": photo},
@@ -372,7 +417,7 @@ def measure(
     unresolved = loans.height - known.height
     market = Market(known.select("id", "issue_d", MODEL, GRADE, RANDOM, ORACLE), flows,
                     window, k)  # fmt: skip
-    decided = decide(loans, system, cut, k)
+    decided = decide(loans, cut, k)
     bought = {name: market.holding(ids, name) for name, ids in decided.items()}
     bought[ORACLE] = oracle(market.scored(ORACLE), window, k)
     investors = {name: asdict(market.investor(name, b)) for name, b in bought.items()}
@@ -400,33 +445,27 @@ def measure(
         "by_month": {n: {m.isoformat(): v for m, v in r.items()} for n, r in by_month.items()},
         "k": {m.isoformat(): v for m, v in k.items()},
         "loans": {"eligible": loans.height, "unresolved": unresolved, "note": NOTE},
-        "later": observed(conn, prepared, later, photo, lists) if later else {},
+        "later": observed(prepared, after, later),
         "resamples": resamples,
         "seed": seed,
     }
 
 
 def observed(
-    conn: Connection[Any],
-    prepared: pl.LazyFrame,
-    months: Sequence[date],
-    photo: float = AIM,
-    lists: Path = LISTS,
+    prepared: pl.LazyFrame, after: Decided | None, months: Sequence[date]
 ) -> dict[str, Any]:
     """The months after the holdout, each on its own, with what the final file knows:
     loans still running at the snapshot are left out, and counted (D-305). The same
-    thresholds as the holdout's (D-318)."""
-    loans = decisions(conn, months)
-    if loans.height == 0:
+    thresholds as the holdout's (D-318), checked before any outcome was read."""
+    if after is None:
         return {}
-    system, k = cuts(conn, loans)
-    cut = aimed(conn, loans, photo, lists)
+    loans, cut, k = after.loans, after.cut, after.k
     known, flows = note_frame(rounded(loans), final_outcomes(prepared, loans["id"].to_list()))
     found = [m for m in months if m in k]
     market = Market(known.select("id", "issue_d", MODEL, GRADE, RANDOM, ORACLE), flows,
                     found, k)  # fmt: skip
     out: dict[str, Any] = {}
-    for name, ids in decide(loans, system, cut, k).items():
+    for name, ids in decide(loans, cut, k).items():
         rates = market.by_month(market.holding(ids, name))
         out[name] = {m.isoformat(): v for m, v in rates.items()}
     left = loans.group_by("issue_d").len().join(known.group_by("issue_d").len(), on="issue_d",
@@ -535,8 +574,20 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - thin comma
     parser.add_argument("--resamples", type=int, default=RESAMPLES)
     parser.add_argument("--photo-version", default="", help="the photo measured (D-315)")
     parser.add_argument("--photo-commit", default="", help="refused before the new rule")
+    parser.add_argument("--checks-only", action="store_true",
+                        help="every check, no outcome read, nothing written (T66.14)")  # fmt: skip
     args = parser.parse_args(argv)
     logs.setup()
+    if args.checks_only:
+        photo = photo_aim(args.photo_commit) if args.photo_commit else AIM
+        later = months_between(LATER_FIRST, LATER_LAST)
+        with psycopg.connect(Settings().postgres_conninfo()) as conn:
+            found, after, check = checks(conn, WINDOW, later, photo)
+        log.info("business value: checks passed up to the outcomes; photo aim %s; shortfall %s;"
+                 " holdout %d loans, later %d loans", photo,
+                 json.dumps(_clean(asdict(check))), found.loans.height,
+                 0 if after is None else after.loans.height)  # fmt: skip
+        return 0 if check.passed else 1
     if args.out.exists():
         raise AlreadyMeasuredError(f"{args.out} exists: the measurement runs once (D-305)")
     photo = AIM

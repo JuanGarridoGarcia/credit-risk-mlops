@@ -162,16 +162,13 @@ def test_the_measurement_decides_on_scores_rounded_to_5_decimals() -> None:
     })}  # fmt: skip
     cut = bv.remeasured(before, {m: _kept(before[m], 2, 1.0)}, photo=1.0)
     assert (cut["model"][m], cut["grade"][m], cut["random"][m]) == (0.3, v, 0.7)
-    # The month, with the photo's exact scores; the system bought 10 and 12 with its own.
+    # The month, with the photo's exact scores (what the system bought is checked in T66.13).
     loans = pl.DataFrame({
         "issue_d": [m] * 4, "id": [10, 11, 12, 13],
         "model": [0.3 - 3e-6, 0.25, 0.5, 0.29], "grade": [v, v - 1e-10, 0.01, 0.02],
         "random": [0.1, 0.2, 0.69999, 0.95], "bought": [True, False, True, False],
     })  # fmt: skip
-    bought = bv.decide(loans, {"model": {m: 0.29}}, cut, {m: 2})
+    bought = bv.decide(loans, cut, {m: 2})
     assert bought["grade"] == [10, 11]  # the sub-grade of the cut, whatever its 10th decimal
     assert bought["model"] == [10, 12]  # 3e-6 below the threshold ties with it, and is bought
     assert bought["random"] == [13]  # 1e-5 below still does not pass
-    # What the system bought is still checked on the exact scores.
-    with pytest.raises(ValueError, match="do not give back"):
-        bv.decide(loans, {"model": {m: 0.3}}, cut, {m: 2})
