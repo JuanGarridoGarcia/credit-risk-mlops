@@ -136,6 +136,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-126](#e-126) | 2026-12-14 | F7c | A task whose process was killed left no trace: no failed row, no alert, 0 failed attempts in Grafana | Major |
 | [E-127](#e-127) | 2026-12-14 | F7c | The clock's own tasks, publish and invest, left no row and no alert when they failed | Major |
 | [E-128](#e-128) | 2026-12-14 | F7c | Past the end of the source, the clock failed with a cryptic FileNotFoundError at every click | Minor |
+| [E-129](#e-129) | 2026-12-14 | F7c | Three bootstraps dropped a resample with no value in silence, which could narrow or empty an interval without a word | Minor (latent) |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1429,6 +1430,16 @@ Date: 2026-12-14 · Step: F7c (local rehearsal of a demo, family "real data shap
 - **Cause**: the clock had no last month. The source holds listings up to 2018-12 and outcomes up to its snapshot, 2019-03; past it `publish` wrote nothing and still ended well, and the investor found no file. The months 2019-01 to 2019-03 had never been run (the exam of the thresholds stopped in 2018-12).
 - **Fix**: the world ends in its last month with new loans, read from the source (2018-12 for the real one). An advance past it, or a replay asked to reach past it, refuses at once with a clear message, before anything is published (D-231).
 - **Prevention**: T17.11.
+
+<a id="e-129"></a>
+### E-129 Three bootstraps dropped a resample with no value in silence
+
+Date: 2026-12-14 · Step: F7c (audit of the code, family "silent failures") · Severity: minor (latent: never happened)
+
+- **Symptom**: none seen. Reading the code: the paired bootstrap and the interval of one metric (`credit_risk.compare`) and the interval of the corrections of the buy rule (`credit_risk.value`, D-309) took their percentiles with `np.nanpercentile`. A resample where the metric has no value (an AUC with no default, a share of nothing owed) was dropped without a word: the interval would rest on fewer resamples, and with all of them NaN it would be NaN, so every comparison would read "not better" and "not worse".
+- **Cause**: `nanpercentile` was chosen as a safe default. The callers prevent the case by design (resamples keep the number of defaults, segments are merged up to 50 events, monitoring computes an AUC only with both outcomes, every real loan owes interest), so it hid nothing so far: the 3,655 metrics and intervals of the local rehearsal in MLflow (2014 to 2019) hold no NaN.
+- **Fix**: one function, `compare.percentiles`, takes the percentiles of every bootstrap and raises `BootstrapError` naming the quantity and how many resamples gave no value. A month that met it would fail with its `flow_failed` alert instead of deciding on a thinner interval (D-233).
+- **Prevention**: T9.5 (the three bootstraps with a real case each) and T9.6 (no module of the package calls a numpy function that drops NaN).
 
 <a id="e-200"></a>
 ### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it

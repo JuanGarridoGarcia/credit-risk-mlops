@@ -106,7 +106,7 @@ Changing what an approved test checks needs Juan's approval again. B6 fails if a
 | T6 Features | F2, step 2.4 | 8 | 2026-11-23 | [technical.md, step 2.4](technical.md#step-24-features) |
 | T7 Training | F3, second pull request (T7.6 from the audit F7c) | 6 | 2026-11-24 (T7.6 on 2026-12-14) | [technical.md, F3](technical.md#second-pull-request-training) |
 | T8 Tracking | F3, second pull request (T8.5 from the first runs in AWS) | 5 | 2026-11-24 | [technical.md, F3](technical.md#second-pull-request-training) |
-| T9 Model comparison | F3, second pull request | 4 | 2026-11-24 (T9.3 margin case added the same day) | [technical.md, F3](technical.md#second-pull-request-training) |
+| T9 Model comparison | F3, second pull request (T9.5 and T9.6 from the audit F7c) | 6 | 2026-11-24 (T9.3 margin case added the same day; T9.5, T9.6 on 2026-12-14) | [technical.md, F3](technical.md#second-pull-request-training) |
 | T10 Behaviour | F3, second pull request | 6 | 2026-11-24 (T10.4 changed in the third pull request) | [technical.md, F3](technical.md#second-pull-request-training) |
 | T11 Registry | F3, second pull request | 5 | 2026-11-24 | [technical.md, F3](technical.md#second-pull-request-training) |
 | T12 LGD | F3, second pull request | 8 | 2026-11-24 (T12.6 changed and T12.7 added the same day, D-094; T12.8 added 2026-11-26 after E-065) | [technical.md, F3](technical.md#second-pull-request-training) |
@@ -154,7 +154,7 @@ Changing what an approved test checks needs Juan's approval again. B6 fails if a
 | T66 The single measurement | F7b, pull request 2 (T66.7 from the second build of the photo, T66.8 to T66.15 from its first measurements, D-318, E-205 to E-207) | 14 | 2026-12-10 | [business_value.md](business_value.md) |
 | T67 The workflow of the single measurement | F7b, pull request 3 | 4 | 2026-12-10 | [decisions.md, D-315](decisions.md#d-315) |
 | T68 The fingerprint of the decisions | F7b, pull request 4 | 4 | 2026-12-12 | [decisions.md, D-316](decisions.md#d-316) |
-| **Total** | | **354** | | |
+| **Total** | | **356** | | |
 
 ## B Foundations
 
@@ -325,6 +325,8 @@ F3, second pull request (D-068, D-075, D-080, D-081, D-093).
 | T9.2 | The choice rule (D-068): LightGBM is chosen only if its interval against the logistic regression lies entirely above zero; if it touches zero the logistic regression wins, even with a higher mean AUC | `tests/unit/test_compare.py::test_lightgbm_needs_its_interval_above_zero_to_be_chosen` | Unit | CI, image |
 | T9.3 | The segments (D-081): F and G merged, covered terms only, quarters of validation; a segment with 49 defaults is merged with its neighbour and one with 50 is not; a model better overall but clearly worse in grade A fails; a tie in a segment passes; clearly worse but within the margin of D-093 passes (case added 2026-11-24, approved by Juan) | `tests/unit/test_compare.py::test_segments_merge_f_and_g_and_small_groups`<br>`tests/unit/test_compare.py::test_a_model_clearly_worse_in_one_segment_fails`<br>`tests/unit/test_compare.py::test_clearly_worse_within_the_margin_passes` | Unit | CI, image |
 | T9.4 | The signs (D-080): the nine coefficients of the logistic regression have the expected sign, and made-up data where a higher `int_rate` lowers risk make the check fail; LightGBM is trained with exactly the fixed list of constraints, logged in the run | `tests/unit/test_model.py::test_the_logistic_regression_keeps_the_signs_of_d080`<br>`tests/unit/test_model.py::test_lightgbm_is_trained_with_exactly_the_fixed_constraints` | Unit | CI, image |
+| T9.5 | A resample with no value fails loudly (D-233): 20 loans with 1 default compared without stratification (some resamples hold no default, so no AUC) raise `BootstrapError` naming the metric and the count, and with stratification the same loans pass; the interval of a model on loans with no default raises; the corrections of the buy rule with a loan that owes no interest raise | `tests/unit/test_compare.py::test_a_resample_with_no_value_fails_loudly` | Unit | CI, image |
+| T9.6 | Read from the code itself, so it holds for code written later: no module of the package calls a numpy function that drops NaN (`np.nanpercentile`, `np.nanmean` and their kin); the whole package is read (at least 50 modules) and the rule catches such a call | `tests/unit/test_compare.py::test_no_module_drops_nan_in_silence`<br>`tests/unit/test_compare.py::test_the_rule_catches_a_call_that_drops_nan` | Unit | CI, image |
 
 ## T10 Behaviour
 
@@ -1081,3 +1083,4 @@ F7b, pull request 4 (D-316). Before measuring, the workflow `business-value` com
 | 2026-12-14 | T16.14, T30.4, T31.1 | New: T16.14 (a task whose process is killed is counted failed and alerted once), T30.4 (the kinds of alert of the code and of the database are the same). Changed: T31.1 also checks that no row is left running and each has a beat. What T31.1 checked before is unchanged | A killed process left no trace ([E-126](errors.md#e-126)); [D-230](decisions.md#d-230). Approved by Juan |
 | 2026-12-14 | T17.11 | New: the simulated world ends in its last month with new loans; past it the clock refuses before publishing anything | Past the end of the source the clock failed with a cryptic error ([E-128](errors.md#e-128)); [D-231](decisions.md#d-231). Approved by Juan |
 | 2026-12-14 | T17.7, T31.1, T17.10, T17.11 | Changed: T17.7 expects one `flow_failed` per failure, two in the story (the monthly flow's and the advance's for the investor); T31.1 also expects the rows of `publish` and `invest` with the flow `advance`, and the failed attempts of the investor; T17.10 and T17.11 check that a refusal writes no alert. What they checked before is unchanged | The clock's own tasks left no row and no alert ([E-127](errors.md#e-127)); [D-232](decisions.md#d-232). Approved by Juan |
+| 2026-12-14 | T9.5, T9.6 | New: a bootstrap with a resample that has no value fails loudly, and no module drops NaN in silence. Both fail on the code before the fix | Audit F7c, family "silent failures"; [E-129](errors.md#e-129), [D-233](decisions.md#d-233). Approved by Juan |

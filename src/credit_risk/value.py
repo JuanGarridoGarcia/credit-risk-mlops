@@ -24,6 +24,7 @@ import numpy.typing as npt
 import polars as pl
 
 from credit_risk.business import NOTE, scheduled_interest
+from credit_risk.compare import percentiles
 from credit_risk.validation.contract import CHARGE_OFF_LAG_MONTHS
 
 #: The reference portfolio of the headline, in dollars (D-301).
@@ -534,7 +535,7 @@ def _share(collected: Array, owed: Array, rng: np.random.Generator, resamples: i
         picks = rng.integers(0, n, n)
         total = owed[picks].sum()
         draws[r] = collected[picks].sum() / total if total else math.nan
-    low, high = (float(q) for q in np.nanpercentile(draws, [2.5, 97.5]))
+    low, high = percentiles(draws, [2.5, 97.5], "a share of interest")
     return Share(value, low, high, n)
 
 

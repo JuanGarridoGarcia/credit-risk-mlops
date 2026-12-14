@@ -240,6 +240,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-230](#d-230) | 2026-12-14 | F7c | A task writes its row when it starts and beats every minute; a silent running row is a task that died, alerted once | Active |
 | [D-231](#d-231) | 2026-12-14 | F7c | The simulated world ends in its last month with new loans, 2018-12 | Active |
 | [D-232](#d-232) | 2026-12-14 | F7c | The clock records its own tasks and alerts its own failures, one alert per failure and none for a refusal | Active |
+| [D-233](#d-233) | 2026-12-14 | F7c | A bootstrap with a resample that has no value fails loudly | Active |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -2781,6 +2782,17 @@ Date: 2026-12-14 · Step: F7c (audit of the code) · Status: Active (extends D-1
 - **Alternatives considered**: (B) only the alert, with no rows: simpler, but Grafana would still not show the investor nor its time; (C) leave it: a failure of the investor seen only in Prefect.
 - **Why**: chosen by Juan: it reuses the record with the beat, and shows in Grafana the longest task of a month that does not retrain.
 - **Consequences**: `ops.task_runs` holds rows of two flows; the panels that count months read the task `load`, so they do not change.
+
+<a id="d-233"></a>
+### D-233 A bootstrap with a resample that has no value fails loudly
+
+Date: 2026-12-14 · Step: F7c (audit of the code) · Status: Active (amends D-075 and D-309)
+
+- **Context**: E-129. Three bootstraps dropped NaN resamples in silence; the callers prevent them by design, so one would be a bug of ours.
+- **Decision**: (A) `compare.percentiles` raises `BootstrapError` when any resample has no value; the paired bootstrap, the interval of one metric and the corrections of the buy rule all use it. No module of the package calls a numpy function that drops NaN (T9.6).
+- **Alternatives considered**: (B) leave it, documented as unreachable with the measurement of 3,655 values.
+- **Why**: chosen by Juan. What cannot happen must fail loudly if it does: the month fails with its alert instead of deciding on a thinner or empty interval.
+- **Consequences**: none on the months run so far. Polars still skips nulls in its means where that is meant (loans with no outcome yet); the rule covers numpy only.
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle
