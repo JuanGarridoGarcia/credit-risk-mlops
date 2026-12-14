@@ -94,18 +94,18 @@ def test_the_thresholds_are_recomputed_at_the_aim_only_from_scores_that_give_bac
     assert value.AIM == 1.4
     for m in (m1, m2):
         for name in ("model", "grade", "random"):
-            values = before[m][name].drop_nulls().to_numpy()
+            values = before[m][name].drop_nulls().round(5).to_numpy()
             assert cut[name][m] == value.threshold(values, k[m], 1.4), (m, name)
             assert cut[name][m] < kept[m][name][0], "aimed lower than the K-th best"
     # A system built at 1.4 is checked at 1.4, and gives the same thresholds.
     assert bv.remeasured(before, {m: _kept(before[m], k[m], 1.4) for m in (m1, m2)},
                          photo=1.4) == cut  # fmt: skip
-    # Compared to 9 decimals, as the fingerprint (E-205): the models of the photo and of the
-    # rehearsal were trained on other machines. The 12th decimal passes, the 8th does not.
-    assert pair_change.DECIMALS == 9
-    close = {**kept, m2: {**kept[m2], "grade": (kept[m2]["grade"][0] + 1e-12, 7, 40)}}
+    # Compared to 5 decimals (E-205, E-206): the models of the photo and of the rehearsal
+    # were trained on other machines. The 7th decimal passes, the 4th does not.
+    assert pair_change.DECIMALS == 5
+    close = {**kept, m2: {**kept[m2], "grade": (kept[m2]["grade"][0] + 1e-7, 7, 40)}}
     assert bv.remeasured(before, close, photo=1.0) == cut
-    wrong = {**kept, m2: {**kept[m2], "grade": (kept[m2]["grade"][0] + 1e-8, 7, 40)}}
+    wrong = {**kept, m2: {**kept[m2], "grade": (kept[m2]["grade"][0] + 1e-4, 7, 40)}}
     with pytest.raises(pair_change.PairChangeError, match="give back"):
         bv.remeasured(before, wrong, photo=1.0)
     fewer = {**kept, m1: {**kept[m1], "model": (kept[m1]["model"][0], 10, 41)}}
@@ -152,27 +152,26 @@ def test_the_files_of_the_months_whose_pair_changed_hold_decisions_that_give_bac
 
 
 # T66.12
-def test_a_loan_on_the_edge_of_a_threshold_taken_from_a_file_stops_the_measurement() -> None:
-    assert pair_change.EDGE == 1e-9
-    m1, m2 = date(2015, 2, 1), date(2015, 3, 1)
-    cut = {name: {m1: 0.1, m2: 0.2} for name in ("model", "grade", "random")}
-    cut["random"] = {m1: 0.5, m2: 0.5}
-
-    def loans(model_in_m2: float) -> pl.DataFrame:
-        return pl.DataFrame({
-            "issue_d": [m1, m1, m2, m2], "id": [1, 2, 3, 4],
-            "model": [0.1 + 1e-10, 0.3, model_in_m2, 0.4],
-            "grade": [0.05, 0.3, 0.2 + 2e-9, None], "random": [0.2, 0.9, 0.3, 0.7],
-        })  # fmt: skip
-
-    # m1 is on the edge, but its threshold came from the photo itself: exact, not checked.
-    bv.off_the_edge(loans(0.25), cut, [m2])
-    # 2e-9 away is off the edge; 5e-10 away, in a month taken from a file, stops it.
-    bv.off_the_edge(loans(0.2 + 2e-9), cut, [m2])
-    with pytest.raises(pair_change.PairChangeError, match="2015-03 model"):
-        bv.off_the_edge(loans(0.2 - 5e-10), cut, [m2])
-    with pytest.raises(pair_change.PairChangeError, match="2015-02 model"):
-        bv.off_the_edge(loans(0.25), cut, [m1, m2])
-    # An infinite threshold (everything or nothing passes) has no edge.
-    infinite = {name: {m2: float("inf")} for name in ("model", "grade", "random")}
-    bv.off_the_edge(loans(0.2), infinite, [m2])
+def test_the_measurement_decides_on_scores_rounded_to_5_decimals() -> None:
+    m, v = date(2015, 3, 1), 0.07237
+    # The month before, as a file of the rehearsal gives it: the value of a sub-grade off by
+    # 1e-10 from the photo's (E-206). K = 2, so the threshold is the 3rd best (1.4 x 2).
+    before = {m: pl.DataFrame({
+        "id": [1, 2, 3, 4, 5], "model": [0.5, 0.4, 0.3, 0.2, 0.1],
+        "grade": [v + 1e-10] * 3 + [0.01, 0.02], "random": [0.9, 0.8, 0.7, 0.6, 0.5],
+    })}  # fmt: skip
+    cut = bv.remeasured(before, {m: _kept(before[m], 2, 1.0)}, photo=1.0)
+    assert (cut["model"][m], cut["grade"][m], cut["random"][m]) == (0.3, v, 0.7)
+    # The month, with the photo's exact scores; the system bought 10 and 12 with its own.
+    loans = pl.DataFrame({
+        "issue_d": [m] * 4, "id": [10, 11, 12, 13],
+        "model": [0.3 - 3e-6, 0.25, 0.5, 0.29], "grade": [v, v - 1e-10, 0.01, 0.02],
+        "random": [0.1, 0.2, 0.69999, 0.95], "bought": [True, False, True, False],
+    })  # fmt: skip
+    bought = bv.decide(loans, {"model": {m: 0.29}}, cut, {m: 2})
+    assert bought["grade"] == [10, 11]  # the sub-grade of the cut, whatever its 10th decimal
+    assert bought["model"] == [10, 12]  # 3e-6 below the threshold ties with it, and is bought
+    assert bought["random"] == [13]  # 1e-5 below still does not pass
+    # What the system bought is still checked on the exact scores.
+    with pytest.raises(ValueError, match="do not give back"):
+        bv.decide(loans, {"model": {m: 0.3}}, cut, {m: 2})

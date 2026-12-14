@@ -124,7 +124,8 @@ def test_the_scores_of_the_month_before_come_from_the_system_or_from_the_file_of
     got = business_value.scores_before(bdb, SAME, OLD, lists)
     assert got.sort("id").equals(first.sort("id"))
     cut = business_value.aimed(bdb, _loans(SAME, OLD), photo=1.0, lists=lists)
-    assert cut["model"][SAME] == value.threshold(first["model"].to_numpy(), K, value.AIM)
+    # The measurement decides on scores rounded to 5 decimals (E-206).
+    assert cut["model"][SAME] == value.threshold(first["model"].round(5).to_numpy(), K, value.AIM)
 
     # The pair changed and there is no file: the measurement stops before any outcome.
     with pytest.raises(pair_change.PairChangeError, match="no "):
@@ -142,7 +143,7 @@ def test_the_scores_of_the_month_before_come_from_the_system_or_from_the_file_of
     _file(lists, CHANGED, NEW, rescored)
     cut = business_value.aimed(bdb, _loans(CHANGED, NEW), photo=1.0, lists=lists)
     for investor in ("model", "grade", "random"):
-        values = rescored[investor].to_numpy()
+        values = rescored[investor].round(5).to_numpy()
         assert cut[investor][CHANGED] == value.threshold(values, K, value.AIM), investor
 
     # A file of another pair, or one holding more than decisions, is refused.

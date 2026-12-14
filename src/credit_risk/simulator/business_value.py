@@ -210,6 +210,12 @@ def scores_before(
     return pair_change.read(month, pair, lists)
 
 
+def rounded(loans: pl.DataFrame) -> pl.DataFrame:
+    """The scores of the three investors rounded to ``DECIMALS``: the measurement decides
+    on these (E-206, T66.12)."""
+    return loans.with_columns(pl.col(n).round(pair_change.DECIMALS) for n in (MODEL, GRADE, RANDOM))
+
+
 def remeasured(
     before: Mapping[date, pl.DataFrame],
     kept: Mapping[date, Mapping[str, tuple[float, int, int]]],
@@ -228,7 +234,7 @@ def remeasured(
                 " the system stored"
             )
         for name in out:
-            values = scores[name].drop_nulls().to_numpy().astype(np.float64)
+            values = rounded(scores)[name].drop_nulls().to_numpy().astype(np.float64)
             out[name][month] = threshold(values, kept[month][name][1], aim)
     return out
 
@@ -236,42 +242,21 @@ def remeasured(
 def aimed(conn: Connection[Any], loans: pl.DataFrame, photo: float, lists: Path = LISTS) -> Cuts:
     """The thresholds the measurement buys with, for every month of ``loans`` (D-318)."""
     pairs = loans.select("issue_d", "pd_version", "lgd_version", "rule_version").unique()
-    before, kept, from_files = {}, {}, []
+    before, kept = {}, {}
     for month, pd_v, lgd_v, rule_v in pairs.iter_rows():
         pair = (str(pd_v), str(lgd_v), str(rule_v))
         before[month] = scores_before(conn, month, pair, lists)
         kept[month] = pair_change.stored(conn, month, pair)
-        if pair_change.pair_of(conn, previous(month)) != pair:
-            from_files.append(month)
-    cut = remeasured(before, kept, photo)
-    off_the_edge(loans, cut, from_files)
-    return cut
-
-
-def off_the_edge(loans: pl.DataFrame, cut: Mapping[str, Mapping[date, float]],
-                 months: Sequence[date]) -> None:  # fmt: skip
-    """Stop when a loan of a month whose threshold came from a file of the rehearsal is
-    closer to it than ``EDGE``: there a difference past the ninth decimal could change a
-    purchase (E-205, T66.12)."""
-    close = []
-    for month in sorted(months):
-        of_month = loans.filter(pl.col("issue_d") == month)
-        for name in (MODEL, GRADE, RANDOM):
-            line = cut[name][month]
-            scores = of_month[name].drop_nulls().to_numpy().astype(np.float64)
-            if math.isfinite(line) and np.any(np.abs(scores - line) < pair_change.EDGE):
-                close.append(f"{month:%Y-%m} {name}")
-    if close:
-        raise PairChangeError(f"loans on the edge of a threshold taken from a file: {close}")
+    return remeasured(before, kept, photo)
 
 
 def counts(loans: pl.DataFrame, cut: Mapping[str, Mapping[date, float]],
            k: Mapping[date, int]) -> dict[str, dict[date, int]]:  # fmt: skip
     """Notes each investor buys each month with the thresholds of the measurement, from
-    counts only."""
+    counts only, on the rounded scores."""
     out = {}
     for name in (MODEL, GRADE, RANDOM):
-        scored = loans.select("id", "issue_d", pl.col(name).alias("score"))
+        scored = rounded(loans).select("id", "issue_d", pl.col(name).alias("score"))
         out[name] = dict(
             buy_by_threshold(scored, cut[name], k).group_by("issue_d").len().iter_rows()
         )
@@ -285,15 +270,15 @@ def decide(
     k: Mapping[date, int],
 ) -> dict[str, list[int]]:
     """The loans each investor buys with the thresholds of the measurement, decided on every
-    eligible loan as the system did. The thresholds the system stored must first give back
-    exactly what it bought (T66.2)."""
+    eligible loan as the system did, on the rounded scores. The thresholds the system stored
+    must first give back exactly what it bought, on the exact scores (T66.2)."""
     scored = loans.select("id", "issue_d", pl.col(MODEL).alias("score"))
     mine = loans.filter(pl.col("bought"))["id"].to_list()
     if sorted(buy_by_threshold(scored, system[MODEL], k)["id"].to_list()) != sorted(mine):
         raise ValueError("the thresholds of the system do not give back what it bought")
     out = {}
     for name in (MODEL, GRADE, RANDOM):
-        scored = loans.select("id", "issue_d", pl.col(name).alias("score"))
+        scored = rounded(loans).select("id", "issue_d", pl.col(name).alias("score"))
         out[name] = buy_by_threshold(scored, cut[name], k)["id"].to_list()
     return out
 
@@ -383,7 +368,7 @@ def measure(
     if not check.passed:
         log.warning("the shortfall check failed (D-310): no return is measured")
         return {**result, "status": "shortfall_failed"}
-    known, flows = note_frame(loans, final_outcomes(prepared, loans["id"].to_list()))
+    known, flows = note_frame(rounded(loans), final_outcomes(prepared, loans["id"].to_list()))
     unresolved = loans.height - known.height
     market = Market(known.select("id", "issue_d", MODEL, GRADE, RANDOM, ORACLE), flows,
                     window, k)  # fmt: skip
@@ -436,7 +421,7 @@ def observed(
         return {}
     system, k = cuts(conn, loans)
     cut = aimed(conn, loans, photo, lists)
-    known, flows = note_frame(loans, final_outcomes(prepared, loans["id"].to_list()))
+    known, flows = note_frame(rounded(loans), final_outcomes(prepared, loans["id"].to_list()))
     found = [m for m in months if m in k]
     market = Market(known.select("id", "issue_d", MODEL, GRADE, RANDOM, ORACLE), flows,
                     found, k)  # fmt: skip

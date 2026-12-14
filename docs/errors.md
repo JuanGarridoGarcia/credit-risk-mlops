@@ -129,6 +129,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-203](#e-203) | 2026-12-13 | F7b | The shortfall check failed on the golden photo: the volume of each month changes too much for the threshold of the month before | Major |
 | [E-204](#e-204) | 2026-12-13 | F7b | The aim times K was rounded up after a floating point error: 1.1 x 50 gave the 56th best score, not the 55th | Minor |
 | [E-205](#e-205) | 2026-12-13 | F7b | The files of the rehearsal did not give back the photo's thresholds bit for bit: models trained on other machines | Minor |
+| [E-206](#e-206) | 2026-12-14 | F7b | The guard of the edge stopped the measurement on the grade investor, whose score takes one value per sub-grade | Minor |
 
 ## Errors
 
@@ -1343,4 +1344,14 @@ Date: 2026-12-13 · Step: F7b · Severity: minor (it stopped the measurement bef
 - **Symptom**: the run 49180740289 of `business-value`, after #75, restored the photo and matched the fingerprint in all 57 months, then stopped: "2015-02-01: the scores of the month before do not give back the threshold the system stored".
 - **Cause**: 2015-02 is the first month whose pair changed, so its scores come from a file of the local rehearsal (D-318). The fingerprint compares floats rounded to 9 decimals, and there the pair, K, the eligible loans and the threshold are identical; so the difference is past the ninth decimal. The models of the photo were trained in AWS and those of the rehearsal on the cloud machine, and LightGBM can differ in the last digits from one CPU to another, as D-316 already warned. The check of T66.8 asked for equality bit for bit between two machines, which cannot be promised. The months whose scores come from the photo itself were not affected.
 - **Fix**: the check compares the threshold to 9 decimals, the precision at which the fingerprint declared the photo identical to the rehearsal, and the eligible count exactly. A guard stops the measurement when a loan of a month whose threshold came from a file is within 1e-9 of it, twice the most two values equal to 9 decimals can differ, so no purchase can change side (T66.12).
-- **Prevention**: a check between two machines is written at the precision their agreement was shown at (the fingerprint), never bit for bit.
+- **Prevention**: a check between two machines is written at the precision their agreement was shown at (the fingerprint), never bit for bit. The guard of the edge was replaced the next day by rounding every score to 5 decimals (E-206).
+
+<a id="e-206"></a>
+### E-206 The guard of the edge stopped the measurement on the grade investor, whose score takes one value per sub-grade
+
+Date: 2026-12-14 · Step: F7b · Severity: minor (it stopped the measurement before any outcome was read; the run does not count)
+
+- **Symptom**: the run 49186363471, after #77, stopped: "loans on the edge of a threshold taken from a file: ['2015-02 grade', '2015-08 grade']".
+- **Cause**: the score of the grade investor uses the PD and LGD of the grade only, so it takes about 37 values, one per sub-grade (1,733 loans share one value in 2015-01). Its threshold always sits on a value shared by hundreds of loans of the month. The guard (E-205) did its job: a difference at the twelfth decimal between the file and the photo could have left a whole sub-grade out. It was designed with continuous scores in mind, like the model's.
+- **Fix**: Juan: no decision of money turns on the ninth decimal. The measurement rounds every score and threshold of the three investors to 5 decimals and decides on them (`pair_change.DECIMALS`); the check against the photo compares to 5 decimals; the guard is removed. A sub-grade gets the same value in the file and in the photo, and its ties are bought (at or above the threshold) as the system does. A few model and random loans less than 0.00001 below a threshold now tie with it, the same rule for the three investors. What the system bought is still checked on the exact scores.
+- **Prevention**: before writing a check on scores, look at how they are distributed: some are discrete.
