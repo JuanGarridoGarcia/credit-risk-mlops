@@ -454,7 +454,8 @@ def watch(
     it ended well, ``running`` when the time is up and it still moves, so the next job of
     the workflow watches on. ``SessionError`` when it ended badly, ECS does not know it,
     it wrote nothing for longer than ``quiet_limit`` allows, or AWS kept failing: then
-    the workflow destroys everything."""
+    the workflow destroys everything. Every new line of the build is copied to stderr, so
+    the log of the job shows which month the build lives (E-115)."""
     end = clock() + minutes * 60
     last_ms: int | None = None
     last_line = ""
@@ -471,6 +472,9 @@ def watch(
         since = last_ms if last_ms is not None else _ms(task.get("startedAt") or task["createdAt"])
         for moment, line in _retry(partial(progress, logs, since), clock, sleep):
             if moment >= since:
+                if last_ms is None or moment > last_ms:
+                    # Each new line reaches the log of the job (E-115); stdout holds the state.
+                    print(line.rstrip(), file=sys.stderr, flush=True)
                 last_ms, last_line = moment, line
         quiet = (_ms(now()) - (last_ms if last_ms is not None else since)) / 1000
         if quiet > quiet_limit(last_line):
