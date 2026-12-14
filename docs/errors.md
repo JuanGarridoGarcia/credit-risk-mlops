@@ -128,6 +128,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
 | [E-203](#e-203) | 2026-12-13 | F7b | The shortfall check failed on the golden photo: the volume of each month changes too much for the threshold of the month before | Major |
 | [E-204](#e-204) | 2026-12-13 | F7b | The aim times K was rounded up after a floating point error: 1.1 x 50 gave the 56th best score, not the 55th | Minor |
+| [E-205](#e-205) | 2026-12-13 | F7b | The files of the rehearsal did not give back the photo's thresholds bit for bit: models trained on other machines | Minor |
 
 ## Errors
 
@@ -1333,3 +1334,13 @@ Date: 2026-12-13 · Step: F7b · Severity: minor (found while preparing D-317; i
 - **Cause**: `value.threshold` took `ceil(aim * k)` directly.
 - **Fix**: the product is rounded to 9 decimal places before the ceiling.
 - **Prevention**: T61.6 checks that the threshold of 1.1 x 50 on 100 scores is the 55th best.
+
+<a id="e-205"></a>
+### E-205 The files of the rehearsal did not give back the photo's thresholds bit for bit: models trained on other machines
+
+Date: 2026-12-13 · Step: F7b · Severity: minor (it stopped the measurement before any outcome was read; the run does not count)
+
+- **Symptom**: the run 49180740289 of `business-value`, after #75, restored the photo and matched the fingerprint in all 57 months, then stopped: "2015-02-01: the scores of the month before do not give back the threshold the system stored".
+- **Cause**: 2015-02 is the first month whose pair changed, so its scores come from a file of the local rehearsal (D-318). The fingerprint compares floats rounded to 9 decimals, and there the pair, K, the eligible loans and the threshold are identical; so the difference is past the ninth decimal. The models of the photo were trained in AWS and those of the rehearsal on the cloud machine, and LightGBM can differ in the last digits from one CPU to another, as D-316 already warned. The check of T66.8 asked for equality bit for bit between two machines, which cannot be promised. The months whose scores come from the photo itself were not affected.
+- **Fix**: the check compares the threshold to 9 decimals, the precision at which the fingerprint declared the photo identical to the rehearsal, and the eligible count exactly. A guard stops the measurement when a loan of a month whose threshold came from a file is within 1e-9 of it, twice the most two values equal to 9 decimals can differ, so no purchase can change side (T66.12).
+- **Prevention**: a check between two machines is written at the precision their agreement was shown at (the fingerprint), never bit for bit.
