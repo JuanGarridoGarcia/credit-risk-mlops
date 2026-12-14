@@ -271,8 +271,6 @@ def check_purchases(conn: Connection[Any], months: Sequence[date]) -> None:
     scores of every eligible loan of each month, of both terms: the system buys among all
     of them, the investors of the measurement among the 36 month loans (T66.2, T66.13)."""
     every = decisions(conn, months, term=None)
-    if every.height == 0:
-        return
     system, k = cuts(conn, every)
     scored = every.select("id", "issue_d", pl.col(MODEL).alias("score"))
     mine = every.filter(pl.col("bought"))["id"].to_list()

@@ -13,11 +13,14 @@ from datetime import date
 from pathlib import Path
 
 import numpy as np
+import polars as pl
 import pytest
 from psycopg import Connection as PgConnection
 
 from credit_risk import value
-from credit_risk.simulator import business_value, pair_change
+from credit_risk.contracts import LISTING_COLUMNS, OUTCOME_ONLY_COLUMNS
+from credit_risk.simulator import business_value, pair_change, publish, synthetic
+from credit_risk.simulator.rows import month_text
 
 pytestmark = pytest.mark.integration
 
@@ -176,3 +179,68 @@ def test_every_check_runs_for_every_month_before_any_outcome(
     with pytest.raises(pair_change.PairChangeError):
         business_value.measure(bdb, None, resamples=2, window=[M1], later=[M2, M3],  # type: ignore[arg-type]
                                photo=1.0, lists=lists)  # fmt: skip
+
+
+# T66.15
+def test_the_months_after_the_holdout_get_the_returns_the_value_functions_give(
+    bdb: PgConnection, tmp_path: Path
+) -> None:
+    # The final file of the made-up world, prepared as the measurement reads it: some loans
+    # of these months are paid or charged off, others still running at the snapshot.
+    source = pl.DataFrame(
+        synthetic.source_rows(0),
+        schema=dict.fromkeys([*LISTING_COLUMNS, *OUTCOME_ONLY_COLUMNS], pl.String),
+    )
+    prepared = publish.prepare(source).loans
+    before, holdout, after_month, empty = (date(2009, m, 1) for m in (1, 2, 3, 4))
+    rng = np.random.default_rng(7)
+
+    def rows(month: date) -> list[Row]:
+        ids = source.filter(pl.col("issue_d") == month_text(month))["id"].cast(pl.Int64)
+        out: list[Row] = []
+        for i in ids:
+            model, grade, chance = (round(float(x), 3) for x in rng.random(3))
+            out.append((int(i), 36, model, grade, chance))
+        return out
+
+    old, now, later_rows = rows(before), rows(holdout), rows(after_month)
+    _month(bdb, before, OLD, old)
+    _month(bdb, holdout, OLD, now)
+    _month(bdb, after_month, OLD, later_rows)
+    _as_the_system(bdb, holdout, now, _thresholds(bdb, holdout, OLD, old))
+    _as_the_system(bdb, after_month, later_rows, _thresholds(bdb, after_month, OLD, now))
+
+    # A holdout month the system has no thresholds for stops before any outcome.
+    with pytest.raises(ValueError, match="no thresholds"):
+        business_value.checks(bdb, [empty], [], photo=1.0, lists=tmp_path)
+
+    _, after, _ = business_value.checks(bdb, [holdout], [after_month, empty], photo=1.0,
+                                        lists=tmp_path)  # fmt: skip
+    out = business_value.observed(prepared, after, [after_month, empty])
+
+    # By the value functions directly: each investor's threshold at 1.4 x K from every loan
+    # of the month before, the first K loans at or above it in id order, the loans with a
+    # known outcome as notes, the rest of the K notes as idle money (D-314, D-318).
+    outcomes = business_value.final_outcomes(prepared, [r[0] for r in later_rows])
+    known = {int(r["id"]): r for r in outcomes.iter_rows(named=True)}
+    running = [r[0] for r in later_rows if r[0] not in known]
+    assert running, "the made-up month must have loans still running at the snapshot"
+    for i, name in enumerate(("model", "grade", "random"), start=2):
+        cut = value.threshold(np.array([r[i] for r in now]), K, value.AIM)
+        bought = [r[0] for r in sorted(later_rows) if r[i] >= cut][:K]
+        notes = [
+            value.note_flows(
+                issue_d=after_month, int_rate=0.12, term=36, funded_amnt=known[b]["funded_amnt"],
+                total_pymnt=known[b]["total_pymnt"], recoveries=known[b]["recoveries"] or 0.0,
+                collection_recovery_fee=known[b]["collection_recovery_fee"] or 0.0,
+                last_pymnt_d=known[b]["last_pymnt_d"],
+            )
+            for b in bought
+            if b in known
+        ]  # fmt: skip
+        idle = {value.month_index(after_month): 25.0 * (K - len(notes))}
+        expected = value.annual_return(notes, idle) if notes else 0.0
+        assert out[name] == {after_month.isoformat(): pytest.approx(expected, abs=1e-9)}
+    assert set(out) == {"model", "grade", "random", "unresolved"}
+    # The loans still running are left out and counted; a month with no loans is absent.
+    assert out["unresolved"] == {after_month.isoformat(): len(running)}
