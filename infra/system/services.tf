@@ -38,16 +38,19 @@ locals {
   # RDS keeps the master password as JSON; ECS takes the one key.
   postgres_password = { POSTGRES_PASSWORD = "${aws_db_instance.main.master_user_secret[0].secret_arn}:password::" }
 
-  # Where the flow keeps its files (D-194), and the world its source and prepared copy.
+  # Where the flow keeps its files (D-194), and the addresses it calls.
   flow_files = {
     DATA_LOCATION       = local.session_root
-    SIM_SOURCE          = "s3://${local.bucket}/raw/accepted_2007_to_2018Q4.csv.gz"
-    SIM_SOURCE_SHA256   = var.sim_source_sha256
-    SIM_CACHE           = "s3://${local.bucket}/simulator"
-    SIM_T0              = var.sim_t0
     MLFLOW_TRACKING_URI = local.url.mlflow
     PREFECT_API_URL     = local.url.prefect
     API_URL             = local.url.api
+  }
+  # Only the clock gets the source of the world and its prepared copy (D-043, D-224).
+  world = {
+    SIM_SOURCE        = "s3://${local.bucket}/raw/accepted_2007_to_2018Q4.csv.gz"
+    SIM_SOURCE_SHA256 = var.sim_source_sha256
+    SIM_CACHE         = "s3://${local.bucket}/simulator"
+    SIM_T0            = var.sim_t0
   }
 
   # Size of each task: 3.5 vCPU and 8.5 GB in all (T42.8). The clock runs the monthly flow
@@ -107,7 +110,7 @@ locals {
       command = ["python", "-m", "credit_risk.flows", "serve"]
       cpu     = 1024
       memory  = 2048
-      role    = "flow"
+      role    = "worker"
       env     = merge(local.postgres, local.flow_files)
       secrets = merge(local.postgres_password, {
         API_ADMIN_KEY = aws_ssm_parameter.secret["api-admin-key"].arn
@@ -121,8 +124,8 @@ locals {
       command = ["python", "-m", "credit_risk.simulator.clock", "serve"]
       cpu     = local.building ? 4096 : 1024
       memory  = local.building ? 8192 : 3072
-      role    = "flow"
-      env     = merge(local.postgres, local.flow_files)
+      role    = "clock"
+      env     = merge(local.postgres, local.flow_files, local.world)
       secrets = merge(local.postgres_password, {
         API_PREDICT_KEY = aws_ssm_parameter.secret["api-predict-key"].arn
         API_ADMIN_KEY   = aws_ssm_parameter.secret["api-admin-key"].arn

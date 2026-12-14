@@ -300,11 +300,46 @@ run "every_role_carries_the_boundary_and_each_task_has_only_its_own_permissions"
     error_message = "MLflow reaches only the artefacts of its session."
   }
   assert {
-    condition = !anytrue([
-      for statement in jsondecode(aws_iam_role_policy.task["flow"].policy).Statement :
-      contains(flatten([statement.Action]), "s3:PutObject") && contains(flatten([statement.Resource]), "arn:aws:s3:::credit-risk-data-123456789012/raw/*")
-    ])
+    condition = !anytrue(flatten([
+      for policy in aws_iam_role_policy.task : [
+        for statement in jsondecode(policy.policy).Statement :
+        contains(flatten([statement.Action]), "s3:PutObject") && contains(flatten([statement.Resource]), "arn:aws:s3:::credit-risk-data-123456789012/raw/*")
+      ]
+    ]))
     error_message = "No task can change the source of the world."
+  }
+}
+
+# T42.14 (its part in Terraform; compose and the variables are in tests/unit/test_infra.py)
+run "only_the_clock_reaches_the_source_of_the_world" {
+  assert {
+    condition = toset([
+      for name, policy in aws_iam_role_policy.task : name
+      if anytrue([
+        for statement in jsondecode(policy.policy).Statement :
+        anytrue([for resource in flatten([statement.Resource]) : strcontains(resource, "/raw/") || strcontains(resource, "/simulator/")])
+      ])
+    ]) == toset(["clock"])
+    error_message = "Only the clock, the simulated world, reaches the source and its prepared copy (D-043)."
+  }
+  assert {
+    condition = {
+      for name, statement in { for s in jsondecode(aws_iam_role_policy.task["worker"].policy).Statement : s.Sid => s } :
+      name => flatten([statement.Resource])
+      } == {
+      List   = ["arn:aws:s3:::credit-risk-data-123456789012"]
+      Read   = ["arn:aws:s3:::credit-risk-data-123456789012/sessions/gh-123456/*"]
+      Write  = ["arn:aws:s3:::credit-risk-data-123456789012/sessions/gh-123456/*"]
+      Delete = ["arn:aws:s3:::credit-risk-data-123456789012/sessions/gh-123456/*"]
+    }
+    error_message = "The worker, the system, reads and writes only the files of its session (D-224)."
+  }
+  assert {
+    condition = (
+      aws_ecs_task_definition.task["worker"].task_role_arn == aws_iam_role.task["worker"].arn
+      && aws_ecs_task_definition.task["clock"].task_role_arn == aws_iam_role.task["clock"].arn
+    )
+    error_message = "The worker and the clock each run with a role of their own."
   }
 }
 
@@ -517,7 +552,7 @@ run "a_session_from_a_photo_restores_it_with_a_role_that_only_reads_it" {
   }
   assert {
     condition = alltrue(flatten([
-      for name in ["flow", "mlflow"] : [
+      for name in ["worker", "clock", "mlflow"] : [
         for statement in jsondecode(aws_iam_role_policy.task[name].policy).Statement : [
           for resource in flatten([statement.Resource]) : !strcontains(resource, "/golden/") && !strcontains(resource, "/checkpoints/")
         ]

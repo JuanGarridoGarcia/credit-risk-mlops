@@ -75,12 +75,21 @@ locals {
 
   task_roles = merge(
     {
-      # The worker and the clock: read the source and the prepared copy, keep the prepared
-      # copy if it is missing, and read and write the files of their own session.
-      flow = {
+      # The clock, the simulated world: reads the source and the prepared copy, keeps the
+      # prepared copy if it is missing, and reads and writes the files of its session,
+      # where it delivers each month and runs the monthly flow (E-056).
+      clock = {
         read   = ["raw/*", "simulator/*", "sessions/${var.session}/*"]
         write  = ["simulator/*", "sessions/${var.session}/*"]
         delete = ["simulator/*", "sessions/${var.session}/*"]
+      }
+      # The worker, the system: only the files of its session. It never reaches the source
+      # of the world nor its prepared copy, as in compose, where it does not mount them
+      # (D-043, D-224).
+      worker = {
+        read   = ["sessions/${var.session}/*"]
+        write  = ["sessions/${var.session}/*"]
+        delete = ["sessions/${var.session}/*"]
       }
       # MLflow: the artefacts of the models of this session.
       mlflow = {

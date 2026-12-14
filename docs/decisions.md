@@ -231,6 +231,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-221](#d-221) | 2026-12-14 | 7.3 | One version of uv, in pyproject.toml: every workflow reads it and a test holds the image and uv_build on it | Active |
 | [D-222](#d-222) | 2026-12-14 | 7.3 | The worker and the clock are healthy by a file of their own, written once their deployments exist: no health check asks another service | Active |
 | [D-223](#d-223) | 2026-12-14 | 7.3 | A demo from the photo has the db.t4g.large of a build; a demo from T0 keeps the micro | Active |
+| [D-224](#d-224) | 2026-12-14 | F7c | The worker has a role of its own that reaches only its session; only the clock reaches the source of the world, in AWS as in compose | Active |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -2673,6 +2674,17 @@ Date: 2026-12-14 · Step: 7.3 · Status: Active (amends D-215)
 - **Alternatives considered**: (A) the micro: 0.016 USD an hour, with the failures seen; (B) a db.t4g.small (2 GB, 0.033 USD an hour) or a medium (4 GB, 0.065 USD an hour): cheaper, but still below the size the photo was built and measured on, and each of them untested with 11.6 GB.
 - **Why**: chosen by Juan. The demo runs on the size the photo is known to work with; the difference is about 0.11 USD an hour (a demo of 0.42 USD an hour in all against 0.31, Stockholm, official price list of 2026-12-12), and a demo lasts a few hours at most.
 - **Consequences**: T42.8 allows the large in a build and in a demo from the photo, and the test of the infrastructure checks both sizes. A rerun of T47.2 and T47.3 in AWS confirms it.
+
+<a id="d-224"></a>
+### D-224 The worker has a role of its own that reaches only its session; only the clock reaches the source of the world, in AWS as in compose
+
+Date: 2026-12-14 · Step: F7c (audit of the code by families of errors) · Status: Active (refines D-043 and D-194)
+
+- **Context**: D-043 keeps the simulated world, the only code that opens the 2019 file, apart from the system. In compose the boundary is physical: only the clock mounts `data/raw`. In ECS the worker and the clock shared one role, `flow`, which could read `raw/*` and `simulator/*`, and the worker received `SIM_SOURCE` and the other variables of the world. Nothing read them, because the code of the system never imports the simulator (T1.11), but in AWS the boundary rested on the code alone. Found by the audit of the family "wiring between layers".
+- **Decision**: (A) the worker gets a role of its own, `worker`, that reads, writes and deletes only the files of its session; the clock keeps the source, its prepared copy and its session (role `clock`), and only the clock receives the variables `SIM_*`.
+- **Alternatives considered**: (B) leave it and document it: no change, but the boundary that matters most against data from the future would stand on the code alone in AWS.
+- **Why**: chosen by Juan. AWS enforces the boundary as compose does, at no cost: roles of IAM are free and nothing new runs.
+- **Consequences**: T42.5 checks the two roles; T42.14 checks the boundary in compose, in the variables of ECS and in the roles; T42.13 compares the variables of each service in compose and in ECS, with a closed list of the differences allowed.
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle
