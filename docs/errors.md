@@ -122,6 +122,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-112](#e-112) | 2026-12-12 | 7.2 | The build wrote none of its lines: importing Prefect silenced every INFO log | Blocking |
 | [E-113](#e-113) | 2026-12-12 | 7.2 | The S3 of the tests listed only the first 1,000 objects of a bucket | Minor |
 | [E-114](#e-114) | 2026-12-12 | 7.2 | In CI, T43.16 did not find the options of Prefect: their help came in colour | Minor |
+| [E-115](#e-115) | 2026-12-13 | 7.2 | The watch of the build did not copy the lines it read to the log of GitHub, which showed no month of a 14.6 hour build | Minor |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1274,6 +1275,16 @@ Date: 2026-12-12 · Step: 7.2 (PR #74) · Severity: minor (a test only)
 - **Cause**: T43.16 reads `prefect deployment run --help` to check that every option the replay task is given exists. CI sets `FORCE_COLOR=1` for every job, so the help came with colour codes stuck to each option (`\x1b[36m--param`), and the search, which wants a space before the option, found none.
 - **Fix**: the test runs the help without `FORCE_COLOR` and with `NO_COLOR=1`, and removes any colour code left before it searches.
 - **Prevention**: reproduced on this machine with `FORCE_COLOR=1` before the fix, and passes with it. A test that reads the output of a command line reads it without colours.
+
+<a id="e-115"></a>
+### E-115 The watch of the build did not copy the lines it read to the log of GitHub
+
+Date: 2026-12-13 · Step: 7.2 · Severity: minor (nothing broke; only what a person can see)
+
+- **Symptom**: during the golden run 49078162656 (14.6 hours of build), the log of each watch job on GitHub showed nothing until the job ended. Which month the build was living could only be read in CloudWatch (`/credit-risk/build`) or after the end, in the step that writes the timings.
+- **Cause**: `ci.aws watch` reads every new `build: ` line to measure how long the build has been quiet (T46.18), but kept them to itself. Its stdout is the state the workflow keeps (`done` or `running`), so nothing else reached the log.
+- **Fix**: the watch writes each new line of the build to stderr, once and in order, which GitHub shows in the log of the job; stdout still holds only the state.
+- **Prevention**: T46.18 now checks that the lines of the build reach stderr once each, that a line of Prefect does not, and that stdout stays empty while the build runs. It fails on the code before the fix.
 
 <a id="e-200"></a>
 ### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it
