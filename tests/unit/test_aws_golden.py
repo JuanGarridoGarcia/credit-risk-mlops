@@ -342,11 +342,14 @@ def test_a_build_is_asked_for_with_a_word_and_never_twice_for_the_same_commit(
 # T46.11
 def test_a_session_the_account_could_not_run_on_fargate_is_refused_before_anything() -> None:
     aws.enough_fargate(8, "build")
-    aws.enough_fargate(5, "demo")
+    aws.enough_fargate(8, "demo")
     with pytest.raises(aws.SessionError, match="may run 6 vCPU of Fargate at once, and a build"):
         aws.enough_fargate(6, "build")
-    with pytest.raises(aws.SessionError, match="a demo needs 5"):
-        aws.enough_fargate(4, "demo")
+    # Every session has the clock of 4 vCPU (D-229): a demo needs as much as a build.
+    with pytest.raises(
+        aws.SessionError, match="may run 7 vCPU of Fargate at once, and a demo needs 8"
+    ):
+        aws.enough_fargate(7, "demo")
 
     class Quotas:
         class exceptions:  # noqa: N801 - as boto3 names it

@@ -386,12 +386,15 @@ run "what_costs_money_has_a_fixed_size" {
     error_message = "One copy of each service."
   }
   assert {
-    condition     = sum([for name in keys(aws_ecs_service.service) : aws_ecs_task_definition.task[name].cpu]) <= 4096
-    error_message = "The services use at most 4 vCPU in all."
+    condition = (
+      sum([for name in keys(aws_ecs_service.service) : tonumber(aws_ecs_task_definition.task[name].cpu)]) == 6656
+      && sum([for name in keys(aws_ecs_service.service) : tonumber(aws_ecs_task_definition.task[name].memory)]) == 13824
+    )
+    error_message = "The services use 6.5 vCPU and 13.5 GB in all, the size the cost of a demo was reckoned with (D-229)."
   }
   assert {
-    condition     = sum([for name in keys(aws_ecs_service.service) : aws_ecs_task_definition.task[name].memory]) <= 9216
-    error_message = "The services use at most 9 GB in all."
+    condition     = tonumber(aws_ecs_task_definition.task["clock"].cpu) == 4096 && tonumber(aws_ecs_task_definition.task["clock"].memory) == 8192
+    error_message = "The clock of a demo trains with 4 vCPU and 8 GB, as a build (D-229, E-124)."
   }
   assert {
     condition     = alltrue([for group in concat(values(aws_cloudwatch_log_group.task), [aws_cloudwatch_log_group.killswitch]) : group.retention_in_days == 7])
@@ -570,8 +573,8 @@ run "a_session_from_a_photo_restores_it_with_a_role_that_only_reads_it" {
     error_message = "Of the one-off tasks, only the restore has a role of its own."
   }
   assert {
-    condition     = sum([for name in keys(aws_ecs_service.service) : aws_ecs_task_definition.task[name].cpu]) <= 4096
-    error_message = "A demo keeps the size of the services: the clock has 1 vCPU."
+    condition     = tonumber(aws_ecs_task_definition.task["clock"].cpu) == 4096 && tonumber(aws_ecs_task_definition.task["clock"].memory) == 8192
+    error_message = "A demo from the photo has the clock of a build, 4 vCPU and 8 GB, so that it can retrain (D-229, E-124)."
   }
   assert {
     condition     = aws_db_instance.main.instance_class == "db.t4g.large"
@@ -714,7 +717,7 @@ run "a_replay_without_a_limit_is_refused" {
 
 # T46.11 (its part in Terraform): what a session runs at once fits in what the workflow
 # checks the account may run on Fargate before creating anything (ci.aws NEEDED_VCPU).
-run "a_demo_runs_at_most_5_vcpu_at_once" {
+run "a_demo_runs_at_most_8_vcpu_at_once" {
   variables {
     photo_version = "v123"
   }
@@ -723,8 +726,8 @@ run "a_demo_runs_at_most_5_vcpu_at_once" {
     condition = (
       sum([for name in keys(aws_ecs_service.service) : tonumber(aws_ecs_task_definition.task[name].cpu)])
       + max([for name in keys(local.one_off) : tonumber(aws_ecs_task_definition.task[name].cpu)]...)
-    ) <= 5120
-    error_message = "A demo runs its services and its biggest one-off task within 5 vCPU."
+    ) <= 8192
+    error_message = "A demo runs its services, with the clock of 4 vCPU, and its biggest one-off task within 8 vCPU (D-229)."
   }
 }
 

@@ -181,7 +181,7 @@ services:
     restart: unless-stopped
     # The memory of its task in AWS (infra/system/services.tf): what does not fit there
     # fails here first (E-103, T42.11).
-    mem_limit: 3g
+    mem_limit: 8g
 
   api:
     # The prediction API, the single prediction path (D-008), from the light serve image

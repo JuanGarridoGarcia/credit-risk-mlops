@@ -236,6 +236,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-226](#d-226) | 2026-12-14 | F7c | A hyperparameter search keeps its best trial with a score; with none, the champion stays that month with an alert of error | Active |
 | [D-227](#d-227) | 2026-12-14 | F7c | One advance of the clock at a time: an advisory lock of Postgres, and a second advance fails at once | Active |
 | [D-228](#d-228) | 2026-12-14 | F7c | The reference of a new pair is scored without explanations: past loans are never explained again | Active |
+| [D-229](#d-229) | 2026-12-14 | F7c | The clock has 4 vCPU and 8 GB in every session, so that a demo can retrain | Active |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -2733,6 +2734,17 @@ Date: 2026-12-14 · Step: F7c (local rehearsal of a demo) · Status: Active (ref
 - **Alternatives considered**: (B) the reference is the model's own validation set, scored once at training: no work after a rollback, but those loans are four to five years old (they must have matured), so the PSI would mostly measure the distance in time, and every drift already measured would change.
 - **Why**: chosen by Juan: an explanation of a past loan can no longer support any decision, so it is useless information; the drift measured does not change.
 - **Consequences**: the month after a new pair no longer spends half an hour on 1 vCPU; T24.2 keeps checking that the reference scores as the API did.
+
+<a id="d-229"></a>
+### D-229 The clock has 4 vCPU and 8 GB in every session, so that a demo can retrain
+
+Date: 2026-12-14 · Step: F7c (local rehearsal of a demo) · Status: Active (extends D-205 to every session)
+
+- **Context**: E-124. The clock runs the monthly flow in its own process, training included (E-056). A month that retrains needs 3.7 GB, and the PD alone takes 38 minutes with 4 vCPU. A demo had 1 vCPU and 3 GB, so any retraining in a demo was killed.
+- **Decision**: (A) 4 vCPU and 8 GB in every session, the size a build already had. The services use 6.5 vCPU and 13.5 GB, 7.5 vCPU at once with the biggest one-off task: a demo needs the same quota of Fargate as a build (8).
+- **Alternatives considered**: (B) 1 vCPU and 8 GB: 0.025 USD an hour more, but a month that retrains would take 4 to 5 hours in AWS and would not fit a demo; (C) 2 vCPU and 8 GB: 0.07 USD an hour more, 2 to 3 hours. Not now: training in a task of its own, created only while it trains, so the clock stays small and the 4 vCPU are paid only for that hour; it changes E-056 and is noted as a later improvement.
+- **Why**: chosen by Juan: one size, already proved by the build of the photo, compose the same as AWS, and a month that retrains fits a session of 3 to 4 hours.
+- **Consequences**: about 0.16 USD an hour more (3 vCPU at 0.0445 and 5 GB at 0.0049): a demo from the photo costs about 0.58 USD an hour, one from T0 about 0.47. No new resource; the TTL, the kill switch and the sweep of `aws-down` bound it as before. A month that retrains takes some 1.5 to 2 hours in AWS.
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle

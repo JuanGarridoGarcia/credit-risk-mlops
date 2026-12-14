@@ -131,6 +131,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-121](#e-121) | 2026-12-14 | F7c | After a rollback the investor would buy nothing until the next monthly flow: the pair had no buy rule and no threshold, and nothing alerted | Major |
 | [E-122](#e-122) | 2026-12-14 | F7c | A hyperparameter search with NaN scores chose its value in silence, or stopped the month with an obscure error | Major |
 | [E-123](#e-123) | 2026-12-14 | F7c | Two advances of the clock could run at once and live the same month twice | Major |
+| [E-124](#e-124) | 2026-12-14 | F7c | The clock of a demo had 3 GB: a live month that retrains was killed for memory 7 seconds into its training set | Major |
 | [E-125](#e-125) | 2026-12-14 | F7c | The reference of a new pair explained again some 500,000 past loans and threw the explanations away: 38 minutes of a live month on 1 vCPU | Major |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
@@ -1375,6 +1376,16 @@ Date: 2026-12-14 · Step: F7c (audit of the code, family "timing and races") · 
 - **Cause**: each advance reads the last month done and lives the next one; two at once read the same month and both publish it, invest (the check of a month already invested is not atomic) and train. In AWS the clock has 3 GB and a month of 2018 needs close to that, so the likely end is a clock killed for memory in the middle of the month; on a larger machine, purchases or promotions twice.
 - **Fix**: each advance, the ones inside `replay` too, takes an advisory lock of Postgres when it starts and does not wait: if another advance holds it, it fails at once with "another advance is running" and does nothing (D-227). The lock belongs to the connection, so a process that dies frees it.
 - **Prevention**: T17.10, in the clock story, with the lock held from another connection.
+
+<a id="e-124"></a>
+### E-124 The clock of a demo had 3 GB: a live month that retrains was killed for memory 7 seconds into its training set
+
+Date: 2026-12-14 · Step: F7c (local rehearsal of a demo from the photo, family "local against AWS") · Severity: major (any retraining in a demo, by the calendar or by an alert, ends the same way)
+
+- **Symptom**: in the rehearsal with the sizes of AWS, the month 2018-12 raised a `performance_drop` alert, which triggers a retraining (D-165). Seven seconds into the task `version` the clock passed its 3 GB and the kernel killed it (OOMKilled). Prefect marked the month Crashed and the clock stayed in 2018-11; nothing was lost or done twice.
+- **Cause**: the clock runs the monthly flow in its own process, training included (E-056). The photo was built with a clock of 4 vCPU and 8 GB (D-205), where the peak of 3.0 to 3.1 GB went unnoticed, sampled every 5 seconds. A demo kept 1 vCPU and 3 GB, and the only live month run in AWS (T47.3, 2018-11) does not retrain. Measured again with 8 GB, from the counter of the container itself: a peak of 3.7 GB, and 38 minutes for the PD with 4 vCPU (72 minutes for the whole month).
+- **Fix**: the clock has 4 vCPU and 8 GB in every session (D-229); compose gives it the same 8 GB (T42.11).
+- **Prevention**: T42.8 and T46.4 fix the size of the clock and of the services in both kinds of demo, T46.11 the quota a demo needs. A peak is read from the counter of the container, not from samples. The rehearsal of a demo includes a month that retrains.
 
 <a id="e-125"></a>
 ### E-125 The reference of a new pair explained again some 500,000 past loans and threw the explanations away: 38 minutes of a live month on 1 vCPU

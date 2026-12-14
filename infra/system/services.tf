@@ -53,10 +53,11 @@ locals {
     SIM_T0            = var.sim_t0
   }
 
-  # Size of each task: 3.5 vCPU and 8.5 GB in all (T42.8). The clock runs the monthly flow
-  # in its own process, training included (E-056), so it has the most memory. While a
-  # photo is built it has the 4 vCPU and 8 GB the training was measured with (4 threads,
-  # D-205): with 1 vCPU the months of 2018 would not end within their 2 hours (D-219).
+  # Size of each task: 6.5 vCPU and 13.5 GB in all (T42.8). The clock runs the monthly flow
+  # in its own process, training included (E-056), so it has the most: in every session
+  # the 4 vCPU and 8 GB the training was measured with (4 threads, D-205). A month that
+  # retrains needs 3.7 GB, and with 1 vCPU the months of 2018 would not end within their
+  # 2 hours (D-219, E-124, D-229).
   services = {
     api = {
       image   = local.images.serve
@@ -122,8 +123,8 @@ locals {
     clock = {
       image   = local.images.train
       command = ["python", "-m", "credit_risk.simulator.clock", "serve"]
-      cpu     = local.building ? 4096 : 1024
-      memory  = local.building ? 8192 : 3072
+      cpu     = 4096
+      memory  = 8192
       role    = "clock"
       env     = merge(local.postgres, local.flow_files, local.world)
       secrets = merge(local.postgres_password, {
