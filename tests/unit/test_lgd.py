@@ -8,7 +8,15 @@ import pytest
 
 from credit_risk import registry
 from credit_risk.compare import LGD_MARGINS, segment_check, segments, segments_pass
-from credit_risk.lgd import _rmse, fit_baseline, fit_level, fit_ridge, lgd_rows, train_lgd
+from credit_risk.lgd import (
+    _rmse,
+    baseline_lgd,
+    fit_baseline,
+    fit_level,
+    fit_ridge,
+    lgd_rows,
+    train_lgd,
+)
 from credit_risk.model import LGDModel
 from credit_risk.snapshot import LGD, SPLIT
 from credit_risk.train import inner_split, prepare_frame
@@ -153,3 +161,22 @@ def test_the_search_scores_only_the_terms_the_pd_covers() -> None:
     for params, score in training.searches["ridge"].trials:
         model = fit_ridge(inner_train, params["alpha"], (36,))
         assert score == pytest.approx(-_rmse(model, covered))
+
+
+# T7.7 (D-226): what becomes the champion when no search chose a model and there is none
+def test_the_fallback_lgd_is_the_grade_baseline_levelled_on_validation(
+    frame: pl.DataFrame,
+) -> None:
+    training = baseline_lgd(frame, CUTOFF, (36,), seed=3)
+    rows = lgd_rows(frame)
+    train = rows.filter(pl.col(SPLIT) == "train")
+    validation = rows.filter(pl.col(SPLIT) == "validation")
+    by_hand = fit_level(fit_baseline(train, (36,)), validation.filter(pl.col("term") == 36))
+    assert training.chosen is training.baseline is training.ridge is training.lightgbm
+    assert training.comparison is None
+    assert training.searches == {}
+    assert (training.cutoff, training.seed, training.covered_terms) == (CUTOFF, 3, (36,))
+    assert training.chosen.shift == pytest.approx(by_hand.shift)
+    assert training.chosen.predict_lgd(validation).to_list() == pytest.approx(
+        by_hand.predict_lgd(validation).to_list()
+    )

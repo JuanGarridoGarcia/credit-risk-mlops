@@ -7,15 +7,20 @@ Postgres, MLflow and the Prefect server of docker compose, is tested in
 """
 
 import re
+import socket
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
+import psycopg
 import pytest
 from prefect import task
 from prefect.testing.utilities import prefect_test_harness
 
 import credit_risk
 from credit_risk import alerts, flows
+from credit_risk.simulator import clock
 
 
 # T17.1
@@ -72,3 +77,49 @@ def test_system_code_never_touches_the_clock_schema() -> None:
         and re.search(r"\bsim\.\w", path.read_text())
     ]
     assert not offenders
+
+
+class _State:
+    """The final state Prefect hands the hook: only its result and message are read."""
+
+    def __init__(self, message: str) -> None:
+        self.message = message
+
+    def result(self, raise_on_failure: bool = True) -> Any:
+        raise RuntimeError("the result of this run was not persisted")
+
+
+# T17.12 (D-232): the failure hook of the clock with the database and Prefect down
+def test_the_failure_hook_of_the_clock_with_the_database_down(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]  # nothing listens there once closed
+    for key, value in {
+        "POSTGRES_HOST": "127.0.0.1",
+        "POSTGRES_PORT": str(port),
+        "POSTGRES_DB": "x",
+        "POSTGRES_USER": "x",
+        "POSTGRES_PASSWORD": "x",
+        "PREFECT_API_URL": f"http://127.0.0.1:{port}/api",
+    }.items():
+        monkeypatch.setenv(key, value)  # fmt: skip
+    advance = SimpleNamespace(name="advance")
+    run = SimpleNamespace(id="not-a-run", start_time=None, expected_start_time=None)
+    # A refusal, judged by its message when its result cannot be read: nothing is touched.
+    with caplog.at_level("ERROR", logger="credit_risk.simulator.clock"):
+        clock.alert_on_failure(advance, run, _State("another advance is running"))
+    assert caplog.records == []
+    # A real failure: it gets past the two reads it cannot make, and only the write of
+    # the alert fails, with the error of the database (Prefect logs a hook that raises).
+    with (
+        caplog.at_level("ERROR", logger="credit_risk.simulator.clock"),
+        pytest.raises(psycopg.OperationalError),
+    ):
+        clock.alert_on_failure(advance, run, _State("invest failed"))
+    messages = [r.getMessage() for r in caplog.records]
+    assert messages == [
+        "could not read the alerts and the clock for not-a-run",
+        "could not read the task runs of not-a-run",
+    ]

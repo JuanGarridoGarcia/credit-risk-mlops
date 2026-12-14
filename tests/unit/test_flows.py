@@ -8,8 +8,11 @@ flow itself, with Postgres, MLflow and the Prefect server, is tested in
 
 import http.server
 import os
+import socket
 import threading
+import time
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +31,7 @@ from mlflow.protos.databricks_pb2 import (
 from prefect import flow, task
 from prefect.testing.utilities import prefect_test_harness
 
-from credit_risk import flows, pipeline, registry
+from credit_risk import alerts, flows, pipeline, registry
 from credit_risk.ingest import DeliveryError
 from credit_risk.lgd import train_lgd
 from credit_risk.snapshot import FEATURES, SPLIT, SnapshotError, content_hash
@@ -444,3 +447,48 @@ def test_the_ready_file_is_the_one_the_health_checks_read() -> None:
     ecs = (root / "infra" / "system" / "services.tf").read_text()
     assert compose.count(str(flows.READY)) == 2  # worker and clock
     assert ecs.count(str(flows.READY)) == 2
+
+
+def _closed_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])  # free again once closed: nothing listens there
+
+
+# T16.15 (D-230): with the database down, the record of a task never fails the task
+def test_with_the_database_down_a_recorded_task_ends_with_its_own_result(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    for key, value in {
+        "POSTGRES_HOST": "127.0.0.1",
+        "POSTGRES_PORT": str(_closed_port()),
+        "POSTGRES_DB": "x",
+        "POSTGRES_USER": "x",
+        "POSTGRES_PASSWORD": "x",
+    }.items():
+        monkeypatch.setenv(key, value)  # fmt: skip
+    monkeypatch.setattr(flows, "BEAT_SECONDS", 0.01)
+    started = datetime.now(UTC)
+    assert flows.start_task_run("load", "2014-01", started) is None
+    with caplog.at_level("ERROR", logger="credit_risk.flows"):
+        with flows.Beat(41):
+            time.sleep(0.2)  # the beat fails and goes on beating
+        flows.end_task_run(41, 1.0, None)
+
+    @flows.recorded("load")
+    def load(period: str) -> str:
+        return f"loaded {period}"
+
+    assert load(period="2014-01") == "loaded 2014-01"
+    messages = [r.getMessage() for r in caplog.records]
+    assert sum("could not say that task run 41 is alive" in m for m in messages) >= 2
+    assert "could not record the end of task run 41" in messages
+
+
+# T16.15 (D-230): the alert of a task that died names it and when it was last seen
+def test_the_alert_of_a_dead_task_names_it() -> None:
+    seen = datetime(2014, 2, 1, 10, 5, tzinfo=UTC)
+    alert = alerts.task_killed(7, "monthly", "train-pd", seen.date(), seen.replace(minute=0), seen)
+    assert (alert.kind, alert.severity, alert.version) == ("task_killed", "error", "7")
+    assert (alert.flow, alert.task) == ("monthly", "train-pd")
+    assert "died without ending" in alert.message
