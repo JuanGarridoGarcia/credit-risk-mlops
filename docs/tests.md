@@ -113,7 +113,7 @@ Changing what an approved test checks needs Juan's approval again. B6 fails if a
 | T13 Explanations | F3, third pull request | 5 | 2026-11-24 | [technical.md, F3](technical.md#third-pull-request-explanations-and-business) |
 | T14 Model card | F3, third pull request (T14.7 from the sixth run in AWS) | 7 | 2026-11-24 | [technical.md, F3](technical.md#third-pull-request-explanations-and-business) |
 | T15 Buy rule and business metric | F3, third pull request | 7 | 2026-11-24 | [technical.md, F3](technical.md#third-pull-request-explanations-and-business) |
-| T16 Orchestration | F4, step 4.1, first pull request (T16.11 from the first runs in AWS, T16.12 from the first live month in AWS, T16.13 from the audit F7c) | 13 | 2026-11-24 (T16.13 on 2026-12-14) | [technical.md, F4](technical.md#6-f4-automation) |
+| T16 Orchestration | F4, step 4.1, first pull request (T16.11 from the first runs in AWS, T16.12 from the first live month in AWS, T16.13 and T16.14 from the audit F7c) | 14 | 2026-11-24 (T16.13 and T16.14 on 2026-12-14) | [technical.md, F4](technical.md#6-f4-automation) |
 | T17 Clock and alerts | F4, step 4.1, second pull request (T17.10 from the audit F7c) | 10 | 2026-11-24 (T17.10 on 2026-12-14) | [technical.md, F4](technical.md#second-pull-request-the-simulated-clock-cadence-and-alerts) |
 | T18 API | F5, step 5.1, first pull request | 15 | 2026-11-24 (T18.13 changed the same day, D-122) | [technical.md, F5](technical.md#first-pull-request-the-api-and-the-predictions-table) |
 | T19 Buy rule in the flow | F5, step 5.1, first pull request | 2 | 2026-11-24 | [technical.md, F5](technical.md#first-pull-request-the-api-and-the-predictions-table) |
@@ -127,7 +127,7 @@ Changing what an approved test checks needs Juan's approval again. B6 fails if a
 | T27 Monitoring in the flow | F6, step 6.1, first pull request | 5 | 2026-11-26 | [technical.md, F6](technical.md#first-pull-request-drift-and-metrics) |
 | T28 Monitoring on the real data | F6, step 6.1, first pull request | 2 | 2026-11-26 | [technical.md, F6](technical.md#first-pull-request-drift-and-metrics) |
 | T29 Alert rules | F6, step 6.2, second pull request | 5 | 2026-11-26 | [technical.md, F6](technical.md#second-pull-request-dashboards-and-alerts) |
-| T30 Alerts in the flow | F6, step 6.2, second pull request | 3 | 2026-11-26 | [technical.md, F6](technical.md#second-pull-request-dashboards-and-alerts) |
+| T30 Alerts in the flow | F6, step 6.2, second pull request (T30.4 from the audit F7c) | 4 | 2026-11-26 (T30.4 on 2026-12-14) | [technical.md, F6](technical.md#second-pull-request-dashboards-and-alerts) |
 | T31 Task runs | F6, step 6.2, second pull request | 2 | 2026-11-26 | [technical.md, F6](technical.md#second-pull-request-dashboards-and-alerts) |
 | T32 Grafana | F6, step 6.2, second pull request (T32.7 from the first live month in AWS) | 7 | 2026-11-26 | [technical.md, F6](technical.md#second-pull-request-dashboards-and-alerts) |
 | T33 Calibration and exam | F6, step 6.2, second pull request; T33.5 and T33.6 after PR #22 | 6 | 2026-11-26 | [thresholds.md](thresholds.md), [technical.md, F6](technical.md#second-pull-request-dashboards-and-alerts) |
@@ -154,7 +154,7 @@ Changing what an approved test checks needs Juan's approval again. B6 fails if a
 | T66 The single measurement | F7b, pull request 2 (T66.7 from the second build of the photo, T66.8 to T66.15 from its first measurements, D-318, E-205 to E-207) | 14 | 2026-12-10 | [business_value.md](business_value.md) |
 | T67 The workflow of the single measurement | F7b, pull request 3 | 4 | 2026-12-10 | [decisions.md, D-315](decisions.md#d-315) |
 | T68 The fingerprint of the decisions | F7b, pull request 4 | 4 | 2026-12-12 | [decisions.md, D-316](decisions.md#d-316) |
-| **Total** | | **351** | | |
+| **Total** | | **353** | | |
 
 ## B Foundations
 
@@ -425,6 +425,7 @@ F4, step 4.1, first pull request (D-099 to D-105). Unit tests use a local SQLite
 | T16.11 | The worker and the clock wait for the Prefect server at their start, asking its health every 5 seconds, and fail with its address if it does not answer within their limit; both processes that serve deployments wait first. In ECS every service starts at once, and three failed starts stop a service for good (E-103) | `tests/unit/test_flows.py::test_a_process_that_serves_waits_for_the_prefect_server_with_a_limit` | Unit | CI, image |
 | T16.12 | The worker and the clock write their ready file only after every one of their deployments is registered, with their names, and delete it first at every start: a deployment that cannot be registered leaves no file. The file is the one the health checks of the worker and the clock read, in compose and in ECS (D-222, E-119) | `tests/unit/test_flows.py::test_the_ready_file_comes_only_after_every_deployment_exists`<br>`tests/unit/test_flows.py::test_a_deployment_that_cannot_be_registered_leaves_no_ready_file`<br>`tests/unit/test_flows.py::test_the_ready_file_is_the_one_the_health_checks_read` | Unit | CI, image |
 | T16.13 | A month whose PD search has no score (the inner validation gives no AUC) completes: the PD champion stays and is what the month hands on, with its covered terms and the reason; one alert `training_skipped` (error, the month, the model, the champion) even when the month runs again; no PD of that training is registered; with no champion yet (model names of their own) the month completes with the baseline made champion, alerted as skipped and promoted (D-226, E-122) | `tests/integration/test_flows.py::test_a_search_with_no_score_keeps_the_champion_and_the_month_goes_on` | Integration | CI |
+| T16.14 | A task whose process is killed (SIGKILL, as the kernel out of memory or ECS) is seen: its row, written as `running` when it started, beat every second while it lived (the panel "Task running now" shows it) and stops beating; once its beats are 5 minutes old the panel "Failed attempts" counts it, before any task starts again; the next task to start marks it `failed` with the error of a dead process and the seconds it lived, and records one alert `task_killed` (error, its flow, task, month and row), never a second; a live running task beside it is never touched | `tests/integration/test_task_runs.py::test_a_task_whose_process_is_killed_is_counted_failed_and_alerted_once` | Integration | CI |
 
 ## T17 Clock and alerts
 
@@ -597,6 +598,7 @@ F6, step 6.2, second pull request (D-147, D-149). Postgres only, like T27.3: the
 | T30.1 | An injected change raises the alert (asked by the playbook): a month drawn like the reference records nothing; a month with the PD doubled makes `monitor` record a `prediction_drift` warning for the PD, with its PSI equal to the stored drift, and none for the LGD | `tests/integration/test_alerting.py::test_an_injected_change_of_the_pd_raises_the_alert` | Integration | CI |
 | T30.2 | Measuring a month again records each alert once: the second run finds the same alerts and records none | `tests/integration/test_alerting.py::test_measuring_a_month_again_records_each_alert_once` | Integration | CI |
 | T30.3 | The migration accepts the four new kinds with their severity, each signal or version once; it refuses an unknown kind and a monitoring alert with no signal | `tests/integration/test_alerting.py::test_the_new_kinds_are_accepted_with_their_severity_and_others_refused` | Integration | CI |
+| T30.4 | The kinds of alert of the code (`alerts.KINDS`) are exactly those the constraint of `ops.alerts` accepts, read from Postgres, and each kind is written with its severity | `tests/integration/test_alerting.py::test_the_kinds_of_alert_of_the_code_are_exactly_those_the_database_accepts` | Integration | CI |
 
 ## T31 Task runs
 
@@ -604,7 +606,7 @@ F6, step 6.2, second pull request (D-154), on the clock story of `tests/integrat
 
 | ID | What it checks | Functions | Kind | Runs in |
 |---|---|---|---|---|
-| T31.1 | Every task of every month of the story leaves one row in `ops.task_runs` with its month, name, start, seconds (0 or more) and state `completed`; the tasks of each month are the ones its flow ran | `tests/integration/test_clock.py::test_every_task_of_a_month_leaves_its_run` | Integration | CI |
+| T31.1 | Every task of every month of the story leaves one row in `ops.task_runs` with its month, name, start, seconds (0 or more) and state `completed`, none left `running` and each with a beat at or after its start (D-230); the tasks of each month are the ones its flow ran | `tests/integration/test_clock.py::test_every_task_of_a_month_leaves_its_run` | Integration | CI |
 | T31.2 | The `load` that fails in 2012-03 leaves its row `failed` with its error; the month done again adds a `completed` row in another flow run and leaves the failed one as it was | `tests/integration/test_clock.py::test_a_failed_task_leaves_its_failed_run_and_the_month_again_adds_rows` | Integration | CI |
 
 ## T32 Grafana
@@ -1075,3 +1077,4 @@ F7b, pull request 4 (D-316). Before measuring, the workflow `business-value` com
 | 2026-12-14 | T17.10 | New: one advance of the clock at a time | Audit F7c, family "timing and races"; [E-123](errors.md#e-123), [D-227](decisions.md#d-227). Approved by Juan |
 | 2026-12-14 | T24.2 | Unchanged: it now checks the reference scored without explanations, which must still give each loan the PD, LGD and expected loss rate the API stored | [E-125](errors.md#e-125), [D-228](decisions.md#d-228) |
 | 2026-12-14 | T42.8, T46.4, T46.11 | Changed for the clock of 4 vCPU and 8 GB in every session: T42.8 fixes the services of a demo at exactly 6.5 vCPU and 13.5 GB (was at most 4 and 9) and the clock at 4 vCPU and 8 GB; T46.4 expects that clock in a demo from the photo (was 1 vCPU); T46.11 asks 8 vCPU of quota for a demo as for a build (was 5). T42.11 is unchanged and now gives the clock of compose 8 GB. What each test checks is otherwise unchanged | A live month that retrains killed the clock of 3 GB of a demo ([E-124](errors.md#e-124)); [D-229](decisions.md#d-229). Approved by Juan |
+| 2026-12-14 | T16.14, T30.4, T31.1 | New: T16.14 (a task whose process is killed is counted failed and alerted once), T30.4 (the kinds of alert of the code and of the database are the same). Changed: T31.1 also checks that no row is left running and each has a beat. What T31.1 checked before is unchanged | A killed process left no trace ([E-126](errors.md#e-126)); [D-230](decisions.md#d-230). Approved by Juan |

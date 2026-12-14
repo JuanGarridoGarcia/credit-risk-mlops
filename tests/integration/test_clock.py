@@ -374,6 +374,11 @@ def test_every_task_of_a_month_leaves_its_run(story: Story) -> None:
         assert run["flow_run"]
         assert run["started"] is not None
         assert (run["state"] == "failed") == (run["error"] is not None)
+        # Written when it started and closed when it ended: none is left running, and each
+        # beat at least once, at its end (D-230).
+        assert run["state"] in {"completed", "failed"}, (run["period"], run["task"])
+        assert run["seen"] is not None
+        assert run["seen"] >= run["started"]
 
 
 # T31.2

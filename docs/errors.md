@@ -133,6 +133,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-123](#e-123) | 2026-12-14 | F7c | Two advances of the clock could run at once and live the same month twice | Major |
 | [E-124](#e-124) | 2026-12-14 | F7c | The clock of a demo had 3 GB: a live month that retrains was killed for memory 7 seconds into its training set | Major |
 | [E-125](#e-125) | 2026-12-14 | F7c | The reference of a new pair explained again some 500,000 past loans and threw the explanations away: 38 minutes of a live month on 1 vCPU | Major |
+| [E-126](#e-126) | 2026-12-14 | F7c | A task whose process was killed left no trace: no failed row, no alert, 0 failed attempts in Grafana | Major |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1396,6 +1397,16 @@ Date: 2026-12-14 · Step: F7c (local rehearsal of a demo from the photo, family 
 - **Cause**: the first month a pair of champions answers, `monitor` builds its reference (D-142): the listings of the 12 months before its cutoff, scored by the new pair. To score exactly as the API does, the reference called the API's own `score`, which also explains every loan (SHAP and the four reasons). The reference keeps only bins of the features, the PD, the LGD and the expected loss, so the explanations of some 500,000 past loans were computed and thrown away. The photo was built with a clock of 4 vCPU, where it went unnoticed.
 - **Fix**: the reference uses the API's own `build_features` and `risk`, with no explanation (D-228). The loans of each month keep their explanations, given once by the API when they arrive.
 - **Prevention**: T24.2 still checks that the reference scores each loan exactly as the API stored it. The rehearsal measures the month after a new pair again.
+
+<a id="e-126"></a>
+### E-126 A task whose process was killed left no trace: no failed row, no alert, 0 failed attempts in Grafana
+
+Date: 2026-12-14 · Step: F7c (local rehearsal of a demo, family "silent failures") · Severity: major (the failure that ended T47.3 in AWS left nothing in the database)
+
+- **Symptom**: after the clock was killed for memory in 2018-12 (E-124), the panel "Failed attempts" showed 0 and no alert was recorded. Only "Last month processed", stuck in the month before, and Prefect, which marked the run Crashed, showed it. In AWS, T47.3 ended the same way (E-119), and its logs were destroyed with the session.
+- **Cause**: each task wrote its row of `ops.task_runs` when it ended, well or with an exception (D-154). A process killed by the kernel or by ECS runs no more code, so it wrote nothing.
+- **Fix**: a task writes its row when it starts, as running, and says every minute that it is alive (`seen`). A running row silent for 5 minutes belongs to a process that died: Grafana counts it as failed at once, and the next task to start, of any flow, marks it failed with the error "the process died before the task ended" and records an alert `task_killed` of error, once per row (D-230). A panel shows the task running now.
+- **Prevention**: T16.14 kills a real process in the middle of a task; T31.1 checks that a month leaves no row running; T30.4 keeps the kinds of alert of the code and of the database the same.
 
 <a id="e-200"></a>
 ### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it

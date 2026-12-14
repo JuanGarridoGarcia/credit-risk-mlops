@@ -237,6 +237,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-227](#d-227) | 2026-12-14 | F7c | One advance of the clock at a time: an advisory lock of Postgres, and a second advance fails at once | Active |
 | [D-228](#d-228) | 2026-12-14 | F7c | The reference of a new pair is scored without explanations: past loans are never explained again | Active |
 | [D-229](#d-229) | 2026-12-14 | F7c | The clock has 4 vCPU and 8 GB in every session, so that a demo can retrain | Active |
+| [D-230](#d-230) | 2026-12-14 | F7c | A task writes its row when it starts and beats every minute; a silent running row is a task that died, alerted once | Active |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -2745,6 +2746,17 @@ Date: 2026-12-14 · Step: F7c (local rehearsal of a demo) · Status: Active (ext
 - **Alternatives considered**: (B) 1 vCPU and 8 GB: 0.025 USD an hour more, but a month that retrains would take 4 to 5 hours in AWS and would not fit a demo; (C) 2 vCPU and 8 GB: 0.07 USD an hour more, 2 to 3 hours. Not now: training in a task of its own, created only while it trains, so the clock stays small and the 4 vCPU are paid only for that hour; it changes E-056 and is noted as a later improvement.
 - **Why**: chosen by Juan: one size, already proved by the build of the photo, compose the same as AWS, and a month that retrains fits a session of 3 to 4 hours.
 - **Consequences**: about 0.16 USD an hour more (3 vCPU at 0.0445 and 5 GB at 0.0049): a demo from the photo costs about 0.58 USD an hour, one from T0 about 0.47. No new resource; the TTL, the kill switch and the sweep of `aws-down` bound it as before. A month that retrains takes some 1.5 to 2 hours in AWS.
+
+<a id="d-230"></a>
+### D-230 A task writes its row when it starts and beats every minute; a silent running row is a task that died, alerted once
+
+Date: 2026-12-14 · Step: F7c (audit of the code) · Status: Active (extends D-154)
+
+- **Context**: E-126. A killed process writes nothing, so a task that died left no row and no alert. To see a death, something must notice that a task never came back.
+- **Decision**: (A) each task writes its row as `running` when it starts and updates `seen` every 60 seconds from a thread of its own; at the end the same row gets its state, duration and error. A running row not seen for 5 minutes is dead: the panel "Failed attempts" counts it at once, and the next task to start, whatever flow it belongs to, marks it `failed` with the error of a dead process and records one alert `task_killed` (error). A new stat panel shows the task running now and its month. If the row of the start cannot be written, the task writes its whole row at the end, as before.
+- **Alternatives considered**: the first form of (A) let the next advance of the clock, under its lock (D-227), mark every running row as dead; but the flow `monthly` can also run from the worker, outside that lock, and a live task would have been taken for dead. (B) Ask Prefect at the next advance for its runs marked Crashed: it makes the record depend on another service, which E-119 taught us to avoid, and Prefect does not know which of our tasks died. (C) A hook `on_crashed` of Prefect: it runs inside the process that was killed, so it never runs.
+- **Why**: chosen by Juan, with the beat proposed before he chose: it uses only our database, needs no lock and no next month, and a live demo shows what is running.
+- **Consequences**: one migration (the state `running`, the column `seen`, the kind `task_killed`). A task that outlives a database outage of more than 5 minutes may be alerted as dead; its real end still overwrites the row.
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle

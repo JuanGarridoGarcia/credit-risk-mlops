@@ -35,11 +35,13 @@ Postgres or MLflow. Anything else, a failed validation above all, stops the flow
 """
 
 import argparse
+import contextlib
 import functools
 import inspect
 import logging
 import os
 import shutil
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -140,19 +142,23 @@ def _connect() -> psycopg.Connection[Any]:
 
 # ---------------------------------------------------------------- task runs (D-154)
 
+#: How often a running task says, in its row, that it is alive (D-230).
+BEAT_SECONDS: float = 60.0
+#: A running row silent this long belongs to a process that died: five beats missed (D-230).
+DEAD_SECONDS: float = 300.0
+#: The error of a task whose process died without writing how it ended (E-126).
+KILLED: Final = (
+    "the process died before the task ended: no sign of life for 5 minutes "
+    "(killed for memory, or its container stopped)"
+)
 
-def write_task_run(
-    task_name: str,
-    period: str,
-    started: datetime,
-    seconds: float,
-    error: BaseException | None,
-) -> None:
-    """One row of ``ops.task_runs``. Never fails the task: a row that cannot be
-    written (the database is down, which is often why the task failed) is logged."""
+
+def _run_values(
+    task_name: str, period: str, started: datetime, seconds: float, error: BaseException | None
+) -> dict[str, Any]:
     from prefect.runtime import task_run
 
-    values = {
+    return {
         "period": _month(period),
         "flow": FLOW,
         "task": task_name,
@@ -163,24 +169,135 @@ def write_task_run(
         "state": "failed" if error is not None else "completed",
         "error": repr(error)[:2000] if error is not None else None,
     }
+
+
+def write_task_run(
+    task_name: str,
+    period: str,
+    started: datetime,
+    seconds: float,
+    error: BaseException | None,
+) -> None:
+    """One whole row of ``ops.task_runs``, written at the end: only when the row of its
+    start could not be written. Never fails the task: a row that cannot be written (the
+    database is down, which is often why the task failed) is logged."""
     try:
         with _connect() as conn:
             conn.execute(
                 """
                 INSERT INTO ops.task_runs
-                    (period, flow, task, flow_run, attempt, started, seconds, state, error)
+                    (period, flow, task, flow_run, attempt, started, seconds, state, error, seen)
                 VALUES (%(period)s, %(flow)s, %(task)s, %(flow_run)s, %(attempt)s,
-                        %(started)s, %(seconds)s, %(state)s, %(error)s)
+                        %(started)s, %(seconds)s, %(state)s, %(error)s, now())
                 """,
-                values,
+                _run_values(task_name, period, started, seconds, error),
             )
     except Exception:
         log.exception("could not record the run of task %s of %s", task_name, period)
 
 
+def reap_dead_runs(conn: psycopg.Connection[Any]) -> int:
+    """Mark failed every running row that stopped beating, and alert each once (D-230).
+
+    A process killed by the kernel or by ECS writes nothing: its row stays running and
+    stops beating. Any task that starts looks for such rows, whatever flow it belongs to.
+    """
+    dead = conn.execute(
+        """
+        UPDATE ops.task_runs
+        SET state = 'failed', error = %(error)s,
+            seconds = greatest(extract(epoch FROM seen - started), 0)
+        WHERE state = 'running' AND seen < now() - make_interval(secs => %(dead)s)
+        RETURNING task_run_id, flow, task, period, started, seen
+        """,
+        {"error": KILLED, "dead": DEAD_SECONDS},
+    ).fetchall()
+    for row in dead:
+        alerts.record(alerts.task_killed(*row), conn)
+    return len(dead)
+
+
+def start_task_run(task_name: str, period: str, started: datetime) -> int | None:
+    """The row of a task that starts, as running (D-230); None if it cannot be written,
+    and the task then writes its whole row at the end, as before."""
+    try:
+        with _connect() as conn:
+            try:
+                reap_dead_runs(conn)
+            except Exception:
+                log.exception("could not look for tasks that died")
+            row = conn.execute(
+                """
+                INSERT INTO ops.task_runs
+                    (period, flow, task, flow_run, attempt, started, seconds, state, seen)
+                VALUES (%(period)s, %(flow)s, %(task)s, %(flow_run)s, %(attempt)s,
+                        %(started)s, 0, 'running', now())
+                RETURNING task_run_id
+                """,
+                _run_values(task_name, period, started, 0.0, None),
+            ).fetchone()
+            return int(row[0]) if row else None
+    except Exception:
+        log.exception("could not record the start of task %s of %s", task_name, period)
+        return None
+
+
+class Beat:
+    """Says every ``BEAT_SECONDS`` that the task of a running row is alive (D-230)."""
+
+    def __init__(self, task_run_id: int) -> None:
+        self.task_run_id = task_run_id
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, name="task-beat", daemon=True)
+
+    def _run(self) -> None:
+        while not self._stop.wait(BEAT_SECONDS):
+            try:
+                with _connect() as conn:
+                    conn.execute(
+                        "UPDATE ops.task_runs SET seen = now()"
+                        " WHERE task_run_id = %s AND state = 'running'",
+                        (self.task_run_id,),
+                    )
+            except Exception:
+                log.exception("could not say that task run %s is alive", self.task_run_id)
+
+    def __enter__(self) -> "Beat":
+        self._thread.start()
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self._stop.set()
+        self._thread.join()
+
+
+def end_task_run(task_run_id: int, seconds: float, error: BaseException | None) -> None:
+    """How the task of ``task_run_id`` ended. Never fails the task. What really happened
+    wins over a row marked dead while its beats could not be written (D-230)."""
+    try:
+        with _connect() as conn:
+            conn.execute(
+                """
+                UPDATE ops.task_runs
+                SET state = %(state)s, seconds = %(seconds)s, error = %(error)s, seen = now()
+                WHERE task_run_id = %(id)s
+                """,
+                {
+                    "id": task_run_id,
+                    "state": "failed" if error is not None else "completed",
+                    "seconds": max(seconds, 0.0),
+                    "error": repr(error)[:2000] if error is not None else None,
+                },
+            )
+    except Exception:
+        log.exception("could not record the end of task run %s", task_run_id)
+
+
 def recorded[**P, R](task_name: str) -> Callable[[Callable[P, R]], Callable[P, R]]:
     """Record every attempt of the task in ``ops.task_runs``: its month (the argument
-    ``period``), start, duration and how it ended (D-154)."""
+    ``period``), start, duration and how it ended (D-154). The row is written when the
+    task starts and beats while it runs, so that a process killed in the middle is seen
+    (D-230, E-126)."""
 
     def decorate(function: Callable[P, R]) -> Callable[P, R]:
         signature = inspect.signature(function)
@@ -189,12 +306,23 @@ def recorded[**P, R](task_name: str) -> Callable[[Callable[P, R]], Callable[P, R
         def run(*args: P.args, **kwargs: P.kwargs) -> R:
             period = str(signature.bind(*args, **kwargs).arguments["period"])
             started, clock = datetime.now(UTC), time.perf_counter()
-            try:
-                result = function(*args, **kwargs)
-            except BaseException as error:
-                write_task_run(task_name, period, started, time.perf_counter() - clock, error)
-                raise
-            write_task_run(task_name, period, started, time.perf_counter() - clock, None)
+            task_run_id = start_task_run(task_name, period, started)
+
+            def ended(error: BaseException | None) -> None:
+                seconds = time.perf_counter() - clock
+                if task_run_id is None:
+                    write_task_run(task_name, period, started, seconds, error)
+                else:
+                    end_task_run(task_run_id, seconds, error)
+
+            beat = Beat(task_run_id) if task_run_id is not None else contextlib.nullcontext()
+            with beat:
+                try:
+                    result = function(*args, **kwargs)
+                except BaseException as error:
+                    ended(error)
+                    raise
+            ended(None)
             return result
 
         return run

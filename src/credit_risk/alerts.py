@@ -13,7 +13,7 @@ times its month runs (unique indexes, D-101, D-145).
 import json
 import logging
 from dataclasses import asdict, dataclass, field
-from datetime import date
+from datetime import date, datetime
 from typing import Any, Final
 
 import psycopg
@@ -39,6 +39,9 @@ KINDS: Final = {
     "no_threshold": "error",
     # D-226: a hyperparameter search had no trial with a score (NaN); the champion stays.
     "training_skipped": "error",
+    # D-230 (E-126): a task whose process died (killed for memory, or stopped by ECS)
+    # before it could write how it ended: its row stopped beating.
+    "task_killed": "error",
     # Step 6.2 (D-149, D-151): what the monitoring of a month and a new LGD found.
     "prediction_drift": "warning",
     "early_warning": "warning",
@@ -158,6 +161,23 @@ def training_skipped(name: str, champion: str, reason: str, period: date) -> Ale
         model=name,
         version=champion,
         details={"reason": reason},
+    )
+
+
+def task_killed(
+    task_run_id: int, flow: str, task: str, period: date, started: datetime, seen: datetime
+) -> Alert:
+    """The alert of a task that died without ending (D-230): its row of ``ops.task_runs``
+    stopped beating at ``seen``. Once per row (its id is the version)."""
+    return Alert(
+        "task_killed",
+        f"{flow}/{task} of {period:%Y-%m} died without ending: no sign of life since "
+        f"{seen:%Y-%m-%d %H:%M} UTC (killed for memory, or its container stopped)",
+        period=period,
+        flow=flow,
+        task=task,
+        version=str(task_run_id),
+        details={"started": started.isoformat(), "seen": seen.isoformat()},
     )
 
 
