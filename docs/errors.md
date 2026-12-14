@@ -124,6 +124,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-114](#e-114) | 2026-12-12 | 7.2 | In CI, T43.16 did not find the options of Prefect: their help came in colour | Minor |
 | [E-115](#e-115) | 2026-12-13 | 7.2 | The watch of the build did not copy the lines it read to the log of GitHub, which showed no month of a 14.6 hour build | Minor |
 | [E-116](#e-116) | 2026-12-14 | 7.3 | The version of uv was no longer one: Dependabot moved the image and `uv_build`, never the workflows | Minor |
+| [E-117](#e-117) | 2026-12-14 | 7.3 | In CI, T37.2 failed inside the test image: the Dockerfile was not copied into it | Minor |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1296,6 +1297,16 @@ Date: 2026-12-14 · Step: 7.3 · Severity: minor (nothing broke; CI no longer te
 - **Cause**: Dependabot reads `FROM` lines (ecosystem docker) and `[build-system]` (ecosystem uv), so it moved the image and the backend in its weekly pull requests from 2026-11-30 on, each with a green CI. It does not read the `env` of a workflow, and no test compared the three places, so the rule of D-066 depended on someone remembering it.
 - **Fix**: one place for the version (D-221): `required-version = "==0.13.13"` in `[tool.uv]` of `pyproject.toml`, which `setup-uv` reads when it is given no version; `UV_VERSION` leaves every workflow; `uv_build>=0.13.13,<0.14`.
 - **Prevention**: T37.2 holds the pin exact, the image and `uv_build` on it, and every workflow free of any other version or way of installing uv, with `setup-uv` after the checkout. uv itself refuses to run with another version, so the build of the image checks the `Dockerfile` with the real uv too. A Dependabot pull request that moves only the image now fails CI, and the fix is two lines.
+
+<a id="e-117"></a>
+### E-117 In CI, T37.2 failed inside the test image: the Dockerfile was not copied into it
+
+Date: 2026-12-14 · Step: 7.3 (PR #79) · Severity: minor
+
+- **Symptom**: the job `image (unit tests on the installed package)` of PR #79 failed: both tests of T37.2 raised `FileNotFoundError: /app/Dockerfile`. On the cloud machine they passed, because there the tests run from the repository.
+- **Cause**: the family of E-071, E-073 and E-200: a new unit test reads a file of the repository that the build context and the test stage leave out.
+- **Fix**: `.dockerignore` lets the `Dockerfile` in, and the test stage copies it, with a comment naming T37.2. It never reaches the images that are shipped.
+- **Prevention**: the job `image` caught it before the merge, as designed (D-174). The rule of E-073 stands; this one was missed because the Dockerfile felt like part of the build rather than a file a test reads.
 
 <a id="e-200"></a>
 ### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it

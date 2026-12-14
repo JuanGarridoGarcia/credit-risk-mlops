@@ -35,3 +35,5 @@
 # Read by unit tests (T65.5, T66.5) in the test stage only (E-200).
 !grafana/dashboards/
 !reports/business_value/
+# Read by a unit test (T37.2) in the test stage only (E-117).
+!Dockerfile
