@@ -13,7 +13,7 @@ times its month runs (unique indexes, D-101, D-145).
 import json
 import logging
 from dataclasses import asdict, dataclass, field
-from datetime import date
+from datetime import date, datetime
 from typing import Any, Final
 
 import psycopg
@@ -34,6 +34,14 @@ KINDS: Final = {
     # D-158: the API started before any champion was registered, the normal state of a
     # fresh system until its first training: recorded, never delivered.
     "no_champion_yet": "info",
+    # D-225 (E-121): a month has thresholds, but not for the pair the API serves: a
+    # champion changed outside the monthly flow, and no loan of the month can pass.
+    "no_threshold": "error",
+    # D-226: a hyperparameter search had no trial with a score (NaN); the champion stays.
+    "training_skipped": "error",
+    # D-230 (E-126): a task whose process died (killed for memory, or stopped by ECS)
+    # before it could write how it ended: its row stopped beating.
+    "task_killed": "error",
     # Step 6.2 (D-149, D-151): what the monitoring of a month and a new LGD found.
     "prediction_drift": "warning",
     "early_warning": "warning",
@@ -127,6 +135,50 @@ def verdict_alerts(
             )
         )
     return found
+
+
+def no_threshold(month: date, pd_version: str, lgd_version: str, rule_version: str) -> Alert:
+    """The alert of a month with thresholds, none of them for the pair in use (D-225)."""
+    pair = f"pd {pd_version}, lgd {lgd_version}, buy rule {rule_version}"
+    return Alert(
+        "no_threshold",
+        f"no threshold of {month:%Y-%m} for {pair}: a champion changed outside the monthly "
+        "flow, so no loan of that month can be bought until its thresholds are written",
+        period=month,
+        model="api",
+        version=f"{pd_version}/{lgd_version}/{rule_version}",
+        details={"pd": pd_version, "lgd": lgd_version, "buy_rule": rule_version},
+    )
+
+
+def training_skipped(name: str, champion: str, reason: str, period: date) -> Alert:
+    """The alert of a training that could not choose its model (D-226): ``champion`` is the
+    champion kept, or the baseline made champion when there was none."""
+    return Alert(
+        "training_skipped",
+        f"{name}: no model could be chosen for {period:%Y-%m}, champion v{champion}: {reason}",
+        period=period,
+        model=name,
+        version=champion,
+        details={"reason": reason},
+    )
+
+
+def task_killed(
+    task_run_id: int, flow: str, task: str, period: date, started: datetime, seen: datetime
+) -> Alert:
+    """The alert of a task that died without ending (D-230): its row of ``ops.task_runs``
+    stopped beating at ``seen``. Once per row (its id is the version)."""
+    return Alert(
+        "task_killed",
+        f"{flow}/{task} of {period:%Y-%m} died without ending: no sign of life since "
+        f"{seen:%Y-%m-%d %H:%M} UTC (killed for memory, or its container stopped)",
+        period=period,
+        flow=flow,
+        task=task,
+        version=str(task_run_id),
+        details={"started": started.isoformat(), "seen": seen.isoformat()},
+    )
 
 
 def rolled_back(name: str, current: str, previous: str) -> Alert:

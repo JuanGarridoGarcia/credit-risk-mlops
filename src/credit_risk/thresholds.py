@@ -26,13 +26,15 @@ import numpy as np
 import polars as pl
 from psycopg import Connection
 
-from credit_risk import buy_rule, registry, value
+from credit_risk import alerts, buy_rule, files, registry, value
 from credit_risk.api.scoring import Champions, cleaning_errors, risk
 from credit_risk.business import CAP, caps, previous
 from credit_risk.contracts import LISTINGS
 from credit_risk.features import build_features
 from credit_risk.ingest import raw_frame
 from credit_risk.model import LGDModel, PDModel
+from credit_risk.snapshot import ROOT, git_commit, read_evaluation, read_features
+from credit_risk.storage import store_for
 from credit_risk.value import month_index, random_scores, threshold
 
 log = logging.getLogger(__name__)
@@ -153,3 +155,71 @@ def ensure(conn: Connection[Any], period: date, prefix: str = "") -> list[Row]:
     write(conn, out)
     log.info("thresholds of %s: %s", next_month(period), out)
     return out
+
+
+def latest_month(conn: Connection[Any]) -> date | None:
+    """The newest month with thresholds: the month the investor acts on next."""
+    row = conn.execute("SELECT max(month) FROM serving.thresholds").fetchone()
+    return None if row is None else row[0]
+
+
+def after_change(conn: Connection[Any], prefix: str = "") -> list[Row]:
+    """The thresholds of the newest month for the champions now, after a champion changed
+    outside the monthly flow (D-225, E-121): a rollback.
+
+    The flow writes the thresholds of the next month at its end, for the champions then;
+    a champion moved after that leaves that month with no threshold for the pair the API
+    now serves, and the investor would buy nothing. The newest month with thresholds is
+    the next one, so the system does not read the clock of the world (D-043). Nothing
+    before the first thresholds.
+    """
+    month = latest_month(conn)
+    if month is None:
+        log.info("thresholds: none yet, nothing to recompute")
+        return []
+    return ensure(conn, previous(month), prefix)
+
+
+def rollback(
+    conn: Connection[Any], model: str, prefix: str = "", training_sets: str | None = None
+) -> tuple[str, str, list[Row]]:
+    """``make rollback`` (D-090): put back the champion before the current one of
+    ``model``, record the alert, make the buy rule match the new pair, and write the
+    thresholds of the next month for that pair (D-225, E-121).
+
+    Without the last two steps the API would serve a pair with no rule and no threshold
+    until the next monthly flow: no loan could pass and the investor would buy nothing.
+    ``training_sets`` is where the training sets are, as for the monthly flow.
+    """
+    name = f"{prefix}{model}"
+    rule_name = f"{prefix}{buy_rule.NAME}"
+    before_rule = registry.champion(rule_name)
+    current, before = registry.rollback(
+        name, notify=lambda c, p: alerts.record(alerts.rolled_back(name, c, p))
+    )
+    where = training_sets or files.location(ROOT.name)
+    rule, moved = _rule_for_pair(conn, prefix, before_rule, where)
+    if moved and rule is not None and before_rule is not None:
+        # The rule follows the pair back: the same kind of alert, so that it is never
+        # merged with the promotion the rule may have had before (D-108).
+        alerts.record(alerts.rolled_back(rule_name, before_rule, rule))
+    return current, before, after_change(conn, prefix)
+
+
+def _rule_for_pair(
+    conn: Connection[Any], prefix: str, current: str | None, training_sets: str
+) -> tuple[str | None, bool]:
+    """The rule of the champion pair: one already registered (D-101), or else fitted on
+    the training set of the rule it replaces, as the monthly flow would (D-120)."""
+    rule, moved = buy_rule.reuse(prefix)
+    if rule is not None or current is None:
+        return rule, moved
+    training_set = buy_rule.load(f"{prefix}{buy_rule.NAME}", current).training_set
+    store = store_for(training_sets)
+    return buy_rule.update(
+        training_set,
+        read_features(conn, store, training_set),
+        read_evaluation(conn, store, training_set),
+        prefix=prefix,
+        commit=git_commit(),
+    )

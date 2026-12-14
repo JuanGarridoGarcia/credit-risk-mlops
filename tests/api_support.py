@@ -191,6 +191,9 @@ class MemoryStore:
     ) -> float | None:
         return self.thresholds.get((month, pd_version, lgd_version, rule_version))
 
+    def missing(self, month: date, pd_version: str, lgd_version: str, rule_version: str) -> None:
+        return None
+
     def record(self, row: RequestRow) -> bool:
         if not self.up:
             return False

@@ -141,8 +141,9 @@ def expired(text: str | None, now: datetime) -> bool:
 #: The quota of the vCPU of Fargate on demand that a session may use at once (T46.11).
 FARGATE_QUOTA: Final = ("fargate", "L-3032A538")
 #: What a session runs at once at most, in vCPU: the services and its biggest one-off
-#: tasks (infra/system, checked there by T46.11). A build has the clock of 4 vCPU (D-205).
-NEEDED_VCPU: Final = {"build": 8.0, "demo": 5.0}
+#: tasks (infra/system, checked there by T46.11). Every session has the clock of 4 vCPU
+#: (D-205, D-229), so a demo needs as much as a build.
+NEEDED_VCPU: Final = {"build": 8.0, "demo": 8.0}
 
 
 def fargate_quota(quotas: Any) -> float:

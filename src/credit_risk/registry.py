@@ -34,7 +34,7 @@ import polars as pl
 from mlflow import MlflowClient
 from mlflow.exceptions import MlflowException
 
-from credit_risk import alerts, battery, logs
+from credit_risk import battery, logs
 from credit_risk.compare import (
     LGD_MARGINS,
     PD_MARGINS,
@@ -323,6 +323,13 @@ def _move(name: str, version: str, previous: str | None, event: str) -> None:
     log.warning("champion %s %s: %s -> %s at %s", name, event, previous or "none", version, now)
 
 
+def make_champion(name: str, version: str) -> None:
+    """Make ``version`` the champion where there is none yet (D-090, D-226)."""
+    if champion(name) is not None:
+        raise RegistryError(f"{name} already has a champion: use promote")
+    _move(name, version, None, "promoted")
+
+
 def promote(
     name: str,
     version: str,
@@ -427,10 +434,16 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
     logs.setup()
     if args.action == "rollback":
-        current, previous = rollback(
-            args.model, notify=lambda c, p: alerts.record(alerts.rolled_back(args.model, c, p))
-        )
+        # Imported here: the thresholds bring the scoring and the database (D-225).
+        import psycopg
+
+        from credit_risk import thresholds
+        from credit_risk.settings import Settings
+
+        with psycopg.connect(Settings().postgres_conninfo(), autocommit=True) as conn:
+            current, previous, written = thresholds.rollback(conn, args.model)
         print(f"champion {args.model}: v{current} -> v{previous}")
+        print(f"thresholds of the next month for the new pair: {len(written)} investors")
     else:
         print(json.dumps({"model": args.model, "champion": champion(args.model)}))
 

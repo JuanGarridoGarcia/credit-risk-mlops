@@ -182,7 +182,7 @@ The system runs in AWS only while it is wanted, and turns itself off ([how it wo
 | **AWS down** | destroys it, keeping the data |
 | **AWS ttl** | every hour, destroys it once its hours are over |
 
-A demo costs about 0.42 USD an hour from the photo, whose database is larger, and 0.31 from T0. Every failure or cancelled run opens an issue for the owner, and a budget of 10 USD a month warns by e-mail.
+A demo costs about 0.58 USD an hour from the photo, whose database is larger, and 0.47 from T0 (D-229). Every failure or cancelled run opens an issue for the owner, and a budget of 10 USD a month warns by e-mail.
 
 `make help` lists every command; `make check` runs everything the CI runs. The data audit notebook needs a Kaggle token: see [`notebooks/00_data_audit.ipynb`](notebooks/00_data_audit.ipynb).
 

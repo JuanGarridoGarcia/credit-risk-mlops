@@ -8,8 +8,11 @@ flow itself, with Postgres, MLflow and the Prefect server, is tested in
 
 import http.server
 import os
+import socket
 import threading
+import time
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +31,7 @@ from mlflow.protos.databricks_pb2 import (
 from prefect import flow, task
 from prefect.testing.utilities import prefect_test_harness
 
-from credit_risk import flows, pipeline, registry
+from credit_risk import alerts, flows, pipeline, registry
 from credit_risk.ingest import DeliveryError
 from credit_risk.lgd import train_lgd
 from credit_risk.snapshot import FEATURES, SPLIT, SnapshotError, content_hash
@@ -315,7 +318,7 @@ def test_the_lgd_gets_the_terms_of_the_pd_and_the_same_models(
 # T16.11 (E-103): in ECS every service starts at once, and a worker or clock that failed
 # three starts in a row would never be started again.
 def test_a_process_that_serves_waits_for_the_prefect_server_with_a_limit(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setenv("PREFECT_API_URL", "http://prefect.local:4200/api/")
     asked: list[str] = []
@@ -357,11 +360,21 @@ def test_a_process_that_serves_waits_for_the_prefect_server_with_a_limit(
         server.server_close()
     assert not flows._answers(f"http://127.0.0.1:{server.server_port}/api/health")
     assert not flows._answers("not-an-address")
-    # Both processes that serve deployments wait first.
+    # Both processes that serve deployments start through the shared start (D-234), which
+    # waits for the server before it registers anything.
     for module in ("flows.py", "simulator/clock.py"):
         text = (Path(flows.__file__).parent / module).read_text()
         serve = text[text.index("def serve() -> None:") :]
-        assert "wait_for_prefect()" in serve.split("\ndef ")[0], module
+        assert "start_serving(" in serve.split("\ndef ")[0], module
+    order: list[str] = []
+    monkeypatch.setattr(flows, "wait_for_prefect", lambda: order.append("wait"))
+
+    def build() -> list[Any]:
+        order.append("build")
+        return []
+
+    flows.start_serving(build, tmp_path / "ready")
+    assert order == ["wait", "build"]
 
 
 class _Deployment:
@@ -410,9 +423,72 @@ def test_a_deployment_that_cannot_be_registered_leaves_no_ready_file(tmp_path: P
 
 
 # T16.12
+def test_a_ready_file_left_by_an_earlier_start_is_gone_before_waiting(tmp_path: Path) -> None:
+    # In compose a restarted container keeps its /tmp (E-130).
+    ready = tmp_path / "ready"
+    ready.write_text("monthly/monthly\n")
+    applied: list[str] = []
+    seen: list[bool] = []
+    served = flows.start_serving(
+        lambda: [_Deployment("monthly", "monthly", applied)],
+        ready,
+        wait=lambda: seen.append(ready.exists()),
+    )
+    assert seen == [False]  # not healthy while it waits for the Prefect server
+    assert applied == ["monthly/monthly"]
+    assert [f"{d.flow_name}/{d.name}" for d in served] == applied
+    assert ready.read_text().split() == applied
+
+
+# T16.12
 def test_the_ready_file_is_the_one_the_health_checks_read() -> None:
     root = Path(__file__).parents[2]
     compose = (root / "docker-compose.yml").read_text()
     ecs = (root / "infra" / "system" / "services.tf").read_text()
     assert compose.count(str(flows.READY)) == 2  # worker and clock
     assert ecs.count(str(flows.READY)) == 2
+
+
+def _closed_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])  # free again once closed: nothing listens there
+
+
+# T16.15 (D-230): with the database down, the record of a task never fails the task
+def test_with_the_database_down_a_recorded_task_ends_with_its_own_result(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    for key, value in {
+        "POSTGRES_HOST": "127.0.0.1",
+        "POSTGRES_PORT": str(_closed_port()),
+        "POSTGRES_DB": "x",
+        "POSTGRES_USER": "x",
+        "POSTGRES_PASSWORD": "x",
+    }.items():
+        monkeypatch.setenv(key, value)  # fmt: skip
+    monkeypatch.setattr(flows, "BEAT_SECONDS", 0.01)
+    started = datetime.now(UTC)
+    assert flows.start_task_run("load", "2014-01", started) is None
+    with caplog.at_level("ERROR", logger="credit_risk.flows"):
+        with flows.Beat(41):
+            time.sleep(0.2)  # the beat fails and goes on beating
+        flows.end_task_run(41, 1.0, None)
+
+    @flows.recorded("load")
+    def load(period: str) -> str:
+        return f"loaded {period}"
+
+    assert load(period="2014-01") == "loaded 2014-01"
+    messages = [r.getMessage() for r in caplog.records]
+    assert sum("could not say that task run 41 is alive" in m for m in messages) >= 2
+    assert "could not record the end of task run 41" in messages
+
+
+# T16.15 (D-230): the alert of a task that died names it and when it was last seen
+def test_the_alert_of_a_dead_task_names_it() -> None:
+    seen = datetime(2014, 2, 1, 10, 5, tzinfo=UTC)
+    alert = alerts.task_killed(7, "monthly", "train-pd", seen.date(), seen.replace(minute=0), seen)
+    assert (alert.kind, alert.severity, alert.version) == ("task_killed", "error", "7")
+    assert (alert.flow, alert.task) == ("monthly", "train-pd")
+    assert "died without ending" in alert.message

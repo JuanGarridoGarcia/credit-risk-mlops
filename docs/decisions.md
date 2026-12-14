@@ -231,6 +231,17 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-221](#d-221) | 2026-12-14 | 7.3 | One version of uv, in pyproject.toml: every workflow reads it and a test holds the image and uv_build on it | Active |
 | [D-222](#d-222) | 2026-12-14 | 7.3 | The worker and the clock are healthy by a file of their own, written once their deployments exist: no health check asks another service | Active |
 | [D-223](#d-223) | 2026-12-14 | 7.3 | A demo from the photo has the db.t4g.large of a build; a demo from T0 keeps the micro | Active |
+| [D-224](#d-224) | 2026-12-14 | F7c | The worker has a role of its own that reaches only its session; only the clock reaches the source of the world, in AWS as in compose | Active |
+| [D-225](#d-225) | 2026-12-14 | F7c | A rollback puts the buy rule and the thresholds of the next month in step with the new pair, and the API alerts a month with thresholds but none for its pair | Active |
+| [D-226](#d-226) | 2026-12-14 | F7c | A hyperparameter search keeps its best trial with a score; with none, the champion stays that month with an alert of error | Active |
+| [D-227](#d-227) | 2026-12-14 | F7c | One advance of the clock at a time: an advisory lock of Postgres, and a second advance fails at once | Active |
+| [D-228](#d-228) | 2026-12-14 | F7c | The reference of a new pair is scored without explanations: past loans are never explained again | Active |
+| [D-229](#d-229) | 2026-12-14 | F7c | The clock has 4 vCPU and 8 GB in every session, so that a demo can retrain | Active |
+| [D-230](#d-230) | 2026-12-14 | F7c | A task writes its row when it starts and beats every minute; a silent running row is a task that died, alerted once | Active |
+| [D-231](#d-231) | 2026-12-14 | F7c | The simulated world ends in its last month with new loans, 2018-12 | Active |
+| [D-232](#d-232) | 2026-12-14 | F7c | The clock records its own tasks and alerts its own failures, one alert per failure and none for a refusal | Active |
+| [D-233](#d-233) | 2026-12-14 | F7c | A bootstrap with a resample that has no value fails loudly | Active |
+| [D-234](#d-234) | 2026-12-14 | F7c | A process that serves deployments deletes its ready file first of all, through one shared start | Active |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -2673,6 +2684,127 @@ Date: 2026-12-14 · Step: 7.3 · Status: Active (amends D-215)
 - **Alternatives considered**: (A) the micro: 0.016 USD an hour, with the failures seen; (B) a db.t4g.small (2 GB, 0.033 USD an hour) or a medium (4 GB, 0.065 USD an hour): cheaper, but still below the size the photo was built and measured on, and each of them untested with 11.6 GB.
 - **Why**: chosen by Juan. The demo runs on the size the photo is known to work with; the difference is about 0.11 USD an hour (a demo of 0.42 USD an hour in all against 0.31, Stockholm, official price list of 2026-12-12), and a demo lasts a few hours at most.
 - **Consequences**: T42.8 allows the large in a build and in a demo from the photo, and the test of the infrastructure checks both sizes. A rerun of T47.2 and T47.3 in AWS confirms it.
+
+<a id="d-224"></a>
+### D-224 The worker has a role of its own that reaches only its session; only the clock reaches the source of the world, in AWS as in compose
+
+Date: 2026-12-14 · Step: F7c (audit of the code by families of errors) · Status: Active (refines D-043 and D-194)
+
+- **Context**: D-043 keeps the simulated world, the only code that opens the 2019 file, apart from the system. In compose the boundary is physical: only the clock mounts `data/raw`. In ECS the worker and the clock shared one role, `flow`, which could read `raw/*` and `simulator/*`, and the worker received `SIM_SOURCE` and the other variables of the world. Nothing read them, because the code of the system never imports the simulator (T1.11), but in AWS the boundary rested on the code alone. Found by the audit of the family "wiring between layers".
+- **Decision**: (A) the worker gets a role of its own, `worker`, that reads, writes and deletes only the files of its session; the clock keeps the source, its prepared copy and its session (role `clock`), and only the clock receives the variables `SIM_*`.
+- **Alternatives considered**: (B) leave it and document it: no change, but the boundary that matters most against data from the future would stand on the code alone in AWS.
+- **Why**: chosen by Juan. AWS enforces the boundary as compose does, at no cost: roles of IAM are free and nothing new runs.
+- **Consequences**: T42.5 checks the two roles; T42.14 checks the boundary in compose, in the variables of ECS and in the roles; T42.13 compares the variables of each service in compose and in ECS, with a closed list of the differences allowed.
+
+<a id="d-225"></a>
+### D-225 A rollback puts the buy rule and the thresholds of the next month in step with the new pair, and the API alerts a month with thresholds but none for its pair
+
+Date: 2026-12-14 · Step: F7c (audit of the code by families of errors) · Status: Active (extends D-090 and D-312)
+
+- **Context**: E-121. The monthly flow is the only code that kept the buy rule and the thresholds of the next month in step with the champions. A rollback (D-090) moves a champion outside the flow, and the investor of the next month would buy nothing, with no alert.
+- **Decision**: (C) both: (1) `make rollback` (`credit_risk.thresholds.rollback`) puts the previous champion back, makes the champion rule match the new pair (the one registered for it, D-101, or else one fitted on the training set of the rule it replaces, as the flow would do), records a `rolled_back` alert for the rule too, and writes the thresholds of the newest month with thresholds for the new pair; (2) the API records an alert `no_threshold` (error, once per month and pair, by a unique index) when a month has thresholds, but none for the pair and rule it serves, or the rule does not fit the pair. A month with no thresholds at all is normal (not reached yet, or before the first rule): not alerted, and looked at again at most once a minute, never once per loan.
+- **Alternatives considered**: (A) only the rollback fixed: the case known is closed, but a champion moved by hand in MLflow would still leave a silent month; (B) only the alert: the month would still be lost, at least someone would know.
+- **Why**: chosen by Juan. The rollback is the documented way to react to a bad model; it must leave the system able to buy. The alert covers any other way the same state can be reached. The newest month with thresholds is the one the investor acts on next, so the system still never reads the clock of the world (D-043).
+- **Consequences**: a new kind of alert, `no_threshold` (migration `20261214120000`); `make rollback` needs the database, MLflow and the training sets, as the flow does; T64.8 and T64.9.
+
+<a id="d-226"></a>
+### D-226 A hyperparameter search keeps its best trial with a score; with none, the champion stays that month with an alert of error
+
+Date: 2026-12-14 · Step: F7c (audit of the code by families of errors) · Status: Active (extends D-074 and D-082)
+
+- **Context**: E-122. A NaN score in a search comes from the data (one class in the inner validation, rows with no prediction), and the four searches either chose a value at random or stopped the month with an obscure error.
+- **Decision**: a search keeps the best trial among those that scored a number, with a warning when some did not (as Optuna does). When none did, nothing can be chosen: the training of that model stops with a clear error naming the search, and the flow keeps the champion for the month (A1), records an alert `training_skipped` (error, once per month and model) and goes on with the thresholds, the investor and the monitoring. The next retraining month tries again. With no champion yet, the grade baseline becomes the champion, as when the first model does not beat it (D-090), and the month goes on too.
+- **Alternatives considered**: (B alone) leave out the NaN trials and stop only when all are NaN, with no automatic answer: the clock would stop until someone looks. (A2) widen the inner validation by itself until it has both classes: always a new model, but the method would change from month to month and a NaN from rows with no prediction is an error that must be seen. (A3) train with the champion's hyperparameters: with one class inside, the outer validation is likely as poor and the comparison with the champion fails the same.
+- **Why**: chosen by Juan (first A, stop on NaN, with an automatic answer; then keeping the best trial with a score when only some are NaN, and the baseline when there is no champion to keep). When in doubt the champion is not changed, the clock keeps running, and the alert says why no model was trained.
+- **Consequences**: a new kind of alert, `training_skipped` (migration `20261214130000`); T7.6 and T16.13.
+
+<a id="d-227"></a>
+### D-227 One advance of the clock at a time: an advisory lock of Postgres, and a second advance fails at once
+
+Date: 2026-12-14 · Step: F7c (audit of the code by families of errors) · Status: Active (extends D-107)
+
+- **Context**: E-123. Two advances at once would live the same month twice; in a demo a double click on Run is enough.
+- **Decision**: (A) every advance, those inside `replay` included, takes the advisory lock of the clock in Postgres when it starts, without waiting; if another advance holds it, it fails at once with "another advance is running" and publishes, invests and trains nothing.
+- **Alternatives considered**: (B) the clock runs one flow at a time: nothing fails, but a second click waits in the queue and then lives one more month, a surprise in a demo. (C) a concurrency limit of Prefect per deployment that cancels the new run: a feature of Prefect, but per deployment, so it does not cover an advance while `replay` runs, and it depends on a Prefect server that answers (E-119).
+- **Why**: chosen by Juan. It covers every case, never lives a month more, and does not depend on Prefect; the same in compose and in AWS.
+- **Consequences**: the second run shows as failed in Prefect, with a clear message; T17.10.
+
+<a id="d-228"></a>
+### D-228 The reference of a new pair is scored without explanations: past loans are never explained again
+
+Date: 2026-12-14 · Step: F7c (local rehearsal of a demo) · Status: Active (refines D-142)
+
+- **Context**: E-125. The reference of a pair of champions (D-138, D-142) is the picture of normal the drift of each month is measured against: bins of the features and of the PD, the LGD and the expected loss over the 12 months before its cutoff. The PD of a new model is not that of the old one, so each pair needs the bins of its own predictions; otherwise the PSI would jump at each change of champion with the same loans. Building them explained every past loan again, for nothing.
+- **Decision**: (A) the same reference, the same 12 months and the same bins, scored with the API's own features and risk, without the explanation of each loan. A loan is explained once, by the API, when it arrives, with the champion of that moment; that history is never recomputed.
+- **Alternatives considered**: (B) the reference is the model's own validation set, scored once at training: no work after a rollback, but those loans are four to five years old (they must have matured), so the PSI would mostly measure the distance in time, and every drift already measured would change.
+- **Why**: chosen by Juan: an explanation of a past loan can no longer support any decision, so it is useless information; the drift measured does not change.
+- **Consequences**: the month after a new pair no longer spends half an hour on 1 vCPU; T24.2 keeps checking that the reference scores as the API did.
+
+<a id="d-229"></a>
+### D-229 The clock has 4 vCPU and 8 GB in every session, so that a demo can retrain
+
+Date: 2026-12-14 · Step: F7c (local rehearsal of a demo) · Status: Active (extends D-205 to every session)
+
+- **Context**: E-124. The clock runs the monthly flow in its own process, training included (E-056). A month that retrains needs 3.7 GB, and the PD alone takes 38 minutes with 4 vCPU. A demo had 1 vCPU and 3 GB, so any retraining in a demo was killed.
+- **Decision**: (A) 4 vCPU and 8 GB in every session, the size a build already had. The services use 6.5 vCPU and 13.5 GB, 7.5 vCPU at once with the biggest one-off task: a demo needs the same quota of Fargate as a build (8).
+- **Alternatives considered**: (B) 1 vCPU and 8 GB: 0.025 USD an hour more, but a month that retrains would take 4 to 5 hours in AWS and would not fit a demo; (C) 2 vCPU and 8 GB: 0.07 USD an hour more, 2 to 3 hours. Not now: training in a task of its own, created only while it trains, so the clock stays small and the 4 vCPU are paid only for that hour; it changes E-056 and is noted as a later improvement.
+- **Why**: chosen by Juan: one size, already proved by the build of the photo, compose the same as AWS, and a month that retrains fits a session of 3 to 4 hours.
+- **Consequences**: about 0.16 USD an hour more (3 vCPU at 0.0445 and 5 GB at 0.0049): a demo from the photo costs about 0.58 USD an hour, one from T0 about 0.47. No new resource; the TTL, the kill switch and the sweep of `aws-down` bound it as before. A month that retrains takes some 1.5 to 2 hours in AWS.
+
+<a id="d-230"></a>
+### D-230 A task writes its row when it starts and beats every minute; a silent running row is a task that died, alerted once
+
+Date: 2026-12-14 · Step: F7c (audit of the code) · Status: Active (extends D-154)
+
+- **Context**: E-126. A killed process writes nothing, so a task that died left no row and no alert. To see a death, something must notice that a task never came back.
+- **Decision**: (A) each task writes its row as `running` when it starts and updates `seen` every 60 seconds from a thread of its own; at the end the same row gets its state, duration and error. A running row not seen for 5 minutes is dead: the panel "Failed attempts" counts it at once, and the next task to start, whatever flow it belongs to, marks it `failed` with the error of a dead process and records one alert `task_killed` (error). A new stat panel shows the task running now and its month. If the row of the start cannot be written, the task writes its whole row at the end, as before.
+- **Alternatives considered**: the first form of (A) let the next advance of the clock, under its lock (D-227), mark every running row as dead; but the flow `monthly` can also run from the worker, outside that lock, and a live task would have been taken for dead. (B) Ask Prefect at the next advance for its runs marked Crashed: it makes the record depend on another service, which E-119 taught us to avoid, and Prefect does not know which of our tasks died. (C) A hook `on_crashed` of Prefect: it runs inside the process that was killed, so it never runs.
+- **Why**: chosen by Juan, with the beat proposed before he chose: it uses only our database, needs no lock and no next month, and a live demo shows what is running.
+- **Consequences**: one migration (the state `running`, the column `seen`, the kind `task_killed`). A task that outlives a database outage of more than 5 minutes may be alerted as dead; its real end still overwrites the row.
+
+<a id="d-231"></a>
+### D-231 The simulated world ends in its last month with new loans, 2018-12
+
+Date: 2026-12-14 · Step: F7c (local rehearsal of a demo) · Status: Active (completes D-043, D-107)
+
+- **Context**: E-128. The source of 2019 holds listings up to 2018-12; from 2019-01 to its snapshot, 2019-03, it holds only outcomes of older loans. The clock had no end.
+- **Decision**: (A) the world ends in its last month with new loans, read from the source itself (`core.last_listing_month`), so a made-up world ends where its own listings end. The clock refuses an advance past it, and a replay asked to reach past it, before publishing anything, with "the simulated world ends in 2018-12, its last month with new loans".
+- **Alternatives considered**: (B) end at the snapshot, 2019-03: three more months of outcomes for the monitoring, but with no loan to score or buy, the API and the investor have nothing to do, the shortfall of K is 100% and those months look broken in a demo; their K would need a decision of its own. Juan had first asked why the world did not end when the loans stopped.
+- **Why**: chosen by Juan: a lending system with no new loans has nothing to decide. The measurement of the business value already ended in 2018-12 (D-305).
+- **Consequences**: from the photo (2018-10) a demo has two clicks, 2018-11 and 2018-12; the second retrains (E-124). The outcomes of 2019-01 to 2019-03 are never delivered.
+
+<a id="d-232"></a>
+### D-232 The clock records its own tasks and alerts its own failures, one alert per failure and none for a refusal
+
+Date: 2026-12-14 · Step: F7c (audit of the code) · Status: Active (extends D-154 and D-108 to the clock)
+
+- **Context**: E-127. The tasks of the clock, `publish` and `invest`, wrote no row of `ops.task_runs`, and the flows `advance` and `replay` had no alert on failure.
+- **Decision**: (A) `publish` and `invest` are recorded with the flow `advance`, with the beat of D-230. `advance` and `replay` have an `on_failure` hook that writes one `flow_failed` with the month the clock was living and the failed tasks. It writes nothing for a refusal, which is the right answer to a click (`ClockBusyError`, `WorldEndedError`), and nothing when a `flow_failed` was already written since the flow started: the monthly flow inside an advance, or the advance inside a replay, alerted the same failure.
+- **Alternatives considered**: (B) only the alert, with no rows: simpler, but Grafana would still not show the investor nor its time; (C) leave it: a failure of the investor seen only in Prefect.
+- **Why**: chosen by Juan: it reuses the record with the beat, and shows in Grafana the longest task of a month that does not retrain.
+- **Consequences**: `ops.task_runs` holds rows of two flows; the panels that count months read the task `load`, so they do not change.
+
+<a id="d-233"></a>
+### D-233 A bootstrap with a resample that has no value fails loudly
+
+Date: 2026-12-14 · Step: F7c (audit of the code) · Status: Active (amends D-075 and D-309)
+
+- **Context**: E-129. Three bootstraps dropped NaN resamples in silence; the callers prevent them by design, so one would be a bug of ours.
+- **Decision**: (A) `compare.percentiles` raises `BootstrapError` when any resample has no value; the paired bootstrap, the interval of one metric and the corrections of the buy rule all use it. No module of the package calls a numpy function that drops NaN (T9.6).
+- **Alternatives considered**: (B) leave it, documented as unreachable with the measurement of 3,655 values.
+- **Why**: chosen by Juan. What cannot happen must fail loudly if it does: the month fails with its alert instead of deciding on a thinner or empty interval.
+- **Consequences**: none on the months run so far. Polars still skips nulls in its means where that is meant (loans with no outcome yet); the rule covers numpy only.
+
+<a id="d-234"></a>
+### D-234 A process that serves deployments deletes its ready file first of all, through one shared start
+
+Date: 2026-12-14 · Step: F7c (audit of the code) · Status: Active (amends D-222)
+
+- **Context**: E-130. In compose a restarted container kept the ready file of its earlier start while it waited for the Prefect server.
+- **Decision**: (A) `flows.start_serving` deletes the file, waits for the server, builds and registers the deployments; the worker and the clock both start through it.
+- **Alternatives considered**: (B) leave it, documented as local only.
+- **Why**: chosen by Juan. A health check that says healthy before the process serves is the kind of state this audit looks for, and the two starts no longer repeat the same steps.
+- **Consequences**: none in ECS; in compose a restarted worker or clock is unhealthy until its deployments are registered again.
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle

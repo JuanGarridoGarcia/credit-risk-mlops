@@ -1,14 +1,22 @@
-"""T9.1 to T9.3: the paired bootstrap, the choice between candidates and the key segments."""
+"""T9.1 to T9.3, T9.5, T9.6: the paired bootstrap, the choice between candidates, the key
+segments, and no bootstrap that drops a resample in silence (E-129, approved by Juan on
+2026-12-14)."""
 
+import ast
 from datetime import date
+from pathlib import Path
 
 import numpy as np
 import polars as pl
 import pytest
 
+import credit_risk
+from credit_risk import value
 from credit_risk.compare import (
     PD_MARGINS,
+    BootstrapError,
     choose,
+    interval,
     paired_bootstrap,
     segment_check,
     segments,
@@ -138,3 +146,70 @@ def test_clearly_worse_within_the_margin_passes() -> None:
     assert segments_pass(results)
     # Without the margin it would block (D-081 before D-093).
     assert not segments_pass(segment_check(Y, off, p, masks, ("calibration_error",), resamples=200))
+
+
+# T9.5: a resample with no value fails loudly instead of being dropped (D-233)
+def test_a_resample_with_no_value_fails_loudly() -> None:
+    # 20 loans and 1 default: without stratification some resamples hold no default, so
+    # their AUC has no value; with it every resample keeps the default and all pass.
+    y = np.zeros(20)
+    y[0] = 1.0
+    score = np.arange(20, dtype=float)[::-1].copy()
+    with pytest.raises(BootstrapError, match=r"of 1000 resamples gave no value for auc"):
+        paired_bootstrap(y, score, score[::-1].copy(), "auc", stratify=False)
+    paired_bootstrap(y, score, score[::-1].copy(), "auc", stratify=True)
+    # The interval of one model: no default at all, no AUC in any resample.
+    with pytest.raises(BootstrapError, match=r"1000 of 1000 resamples gave no value for auc"):
+        interval(np.zeros(20), score, "auc")
+    # The corrections of the buy rule (D-309): a loan that owes no interest leaves some
+    # resamples with nothing owed.
+    loans = pl.DataFrame(
+        {
+            "id": [1, 2],
+            "term": [36, 36],
+            "grade": ["A", "A"],
+            "int_rate": [0.0, 10.0],
+            "label": [0, 0],
+            "funded_amnt": [1000.0, 1000.0],
+            "total_rec_int": [0.0, 150.0],
+        },
+        schema={"id": pl.Int64, "term": pl.Int64, "grade": pl.String, "int_rate": pl.Float64,
+                "label": pl.Int64, "funded_amnt": pl.Float64, "total_rec_int": pl.Float64},
+    )  # fmt: skip
+    with pytest.raises(BootstrapError, match=r"gave no value for a share of interest"):
+        value.estimate(loans)
+
+
+# T9.6: no module of the package skips NaN in silence (D-233)
+PACKAGE = Path(credit_risk.__file__).resolve().parent
+
+
+def _skips_nan(name: str, tree: ast.AST) -> list[str]:
+    """Every call of a numpy function that ignores NaN (``np.nanmean`` and its kin)."""
+    return [
+        f"{name}:{node.lineno}: calls {node.func.attr}, which drops NaN in silence"
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr.startswith("nan")
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id in {"np", "numpy"}
+    ]
+
+
+def test_no_module_drops_nan_in_silence() -> None:
+    found, modules = [], 0
+    for path in sorted(PACKAGE.rglob("*.py")):
+        modules += 1
+        found += _skips_nan(path.relative_to(PACKAGE).as_posix(), ast.parse(path.read_text()))
+    assert found == [], "\n".join(found)
+    # Not empty: the whole package was read, compare.py and value.py among it.
+    assert modules >= 50, modules
+
+
+def test_the_rule_catches_a_call_that_drops_nan() -> None:
+    old = "import numpy as np\nlow = np.nanpercentile(draws, 2.5)\nm = np.nanmean(x)\n"
+    assert _skips_nan("old.py", ast.parse(old)) == [
+        "old.py:2: calls nanpercentile, which drops NaN in silence",
+        "old.py:3: calls nanmean, which drops NaN in silence",
+    ]

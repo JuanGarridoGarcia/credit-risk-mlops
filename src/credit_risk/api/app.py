@@ -306,9 +306,13 @@ def create_app(
 
     def cut_of(champions: Champions) -> Cut:
         """The threshold of a listing month for the pair and rule in use (D-304, D-312)."""
+        versions = (champions.pd_version, champions.lgd_version, champions.rule_version or "none")
         if champions.threshold is None or champions.rule_version is None:
-            return lambda _month: None
-        versions = (champions.pd_version, champions.lgd_version, champions.rule_version)
+            # The rule was not fitted with this pair: no threshold can be used (D-225).
+            def none(month: date) -> None:
+                store.missing(month, *versions)
+
+            return none
 
         def cut(month: date) -> float | None:
             try:

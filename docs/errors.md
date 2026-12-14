@@ -128,6 +128,16 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-118](#e-118) | 2026-12-14 | 7.3 | The panel "Last month processed" of Grafana always showed No data: a stat panel shows numbers, and the month is text | Minor |
 | [E-119](#e-119) | 2026-12-14 | 7.3 | In the first live month in AWS, ECS killed the worker and the clock in the middle of the month: their health checks asked a slow Prefect server | Blocking |
 | [E-120](#e-120) | 2026-12-14 | 7.3 | In AWS the panels of the API in Grafana were empty: on the micro database their queries hit the 30 second limit | Major |
+| [E-121](#e-121) | 2026-12-14 | F7c | After a rollback the investor would buy nothing until the next monthly flow: the pair had no buy rule and no threshold, and nothing alerted | Major |
+| [E-122](#e-122) | 2026-12-14 | F7c | A hyperparameter search with NaN scores chose its value in silence, or stopped the month with an obscure error | Major |
+| [E-123](#e-123) | 2026-12-14 | F7c | Two advances of the clock could run at once and live the same month twice | Major |
+| [E-124](#e-124) | 2026-12-14 | F7c | The clock of a demo had 3 GB: a live month that retrains was killed for memory 7 seconds into its training set | Major |
+| [E-125](#e-125) | 2026-12-14 | F7c | The reference of a new pair explained again some 500,000 past loans and threw the explanations away: 38 minutes of a live month on 1 vCPU | Major |
+| [E-126](#e-126) | 2026-12-14 | F7c | A task whose process was killed left no trace: no failed row, no alert, 0 failed attempts in Grafana | Major |
+| [E-127](#e-127) | 2026-12-14 | F7c | The clock's own tasks, publish and invest, left no row and no alert when they failed | Major |
+| [E-128](#e-128) | 2026-12-14 | F7c | Past the end of the source, the clock failed with a cryptic FileNotFoundError at every click | Minor |
+| [E-129](#e-129) | 2026-12-14 | F7c | Three bootstraps dropped a resample with no value in silence, which could narrow or empty an interval without a word | Minor (latent) |
+| [E-130](#e-130) | 2026-12-14 | F7c | In compose, a restarted worker or clock looked healthy while it still waited for Prefect: its ready file of the earlier start was still there | Minor (local only) |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1341,6 +1351,106 @@ Date: 2026-12-14 · Step: 7.3 (found by Juan in T47.3) · Severity: major (a das
 - **Cause**: very likely the limit of 30 seconds of `grafana_reader` (D-155): the panels read `serving.requests`, which in the photo holds every request since 2014, on a micro with no CPU credits and little memory. On this machine, with the same images, every panel returned data through the API of Grafana. Not confirmed in AWS: the session was destroyed before it could be checked.
 - **Fix**: a demo from the photo has the db.t4g.large (D-223); the limit of 30 seconds stays, since it is what keeps a slow panel from loading the database.
 - **Prevention**: the rerun of T47.3 checks these panels in AWS; the local rehearsal of a demo in the audit checks every panel through the API of Grafana.
+
+<a id="e-121"></a>
+### E-121 After a rollback the investor would buy nothing until the next monthly flow: the pair had no buy rule and no threshold, and nothing alerted
+
+Date: 2026-12-14 · Step: F7c (audit of the code, family "silent failures") · Severity: major (a month with no purchase and no alert, in a demo or in production)
+
+- **Symptom**: none seen yet, since no rollback was ever run on a live system. Found by reading the code, then reproduced by T64.9 on the code before the fix: after `make rollback MODEL=pd`, the investor of the next month got answers for all 15 listings and bought 0 loans; no alert said why.
+- **Cause**: two pieces that only the monthly flow kept in step with the champions. (1) The buy rule (D-309) is fitted for one pair of models, and the API uses it only for that pair (T18.10); `make rollback` moved the PD or the LGD and left the rule of the pair it replaced, so the API scored with no correction and no threshold. (2) The thresholds of the next month (D-312) are written at the end of the flow for the champions then; even with the right rule, the month the investor acts on next had no threshold for the pair now served. With no threshold no loan passes (D-304), and the API saw no error in that: before the first rule it is the normal state.
+- **Fix**: `make rollback` now does what the end of the flow does for the new pair (D-225): it moves the champion back as before, makes the champion rule match the new pair (the rule already registered for it, D-101, or else one fitted on the training set of the rule it replaces, as the flow would), records a `rolled_back` alert for the rule too, and writes the thresholds of the newest month with thresholds, the one the investor acts on next, for that pair. The API records an alert `no_threshold` (error) once per month and pair when it serves a month that has thresholds, but none for the pair and rule in use, or when the rule does not fit the pair: any other champion change outside the flow (an alias moved by hand) is no longer silent.
+- **Prevention**: T64.9 runs two rollbacks after the clock story (one that needs a new rule, one that reuses the old) and checks the thresholds, the purchases of the next month and the alerts; T64.8 checks the alert of the API on the real store and Postgres. Both fail on the code before the fix. Family of E-118 and E-119: a path only a human would exercise, never run by a test.
+
+<a id="e-122"></a>
+### E-122 A hyperparameter search with NaN scores chose its value in silence, or stopped the month with an obscure error
+
+Date: 2026-12-14 · Step: F7c (audit of the code, family "silent failures") · Severity: major (a champion candidate chosen at random, with no trace)
+
+- **Symptom**: none seen in a run. E-065 had named it for the ridge and left it open: the grids of the logistic regression (PD) and of the ridge (LGD) take `max` over the scores of the inner validation, and a NaN is never greater nor smaller than anything, so a NaN in front kept that value of the grid whatever the others scored. The two LightGBM searches (Optuna) left a NaN trial out in silence, and with every trial NaN stopped the month with `No trials are completed yet`.
+- **Cause**: a NaN score comes from the data, never from one value of a parameter: an inner validation with one class only (no AUC) or with rows that have no prediction (E-065). Nothing checked for it.
+- **Fix**: one function, `train.best`, chooses for the four searches: the best trial among those with a score, with a warning when some had none; with none it raises `SearchError`, naming the search. The monthly flow keeps the champion of that model for the month, records an alert `training_skipped` (error) and goes on; the next retraining month tries again (D-226). With no champion yet, the grade baseline becomes the champion, as when the first model does not beat it (D-090).
+- **Prevention**: T7.6 (the choice, and each search on made-up data whose inner validation has one class or no prediction) and T16.13 (the month with a PD search that has no score: completed, champion kept, one alert; with no champion yet, the baseline made champion).
+
+<a id="e-123"></a>
+### E-123 Two advances of the clock could run at once and live the same month twice
+
+Date: 2026-12-14 · Step: F7c (audit of the code, family "timing and races") · Severity: major (in a demo, a double click on Run)
+
+- **Symptom**: none seen yet. Found by reading the code: nothing kept two runs of `advance`, or `advance` and `replay`, from running together. A double click on Run in Prefect, which is how a live month of a demo starts (T47.3), would do it.
+- **Cause**: each advance reads the last month done and lives the next one; two at once read the same month and both publish it, invest (the check of a month already invested is not atomic) and train. In AWS the clock has 3 GB and a month of 2018 needs close to that, so the likely end is a clock killed for memory in the middle of the month; on a larger machine, purchases or promotions twice.
+- **Fix**: each advance, the ones inside `replay` too, takes an advisory lock of Postgres when it starts and does not wait: if another advance holds it, it fails at once with "another advance is running" and does nothing (D-227). The lock belongs to the connection, so a process that dies frees it.
+- **Prevention**: T17.10, in the clock story, with the lock held from another connection.
+
+<a id="e-124"></a>
+### E-124 The clock of a demo had 3 GB: a live month that retrains was killed for memory 7 seconds into its training set
+
+Date: 2026-12-14 · Step: F7c (local rehearsal of a demo from the photo, family "local against AWS") · Severity: major (any retraining in a demo, by the calendar or by an alert, ends the same way)
+
+- **Symptom**: in the rehearsal with the sizes of AWS, the month 2018-12 raised a `performance_drop` alert, which triggers a retraining (D-165). Seven seconds into the task `version` the clock passed its 3 GB and the kernel killed it (OOMKilled). Prefect marked the month Crashed and the clock stayed in 2018-11; nothing was lost or done twice.
+- **Cause**: the clock runs the monthly flow in its own process, training included (E-056). The photo was built with a clock of 4 vCPU and 8 GB (D-205), where the peak of 3.0 to 3.1 GB went unnoticed, sampled every 5 seconds. A demo kept 1 vCPU and 3 GB, and the only live month run in AWS (T47.3, 2018-11) does not retrain. Measured again with 8 GB, from the counter of the container itself: a peak of 3.7 GB, and 38 minutes for the PD with 4 vCPU (72 minutes for the whole month).
+- **Fix**: the clock has 4 vCPU and 8 GB in every session (D-229); compose gives it the same 8 GB (T42.11).
+- **Prevention**: T42.8 and T46.4 fix the size of the clock and of the services in both kinds of demo, T46.11 the quota a demo needs. A peak is read from the counter of the container, not from samples. The rehearsal of a demo includes a month that retrains.
+
+<a id="e-125"></a>
+### E-125 The reference of a new pair explained again some 500,000 past loans and threw the explanations away: 38 minutes of a live month on 1 vCPU
+
+Date: 2026-12-14 · Step: F7c (local rehearsal of a demo from the photo, family "local against AWS") · Severity: major (a live month of a demo four times longer after any change of champion)
+
+- **Symptom**: in the rehearsal, the month 2018-12 after a rollback spent 37.8 minutes in the task `monitor`, with the clock at 100% of its 1 vCPU; the month before, with no new pair, took 6 seconds there.
+- **Cause**: the first month a pair of champions answers, `monitor` builds its reference (D-142): the listings of the 12 months before its cutoff, scored by the new pair. To score exactly as the API does, the reference called the API's own `score`, which also explains every loan (SHAP and the four reasons). The reference keeps only bins of the features, the PD, the LGD and the expected loss, so the explanations of some 500,000 past loans were computed and thrown away. The photo was built with a clock of 4 vCPU, where it went unnoticed.
+- **Fix**: the reference uses the API's own `build_features` and `risk`, with no explanation (D-228). The loans of each month keep their explanations, given once by the API when they arrive.
+- **Prevention**: T24.2 still checks that the reference scores each loan exactly as the API stored it. The rehearsal measures the month after a new pair again.
+
+<a id="e-126"></a>
+### E-126 A task whose process was killed left no trace: no failed row, no alert, 0 failed attempts in Grafana
+
+Date: 2026-12-14 · Step: F7c (local rehearsal of a demo, family "silent failures") · Severity: major (the failure that ended T47.3 in AWS left nothing in the database)
+
+- **Symptom**: after the clock was killed for memory in 2018-12 (E-124), the panel "Failed attempts" showed 0 and no alert was recorded. Only "Last month processed", stuck in the month before, and Prefect, which marked the run Crashed, showed it. In AWS, T47.3 ended the same way (E-119), and its logs were destroyed with the session.
+- **Cause**: each task wrote its row of `ops.task_runs` when it ended, well or with an exception (D-154). A process killed by the kernel or by ECS runs no more code, so it wrote nothing.
+- **Fix**: a task writes its row when it starts, as running, and says every minute that it is alive (`seen`). A running row silent for 5 minutes belongs to a process that died: Grafana counts it as failed at once, and the next task to start, of any flow, marks it failed with the error "the process died before the task ended" and records an alert `task_killed` of error, once per row (D-230). A panel shows the task running now.
+- **Prevention**: T16.14 kills a real process in the middle of a task; T31.1 checks that a month leaves no row running; T30.4 keeps the kinds of alert of the code and of the database the same.
+
+<a id="e-127"></a>
+### E-127 The clock's own tasks, publish and invest, left no row and no alert when they failed
+
+Date: 2026-12-14 · Step: F7c (local rehearsal of a demo, family "silent failures") · Severity: major (the investor is the longest task of a month that does not retrain: 6.6 minutes in AWS)
+
+- **Symptom**: in the rehearsal, 2019-04 failed in the task `invest` (E-128), and no alert and no row of `ops.task_runs` said so: only Prefect knew. The panel "Seconds per task" never showed the investor either.
+- **Cause**: D-154 recorded the tasks of the monthly flow only, and only the monthly flow had the hook that writes `flow_failed`. The flows of the clock, `advance` and `replay`, and their tasks `publish` and `invest`, came later (D-107, D-123) and were left out.
+- **Fix**: `publish` and `invest` are recorded like the others, with the beat of D-230, under the flow `advance`; `advance` and `replay` write `flow_failed` when they fail, except for a refusal (another advance runs, D-227; the world has ended, D-231) and when a flow inside them already alerted the same failure (D-232).
+- **Prevention**: T17.7 (one alert per failure, the investor's too), T31.1 (the clock's tasks leave their rows), T17.10 and T17.11 (a refusal alerts nothing), T27.4 (no second alert for a failure of the monthly flow).
+
+<a id="e-128"></a>
+### E-128 Past the end of the source, the clock failed with a cryptic FileNotFoundError at every click
+
+Date: 2026-12-14 · Step: F7c (local rehearsal of a demo, family "real data shapes") · Severity: minor (a demo from the photo, at its sixth click)
+
+- **Symptom**: in the rehearsal, 2019-04 failed in the task `invest` with `FileNotFoundError: .../landing/2019-04/listings.csv.gz`; the clock stayed in 2019-03 and every later click failed the same way. Nothing said that the world had ended. Before that, 2019-01 to 2019-03 ran, but with no new loans the investor bought 0 of its K and the panel of the shortfall showed 100%.
+- **Cause**: the clock had no last month. The source holds listings up to 2018-12 and outcomes up to its snapshot, 2019-03; past it `publish` wrote nothing and still ended well, and the investor found no file. The months 2019-01 to 2019-03 had never been run (the exam of the thresholds stopped in 2018-12).
+- **Fix**: the world ends in its last month with new loans, read from the source (2018-12 for the real one). An advance past it, or a replay asked to reach past it, refuses at once with a clear message, before anything is published (D-231).
+- **Prevention**: T17.11.
+
+<a id="e-129"></a>
+### E-129 Three bootstraps dropped a resample with no value in silence
+
+Date: 2026-12-14 · Step: F7c (audit of the code, family "silent failures") · Severity: minor (latent: never happened)
+
+- **Symptom**: none seen. Reading the code: the paired bootstrap and the interval of one metric (`credit_risk.compare`) and the interval of the corrections of the buy rule (`credit_risk.value`, D-309) took their percentiles with `np.nanpercentile`. A resample where the metric has no value (an AUC with no default, a share of nothing owed) was dropped without a word: the interval would rest on fewer resamples, and with all of them NaN it would be NaN, so every comparison would read "not better" and "not worse".
+- **Cause**: `nanpercentile` was chosen as a safe default. The callers prevent the case by design (resamples keep the number of defaults, segments are merged up to 50 events, monitoring computes an AUC only with both outcomes, every real loan owes interest), so it hid nothing so far: the 3,655 metrics and intervals of the local rehearsal in MLflow (2014 to 2019) hold no NaN.
+- **Fix**: one function, `compare.percentiles`, takes the percentiles of every bootstrap and raises `BootstrapError` naming the quantity and how many resamples gave no value. A month that met it would fail with its `flow_failed` alert instead of deciding on a thinner interval (D-233).
+- **Prevention**: T9.5 (the three bootstraps with a real case each) and T9.6 (no module of the package calls a numpy function that drops NaN).
+
+<a id="e-130"></a>
+### E-130 In compose, a restarted worker or clock looked healthy before it served anything
+
+Date: 2026-12-14 · Step: F7c (audit of the code, family "leftover state") · Severity: minor (local only)
+
+- **Symptom**: none seen. Reading the code: the worker and the clock waited for the Prefect server first and deleted their ready file (D-222) only when they registered their deployments. In compose a container that Docker restarts (the clock killed by its memory limit, E-124) keeps its `/tmp`, so the file of the earlier start made it healthy for as long as it waited.
+- **Cause**: the file was deleted inside `register`, after the wait, and each of the two processes repeated the steps of its start. In ECS a restarted task is a new container with an empty `/tmp`, so it never happened there.
+- **Fix**: one function, `flows.start_serving`, used by the worker and the clock: it deletes the file first of all, then waits for the server, builds and registers the deployments, which writes the file again (D-234).
+- **Prevention**: T16.12 (a file left by an earlier start is gone before the wait).
 
 <a id="e-200"></a>
 ### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it

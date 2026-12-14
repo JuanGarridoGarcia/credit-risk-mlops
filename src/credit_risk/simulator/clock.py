@@ -18,6 +18,8 @@ has an interval schedule, paused by default.
 
 import argparse
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 from typing import Any, Final, cast
@@ -27,9 +29,10 @@ from prefect import flow, task
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from credit_risk import files, flows, logs
+from credit_risk import alerts, files, flows, logs
 from credit_risk.files import Mirror
 from credit_risk.settings import Settings
+from credit_risk.simulator.core import last_listing_month
 from credit_risk.simulator.io import SOURCE_SHA256
 from credit_risk.simulator.publish import load_prepared, publish
 from credit_risk.simulator.replayer import invest_task
@@ -95,6 +98,49 @@ def _connect() -> psycopg.Connection[Any]:
     return psycopg.connect(Settings().postgres_conninfo(), autocommit=True)
 
 
+#: The key of the advisory lock one advance holds while it runs (D-227).
+LOCK: Final = 20261214
+
+
+class ClockBusyError(RuntimeError):
+    """Another advance of the clock is running (D-227)."""
+
+
+class WorldEndedError(RuntimeError):
+    """A month after the last month with new loans of the simulated world (D-231)."""
+
+
+def within_world(month: date, world: World) -> None:
+    """Refuse a month after the end of the world: its last month with new loans (D-231).
+
+    The source of 2019 holds listings up to 2018-12; the three months after it hold only
+    outcomes of older loans, in which the API and the investor have nothing to do.
+    """
+    last = last_listing_month(load_prepared(world.source, world.cache, world.source_sha256).loans)
+    if month > last:
+        raise WorldEndedError(
+            f"the simulated world ends in {last:%Y-%m}, its last month with new loans: "
+            f"there is no {month:%Y-%m} (D-231)"
+        )
+
+
+@contextmanager
+def _one_at_a_time() -> Iterator[None]:
+    """Hold the lock of the clock while the block runs, or fail at once if another
+    advance holds it (D-227): two advances at once would live the same month twice. The
+    lock belongs to the connection, so a process that dies frees it."""
+    with _connect() as conn:
+        row = conn.execute("SELECT pg_try_advisory_lock(%s)", (LOCK,)).fetchone()
+        if row is None or not row[0]:
+            raise ClockBusyError(
+                "another advance is running: this one did nothing; wait for it to end"
+            )
+        try:
+            yield
+        finally:
+            conn.execute("SELECT pg_advisory_unlock(%s)", (LOCK,))
+
+
 def now() -> date | None:
     """The last month the system completed, or None before the first one."""
     with _connect() as conn:
@@ -114,6 +160,7 @@ def _done(month: date) -> None:
 
 
 @task(name="publish", **flows.RETRY)
+@flows.recorded("publish", flow="advance")  # D-232
 def publish_task(period: str, world: World, landing: str, history: bool) -> int:
     """The provider delivers ``period`` (D-043), and every month before it on the first
     run (``history``, D-041); return how many files."""
@@ -126,7 +173,63 @@ def publish_task(period: str, world: World, landing: str, history: bool) -> int:
     return len(written)
 
 
-@flow(name="advance", log_prints=True)
+#: The answers of the clock to a click it must refuse: right answers, not failures (D-232).
+REFUSALS: Final = (ClockBusyError, WorldEndedError)
+
+
+def _refused(state: Any) -> bool:
+    try:
+        error = state.result(raise_on_failure=False)
+    except Exception:  # noqa: BLE001 - a result that cannot be read: judged by its message
+        error = None
+    if isinstance(error, REFUSALS):
+        return True
+    message = state.message or ""
+    return "another advance is running" in message or "the simulated world ends" in message
+
+
+def alert_on_failure(flow_: Any, flow_run: Any, state: Any) -> None:
+    """Prefect ``on_failure`` hook of ``advance`` and ``replay``: one ``flow_failed`` alert
+    for a failure of the clock's own tasks or code (D-232, E-127).
+
+    No alert for a refusal (another advance runs, the world has ended), and none when a
+    flow inside it already alerted this failure (the monthly flow, or the advance inside a
+    replay), so that one failure makes one alert.
+    """
+    if _refused(state):
+        log.info("%s refused: %s", flow_.name, state.message)
+        return
+    started = flow_run.start_time or flow_run.expected_start_time
+    try:
+        with _connect() as conn:
+            row = conn.execute(
+                "SELECT count(*) FROM ops.alerts WHERE kind = 'flow_failed' AND at >= %s",
+                (started,),
+            ).fetchone()
+            if row is not None and row[0] > 0:
+                return
+            last = now()
+    except Exception:
+        log.exception("could not read the alerts and the clock for %s", flow_run.id)
+        last = None
+    try:
+        tasks = flows.failed_tasks(flow_run.id)
+    except Exception:
+        log.exception("could not read the task runs of %s", flow_run.id)
+        tasks = []
+    alerts.record(
+        alerts.Alert(
+            "flow_failed",
+            f"flow {flow_.name} failed: {state.message or 'no message'}",
+            period=_next(last) if last is not None else None,
+            flow=flow_.name,
+            task=",".join(tasks) or None,
+            details={"flow_run": str(flow_run.id)},
+        )
+    )
+
+
+@flow(name="advance", log_prints=True, on_failure=[alert_on_failure])
 def advance(
     world: World | None = None,
     paths: flows.Paths | None = None,
@@ -142,20 +245,22 @@ def advance(
     settings = WorldSettings()
     world, paths = world or settings.world(), paths or flows.Paths()
     start = start or settings.sim_t0
-    last = now()
-    month = _month(start) if last is None else _next(last)
-    period = f"{month:%Y-%m}"
-    log.info("clock: %s -> %s", f"{last:%Y-%m}" if last else "empty", period)
-    publish_task(period, world, paths.landing, history=last is None)
-    # The investor decides with the champions of the month before, then the system's month
-    # runs (D-123). A subflow: if it fails, so does this, and the clock does not move.
-    investor = invest_task(period, paths.landing, start)
-    summary = flows.monthly(period, paths, prefix, trials, cadence)
-    _done(month)
+    with _one_at_a_time():
+        last = now()
+        month = _month(start) if last is None else _next(last)
+        period = f"{month:%Y-%m}"
+        log.info("clock: %s -> %s", f"{last:%Y-%m}" if last else "empty", period)
+        within_world(month, world)  # before anything is published (D-231)
+        publish_task(period, world, paths.landing, history=last is None)
+        # The investor decides with the champions of the month before, then the system's
+        # month runs (D-123). A subflow: if it fails, so does this, and the clock stays.
+        investor = invest_task(period, paths.landing, start)
+        summary = flows.monthly(period, paths, prefix, trials, cadence)
+        _done(month)
     return {**summary, "investor": investor}
 
 
-@flow(name="replay", log_prints=True)
+@flow(name="replay", log_prints=True, on_failure=[alert_on_failure])
 def replay(
     until: str,
     world: World | None = None,
@@ -167,6 +272,8 @@ def replay(
 ) -> list[str]:
     """Advance month after month until the clock reaches ``until``; return the months run."""
     end = _month(until)
+    # Before any month is lived: a replay past the end would stop half way (D-231).
+    within_world(end, world or WorldSettings().world())
     months = []
     while (last := now()) is None or last < end:
         summary = advance(world, paths, start, prefix, trials, cadence)
@@ -190,9 +297,9 @@ def serve() -> None:  # pragma: no cover - runs until stopped; covered by T17.8
     from prefect import serve as serve_all
     from prefect.deployments.runner import RunnerDeployment
 
-    flows.wait_for_prefect()  # in ECS the services start at once (E-103)
-    served = [cast(RunnerDeployment, d) for d in deployments()]
-    flows.register(served)  # its health check reads only the file this writes (D-222)
+    # It waits for the Prefect server (in ECS the services start at once, E-103); its
+    # health check reads only the file this writes (D-222, E-130).
+    served = flows.start_serving(lambda: [cast(RunnerDeployment, d) for d in deployments()])
     serve_all(*served)
 
 

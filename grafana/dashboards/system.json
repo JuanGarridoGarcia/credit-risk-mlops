@@ -72,7 +72,7 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 6,
+        "w": 4,
         "x": 0,
         "y": 1
       },
@@ -117,11 +117,11 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 6,
-        "x": 6,
+        "w": 4,
+        "x": 4,
         "y": 1
       },
-      "description": "Task attempts that failed (a retried one counts each time, D-102).",
+      "description": "Task attempts that failed (a retried one counts each time, D-102), and tasks whose process died: running, with no sign of life for 5 minutes (D-230).",
       "targets": [
         {
           "refId": "A",
@@ -132,7 +132,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT count(*) AS \"failed attempts\"\nFROM ops.task_runs\nWHERE state = 'failed' AND $__timeFilter(period)"
+          "rawSql": "SELECT count(*) AS \"failed attempts\"\nFROM ops.task_runs\nWHERE (state = 'failed' OR (state = 'running' AND seen < now() - interval '5 minutes'))\n  AND $__timeFilter(period)"
         }
       ],
       "fieldConfig": {
@@ -166,8 +166,8 @@
       },
       "gridPos": {
         "h": 4,
-        "w": 6,
-        "x": 12,
+        "w": 4,
+        "x": 8,
         "y": 1
       },
       "description": "The latest simulated month the flow loaded.",
@@ -206,6 +206,60 @@
             "lastNotNull"
           ],
           "fields": "/^month$/"
+        },
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 13,
+      "title": "Task running now",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "credit-risk-postgres"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 12,
+        "y": 1
+      },
+      "description": "The tasks running now and their month, while they say every minute that they are alive (D-230).",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "credit-risk-postgres"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT coalesce(string_agg(task || ' ' || to_char(period, 'YYYY-MM'), ', ' ORDER BY started), 'none') AS \"task\"\nFROM ops.task_runs\nWHERE state = 'running' AND seen >= now() - interval '5 minutes'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {},
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^task$/"
         },
         "textMode": "value"
       }

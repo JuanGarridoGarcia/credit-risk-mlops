@@ -179,6 +179,31 @@ class Search:
     trials: list[tuple[dict[str, Any], float]]
 
 
+class SearchError(ValueError):
+    """A hyperparameter search with no trial that scored a number."""
+
+
+def best(trials: list[tuple[dict[str, Any], float]], what: str) -> tuple[dict[str, Any], float]:
+    """The trial with the highest score among those that scored a number (E-065, audit
+    F7c): ``max`` over a NaN keeps whichever value came first. A NaN comes from the data
+    (one class in the inner validation, rows with no prediction), so it usually takes
+    every trial: then nothing can be chosen and :class:`SearchError` stops the training,
+    and the flow keeps the champion (D-226). A few NaN trials are left out with a warning,
+    as Optuna does."""
+    valid = [t for t in trials if not math.isnan(t[1])]
+    if not valid:
+        raise SearchError(
+            f"{what}: all {len(trials)} trials scored NaN on the inner validation (one class"
+            " only, or rows with no prediction)"
+        )
+    if len(valid) < len(trials):
+        log.warning(
+            "%s: %d of %d trials scored NaN, left out", what, len(trials) - len(valid),
+            len(trials),
+        )  # fmt: skip
+    return max(valid, key=lambda t: t[1])
+
+
 def _inner_auc(prepare: Prepare, estimator: Any, frame: pl.DataFrame) -> float:
     proba = estimator.predict_proba(prepare.transform(frame))[:, 1]
     return auc(_y(frame), np.asarray(proba, dtype=np.float64))
@@ -196,7 +221,7 @@ def search_logistic(
         _record(seen, inner_train, inner_validation)
         prepare, estimator, _ = fit_logistic(inner_train, c, features)
         trials.append(({"C": c}, _inner_auc(prepare, estimator, inner_validation)))
-    params, score = max(trials, key=lambda t: t[1])
+    params, score = best(trials, "PD logistic search")
     return Search(params, score, trials)
 
 
@@ -235,7 +260,9 @@ def search_lightgbm(
 
     study = optuna.create_study(direction="maximize", sampler=optuna.samplers.TPESampler(seed=seed))
     study.optimize(objective, n_trials=trials, n_jobs=1)
-    params, score = done[study.best_trial.number]
+    # Optuna leaves a NaN trial out in silence and fails with no trial left; ``best``
+    # says so and gives the error the flow handles (D-226).
+    params, score = best(done, "PD LightGBM search")
     return Search(params, score, done)
 
 
@@ -272,6 +299,22 @@ class PDTraining:
     chosen: PDModel
     comparison: Comparison | None
     searches: dict[str, Search] = field(default_factory=dict)
+
+
+def baseline_pd(frame: pl.DataFrame, cutoff: date, seed: int = SEED) -> PDTraining:
+    """Only the grade baseline (D-090) of ``frame``, calibrated on validation: what becomes
+    the champion when no search could choose a model and there is no champion yet
+    (D-226)."""
+    train = frame.filter(pl.col(SPLIT) == "train")
+    validation = frame.filter(pl.col(SPLIT) == "validation")
+    terms = covered_terms(train, validation)
+    if not terms:
+        raise NotCoveredError("no term has enough defaults in training and in validation")
+    prepare, estimator, _ = fit_logistic(train, math.inf, BASELINE_FEATURES)
+    baseline = calibrate(
+        PDModel("baseline", prepare, estimator, terms, params={"C": math.inf}), validation
+    )
+    return PDTraining(cutoff, seed, terms, baseline, baseline, baseline, baseline, None, {})
 
 
 class NotCoveredError(RuntimeError):

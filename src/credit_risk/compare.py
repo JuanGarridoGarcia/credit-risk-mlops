@@ -10,7 +10,7 @@ RMSE, calibration error). The new model is *better* when the whole 95% interval 
 improvement is above zero, *worse* when the whole interval is below zero.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Final
 
@@ -93,6 +93,27 @@ class Comparison:
         return self.high < 0
 
 
+class BootstrapError(ValueError):
+    """A resample gave no value: the bootstrap would decide on fewer draws in silence."""
+
+
+def percentiles(draws: Array, q: Sequence[float], what: str) -> tuple[float, ...]:
+    """The percentiles ``q`` of the bootstrap ``draws``, refusing any NaN (D-233).
+
+    A NaN draw is a resample where ``what`` has no value (an AUC with no default, a
+    share of nothing owed). The callers prevent it by design, so one would mean a bug:
+    it fails loudly instead of being dropped, which would narrow or empty the interval
+    without a word (E-129).
+    """
+    missing = int(np.isnan(draws).sum())
+    if missing:
+        raise BootstrapError(
+            f"bootstrap: {missing} of {draws.size} resamples gave no value for {what}, "
+            "a resample with no events; the callers should prevent it (D-233)"
+        )
+    return tuple(float(v) for v in np.percentile(draws, list(q)))
+
+
 def _resample(y: Array, rng: np.random.Generator, stratify: bool) -> npt.NDArray[np.intp]:
     # Stratifying only makes sense for a 0/1 label; a continuous one (LGD) is drawn plainly.
     if not stratify or not np.isin(y, (0.0, 1.0)).all():
@@ -128,7 +149,7 @@ def paired_bootstrap(
         idx = _resample(y, rng, stratify)
         improvements[i] = sign * (score(y[idx], new[idx]) - score(y[idx], current[idx]))
     tail = (1 - level) / 2 * 100
-    low, high = np.nanpercentile(improvements, [tail, 100 - tail])
+    low, high = percentiles(improvements, [tail, 100 - tail], metric)
     return Comparison(
         metric=metric,
         new=score(y, new),
@@ -150,7 +171,7 @@ def interval(
         idx = _resample(y, rng, stratify=True)
         values[i] = score(y[idx], p[idx])
     tail = (1 - LEVEL) / 2 * 100
-    low, high = np.nanpercentile(values, [tail, 100 - tail])
+    low, high = percentiles(values, [tail, 100 - tail], metric)
     value = score(y, p)
     # A metric bounded at zero (the calibration error) can sit below every resample when
     # it is close to zero; the interval is widened to hold the value itself (E-036).

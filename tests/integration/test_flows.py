@@ -1,5 +1,6 @@
 """T16.7 to T16.10: the monthly flow end to end and the Prefect server of docker compose
-(step 4.1, D-099 to D-104), approved by Juan on 2026-11-24.
+(step 4.1, D-099 to D-104), approved by Juan on 2026-11-24; T16.13: a search with no score
+keeps the champion (D-226), approved by Juan on 2026-12-14.
 
 The flow runs in this process against the services of docker compose: a database of its
 own (migrated here, dropped afterwards), the MLflow server under model names of its own,
@@ -26,8 +27,9 @@ from mlflow import MlflowClient
 from prefect.client.orchestration import get_client
 from prefect.client.schemas.filters import FlowRunFilter, FlowRunFilterId
 from prefect.deployments import run_deployment
+from psycopg.rows import dict_row
 
-from credit_risk import flows, registry
+from credit_risk import flows, registry, train
 from credit_risk.flows import Paths, monthly
 from credit_risk.settings import Settings
 from credit_risk.simulator.publish import load_prepared, publish
@@ -283,3 +285,65 @@ def test_the_prefect_server_runs_the_deployed_flow(
     assert list(tasks) == ["load"]
     assert tasks["load"][0].run_count == 1
     assert "no_such_folder" in (tasks["load"][0].state.message or "")
+
+
+# T16.13
+def test_a_search_with_no_score_keeps_the_champion_and_the_month_goes_on(
+    scenario: Scenario, first: tuple[Any, dict[str, Any]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """D-226: the inner validation of the PD gives no AUC (one class, as if no loan of it
+    defaulted), so no model can be chosen. The champion stays, an error is alerted once,
+    and the month completes; with no champion yet the baseline becomes the champion. Last
+    of the module: it trains under another commit."""
+    _, before = first
+    name = f"{scenario.prefix}pd"
+    champion = before["champion.pd"]
+    # Another commit, so that the month trains again instead of reusing (D-101).
+    monkeypatch.setenv("CREDIT_RISK_COMMIT", "a" * 40)
+    monkeypatch.setattr(train, "_inner_auc", lambda *_args: float("nan"))
+
+    for _ in range(2):  # the same month again alerts nothing new
+        state = _run(scenario, PERIOD)
+        assert state.is_completed(), state.message
+        summary = state.result()
+        assert summary["pd"].version == champion
+        assert not summary["pd"].promoted
+        assert not summary["pd"].changed
+        assert "PD logistic search: all 20 trials scored NaN" in summary["pd"].reasons[0]
+        assert summary["pd"].covered_terms == (36,)
+        assert registry.champion(name) == champion
+
+    with psycopg.connect(scenario.conninfo, row_factory=dict_row) as conn:
+        found = conn.execute("SELECT * FROM ops.alerts WHERE kind = 'training_skipped'").fetchall()
+    assert len(found) == 1
+    alert = found[0]
+    assert (alert["severity"], alert["model"], alert["version"]) == ("error", name, champion)
+    assert alert["period"] == date(CUTOFF.year, CUTOFF.month, 1)
+    assert "PD logistic search" in alert["details"]["reason"]
+    # No model of this commit was registered for the PD: nothing could be chosen.
+    versions = [v.version for v in MlflowClient().search_model_versions(f"name='{name}'")]
+    assert sorted(versions) == before["versions.pd"]
+
+    # With no champion yet (model names of their own), the baseline becomes the champion
+    # (D-090) and the month completes.
+    fresh = f"{scenario.prefix}fresh-"
+    try:
+        state = monthly(PERIOD, scenario.paths, fresh, TRIALS, return_state=True)
+        assert state.is_completed(), state.message
+        summary = state.result()
+        baseline = registry.champion(f"{fresh}pd")
+        assert summary["pd"].version == baseline
+        assert summary["pd"].changed
+        assert "PD logistic search" in summary["pd"].reasons[0]
+        tags = MlflowClient().get_model_version(f"{fresh}pd", str(baseline)).tags
+        assert tags[registry.ROLE] == "baseline"
+        with psycopg.connect(scenario.conninfo, row_factory=dict_row) as conn:
+            kinds = conn.execute(
+                "SELECT kind, version FROM ops.alerts WHERE model = %s ORDER BY alert_id",
+                (f"{fresh}pd",),
+            ).fetchall()
+        assert [(k["kind"], k["version"]) for k in kinds] == [
+            ("training_skipped", baseline), ("promoted", baseline),
+        ]  # fmt: skip
+    finally:
+        _remove_models(fresh)

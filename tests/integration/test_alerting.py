@@ -7,6 +7,7 @@ written straight into ``serving.predictions``.
 """
 
 import json
+import re
 import uuid
 from datetime import date
 from typing import Any
@@ -162,6 +163,36 @@ def test_the_new_kinds_are_accepted_with_their_severity_and_others_refused(
             "INSERT INTO ops.alerts (kind, severity, period, message)"
             " VALUES ('early_warning', 'warning', '2015-01-01', 'x')"
         )
+
+
+# T30.4
+def test_the_kinds_of_alert_of_the_code_are_exactly_those_the_database_accepts(
+    mdb: PgConnection,  # noqa: F811
+) -> None:
+    (definition,) = mdb.execute(
+        "SELECT pg_get_constraintdef(oid) FROM pg_constraint"
+        " WHERE conrelid = 'ops.alerts'::regclass AND conname = 'alerts_kind_check'"
+    ).fetchone() or (None,)
+    assert definition is not None
+    accepted = set(re.findall(r"'(\w+)'::text", definition))
+    # A kind only in the code fails when its alert is first written, in production; a
+    # kind only in the database is one the code can no longer raise.
+    assert accepted == set(alerts.KINDS)
+    # Each kind is written with its severity (a monitoring alert names its signal).
+    tag = uuid.uuid4().hex
+    for kind in alerts.KINDS:
+        alert = alerts.Alert(
+            kind, f"guard {tag}", period=date(2015, 1, 1), model="pd", version=f"{kind}-{tag}",
+            details={"signal": f"guard|{kind}|{tag}"},
+        )  # fmt: skip
+        assert alerts.record(alert, mdb), kind
+    with mdb.cursor() as cursor:
+        found: dict[str, str] = dict(
+            cursor.execute(
+                "SELECT kind, severity FROM ops.alerts WHERE message = %s", (f"guard {tag}",)
+            ).fetchall()
+        )
+    assert found == alerts.KINDS
 
 
 # T34.3

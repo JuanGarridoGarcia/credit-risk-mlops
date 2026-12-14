@@ -233,3 +233,101 @@ def test_no_health_check_asks_another_service() -> None:
     )
     assert _reaches_another_service("wget -q -O /dev/null http://prefect:4200/api/health")
     assert not _reaches_another_service("wget -q -O /dev/null http://localhost:3000/api/health")
+
+
+# ---------------------------------------------------------------- F7c, the audit (D-224)
+
+#: The six services that run in compose and in ECS.
+SERVICES: Final = ("api", "mlflow", "prefect", "worker", "clock", "grafana")
+#: Every difference allowed between the variables a service gets in compose and in ECS,
+#: and why (T42.13). Anything else is a variable set on one side and forgotten on the other
+#: (E-056, E-106): compose is tested end to end (T38.3), ECS only in AWS.
+ONLY_IN_ECS: Final = {
+    # The files of the session are in S3 in AWS; locally the default folder `data` (D-194).
+    "worker": {"DATA_LOCATION"},
+    # The same, and the prepared copy of the source in S3, kept between sessions (D-189).
+    "clock": {"DATA_LOCATION", "SIM_CACHE"},
+    # Where the artefacts of the models go in S3; locally a volume (D-194).
+    "mlflow": {"MLFLOW_ARTIFACTS_DESTINATION"},
+    # The browser calls the API of Prefect and Grafana through CloudFront (D-188).
+    "prefect": {"PREFECT_UI_API_URL"},
+    "grafana": {"GF_SERVER_ROOT_URL"},
+}
+ONLY_IN_COMPOSE: Final = {
+    # Its default in the code is the same 60 s (D-111); compose lets a test shorten it.
+    "api": {"API_RELOAD_SECONDS"},
+    # Telegram is set up later (D-148); the webhook is the tests' receiver (T32.4).
+    "grafana": {"TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "GRAFANA_WEBHOOK_URL"},
+}
+#: A variable of a task's environment or secrets: `NAME = ...` in services.tf.
+VARIABLE: Final = re.compile(r"^\s+([A-Z][A-Z0-9_]+)\s+=", re.M)
+
+
+def _locals_of_services() -> dict[str, set[str]]:
+    """The names of the variables of every map of `locals` that a task merges in."""
+    text = (SYSTEM / "services.tf").read_text()
+    found = {
+        name: set(VARIABLE.findall(body))
+        for name, body in re.findall(r"^  (\w+)\s+= \{\n(.*?)^  \}", text, re.M | re.S)
+    }
+    # A map written on one line, such as the password of the database.
+    for name, body in re.findall(r"^  (\w+)\s+= \{ (.*) \}$", text, re.M):
+        found[name] = set(re.findall(r"\b([A-Z][A-Z0-9_]+)\s+=", body))
+    return found
+
+
+def ecs_variables() -> dict[str, set[str]]:
+    """The names of the variables and secrets of each service in ECS."""
+    text = (SYSTEM / "services.tf").read_text()
+    block = text[text.index("  services = {\n") : text.index("\n  golden = ")]
+    shared = _locals_of_services()
+    found = {}
+    for name in SERVICES:
+        body = re.search(rf"^    {name} = \{{\n(.*?)^    \}}", block, re.M | re.S)
+        assert body, f"no task {name} in services.tf"
+        names = set(VARIABLE.findall(body.group(1)))
+        for local in re.findall(r"local\.(\w+)", body.group(1)):
+            names |= shared.get(local, set())
+        found[name] = names
+    return found
+
+
+def compose_variables() -> dict[str, set[str]]:
+    services = yaml.safe_load((INFRA.parent / "docker-compose.yml").read_text())["services"]
+    return {name: set(services[name].get("environment", {})) for name in SERVICES}
+
+
+# T42.13
+def test_compose_and_ecs_give_each_service_the_same_variables() -> None:
+    ecs, compose = ecs_variables(), compose_variables()
+    # The parser sees the variables, or the comparison would pass on nothing.
+    assert {"POSTGRES_PASSWORD", "MLFLOW_TRACKING_URI", "API_KEYS_ADMIN"} <= ecs["api"]
+    assert {"PREFECT_API_URL", "API_URL", "API_ADMIN_KEY", "API_PREDICT_KEY"} <= ecs["clock"]
+    for name in SERVICES:
+        assert ecs[name] - compose[name] == ONLY_IN_ECS.get(name, set()), name
+        assert compose[name] - ecs[name] == ONLY_IN_COMPOSE.get(name, set()), name
+
+
+#: What reaches the source of the simulated world, or its prepared copy (D-043).
+WORLD: Final = re.compile(r"\bSIM_(SOURCE|CACHE)\b|\./data/raw|data/raw\b")
+
+
+# T42.14 (its part outside Terraform; the roles are in system.tftest.hcl)
+def test_only_the_clock_reaches_the_source_of_the_world_in_compose_and_in_ecs() -> None:
+    services = yaml.safe_load((INFRA.parent / "docker-compose.yml").read_text())["services"]
+    mounting = {
+        name for name, service in services.items()
+        if any(WORLD.search(str(volume)) for volume in service.get("volumes", []))
+    }  # fmt: skip
+    assert mounting == {"clock"}
+    told = {name for name, service in services.items()
+            if any(WORLD.search(v) for v in service.get("environment", {}))}  # fmt: skip
+    assert told <= {"clock"}
+    ecs = ecs_variables()
+    assert {name for name, names in ecs.items() if any(WORLD.search(v) for v in names)} == {"clock"}
+    # Each of them has a role of its own: the system's worker reads only its session.
+    text = (SYSTEM / "services.tf").read_text()
+    roles = dict(
+        re.findall(r"^    (worker|clock) = \{\n.*?^      role\s+= \"(\w+)\"", text, re.M | re.S)
+    )
+    assert roles == {"worker": "worker", "clock": "clock"}
