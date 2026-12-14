@@ -222,13 +222,15 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-212](#d-212) | 2026-12-09 | 7.2 | Dependabot sends one pull request a week for every ecosystem together | Superseded by D-213 |
 | [D-213](#d-213) | 2026-12-09 | 7.2 | Dependabot goes back to one group per ecosystem, majors one by one | Active |
 | [D-214](#d-214) | 2026-12-12 | 7.2 | The photo is built in one long session, driven month by month by a task inside AWS | Active |
-| [D-215](#d-215) | 2026-12-12 | 7.2 | While a photo is built, the database is a db.t4g.large; demos keep the db.t4g.micro | Active |
+| [D-215](#d-215) | 2026-12-12 | 7.2 | While a photo is built, the database is a db.t4g.large; demos keep the db.t4g.micro | Active (amended by D-223) |
 | [D-216](#d-216) | 2026-12-12 | 7.2 | A checkpoint once 90 minutes of work have passed since the last photo | Active |
 | [D-217](#d-217) | 2026-12-12 | 7.2 | Checkpoints live under checkpoints/, which S3 empties after 7 days | Active |
 | [D-218](#d-218) | 2026-12-12 | 7.2 | A session that builds the photo lasts 20 hours at most; demos keep 1 to 12 | Active |
 | [D-219](#d-219) | 2026-12-12 | 7.2 | A build gives up when a month does not end within 120 minutes | Active |
 | [D-220](#d-220) | 2026-12-12 | 7.2 | A failed build is resumed by hand, from its newest whole checkpoint made with the same commit | Active |
 | [D-221](#d-221) | 2026-12-14 | 7.3 | One version of uv, in pyproject.toml: every workflow reads it and a test holds the image and uv_build on it | Active |
+| [D-222](#d-222) | 2026-12-14 | 7.3 | The worker and the clock are healthy by a file of their own, written once their deployments exist: no health check asks another service | Active |
+| [D-223](#d-223) | 2026-12-14 | 7.3 | A demo from the photo has the db.t4g.large of a build; a demo from T0 keeps the micro | Active |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -2576,7 +2578,7 @@ Date: 2026-12-12 · Step: 7.2 · Status: Active (supersedes D-202)
 <a id="d-215"></a>
 ### D-215 While a photo is built, the database is a db.t4g.large; demos keep the db.t4g.micro
 
-Date: 2026-12-12 · Step: 7.2 · Status: Active
+Date: 2026-12-12 · Step: 7.2 · Status: Active (amended by D-223: a demo from the photo has the large too)
 
 - **Context**: the database of the system was a db.t4g.micro: 1 GB of memory, and its disk reads at a baseline of about 11 MB/s (87 Mbps), with a burst of 30 minutes a day. At 2018-10 the databases hold about 10 GB, so most reads go to that slow disk: the monthly load took 66 seconds in AWS against 4 locally.
 - **Decision**: (B) a db.t4g.large (8 GB of memory, a disk baseline of 695 Mbps) only in a session that builds a photo; demos keep the micro.
@@ -2649,6 +2651,28 @@ Date: 2026-12-14 · Step: 7.3 · Status: Active (amends D-066)
 - **Alternatives considered**: (B) keep `UV_VERSION` in every workflow and add the same test: every update of uv touches twelve places by hand; (C) no test, only a note: what already failed.
 - **Why**: chosen by Juan. The workflows can no longer drift, the image cannot drift without a red CI, and uv refuses to run with another version, also on a developer's machine and in the build of the image.
 - **Consequences**: uv is 0.13.13 everywhere. A Dependabot pull request that moves the image or `uv_build` alone fails T37.2 and needs a commit that moves `required-version` and the other place with it. Whoever works locally needs that exact uv (`uv self update 0.13.13`). The pin is exact because a range would let `setup-uv` install the newest uv that fits it.
+
+<a id="d-222"></a>
+### D-222 The worker and the clock are healthy by a file of their own, written once their deployments exist: no health check asks another service
+
+Date: 2026-12-14 · Step: 7.3 · Status: Active (changes the health checks of E-072)
+
+- **Context**: since E-072 the worker and the clock were healthy when the Prefect server listed their deployments, so `make up` returned only when they could be run. In ECS the same check ran every 15 seconds for the whole life of the task, and in the first live month of a demo from the photo (T47.3) the server answered too slowly for about two and a half minutes: ECS killed both containers in the middle of a healthy month (E-119).
+- **Decision**: (A) each process writes `/tmp/credit-risk-ready`, with the names of its deployments, only after every one of them is registered on the server, and deletes it first at every start. Its health check reads only that file. No health check of compose or ECS may ask another service.
+- **Alternatives considered**: (B) keep the question to Prefect with more patience (a longer timeout and more retries): the same failure, only later, and a health check that depends on another service would still kill a working task; (C) ask the runner's own health endpoint of Prefect (`/health` of `serve` with `PREFECT_RUNNER_SERVER_ENABLE`): local, but a second web server inside each container and a setting of Prefect we do not otherwise use.
+- **Why**: chosen by Juan. A health check answers "is this container broken", and a slow neighbour does not make it broken. `make up` still waits for the deployments (E-072), because the file exists only after they do; a process that died is still seen by ECS and compose, since its container stops.
+- **Consequences**: a worker or clock that cannot reach Prefect after its start keeps running and its runs wait or fail in Prefect, where they are seen, instead of the container being killed. T16.12 checks the file, T16.10 and T17.8 read it inside the real containers, and T42.12 guards every health check of compose and ECS.
+
+<a id="d-223"></a>
+### D-223 A demo from the photo has the db.t4g.large of a build; a demo from T0 keeps the micro
+
+Date: 2026-12-14 · Step: 7.3 · Status: Active (amends D-215)
+
+- **Context**: the photo holds 11.6 GB of database. It was built on a db.t4g.large (D-215), and no demo had run on it with the micro until T47.3: the micro spent all its CPU credits from the restore on, had 80 to 100 MB of memory free, and the queries of Grafana on `serving.requests` hit their 30 second limit (E-120). The micro is the likely cause of E-119 too; it could not be confirmed, because the logs were destroyed with the session.
+- **Decision**: (C) a session that starts from the photo gets a db.t4g.large, like a build; a session from T0, whose database is small, keeps the micro.
+- **Alternatives considered**: (A) the micro: 0.016 USD an hour, with the failures seen; (B) a db.t4g.small (2 GB, 0.033 USD an hour) or a medium (4 GB, 0.065 USD an hour): cheaper, but still below the size the photo was built and measured on, and each of them untested with 11.6 GB.
+- **Why**: chosen by Juan. The demo runs on the size the photo is known to work with; the difference is about 0.11 USD an hour (a demo of 0.42 USD an hour in all against 0.31, Stockholm, official price list of 2026-12-12), and a demo lasts a few hours at most.
+- **Consequences**: T42.8 allows the large in a build and in a demo from the photo, and the test of the infrastructure checks both sizes. A rerun of T47.2 and T47.3 in AWS confirms it.
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle

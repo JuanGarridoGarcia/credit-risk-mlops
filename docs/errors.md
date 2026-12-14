@@ -125,6 +125,9 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-115](#e-115) | 2026-12-13 | 7.2 | The watch of the build did not copy the lines it read to the log of GitHub, which showed no month of a 14.6 hour build | Minor |
 | [E-116](#e-116) | 2026-12-14 | 7.3 | The version of uv was no longer one: Dependabot moved the image and `uv_build`, never the workflows | Minor |
 | [E-117](#e-117) | 2026-12-14 | 7.3 | In CI, T37.2 failed inside the test image: the Dockerfile was not copied into it | Minor |
+| [E-118](#e-118) | 2026-12-14 | 7.3 | The panel "Last month processed" of Grafana always showed No data: a stat panel shows numbers, and the month is text | Minor |
+| [E-119](#e-119) | 2026-12-14 | 7.3 | In the first live month in AWS, ECS killed the worker and the clock in the middle of the month: their health checks asked a slow Prefect server | Blocking |
+| [E-120](#e-120) | 2026-12-14 | 7.3 | In AWS the panels of the API in Grafana were empty: on the micro database their queries hit the 30 second limit | Major |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1308,6 +1311,36 @@ Date: 2026-12-14 · Step: 7.3 (PR #79) · Severity: minor
 - **Cause**: the family of E-071, E-073 and E-200: a new unit test reads a file of the repository that the build context and the test stage leave out.
 - **Fix**: `.dockerignore` lets the `Dockerfile` in, and the test stage copies it, with a comment naming T37.2. It never reaches the images that are shipped.
 - **Prevention**: the job `image` caught it before the merge, as designed (D-174). The rule of E-073 stands; this one was missed because the Dockerfile felt like part of the build rather than a file a test reads.
+
+<a id="e-118"></a>
+### E-118 The panel "Last month processed" of Grafana always showed No data: a stat panel shows numbers, and the month is text
+
+Date: 2026-12-14 · Step: 7.3 (found by Juan in T47.3) · Severity: minor (only what a person can see)
+
+- **Symptom**: in the demo from the photo, the dashboard "System" showed "No data" in "Last month processed", although the months had been loaded. It had been so since F6.
+- **Cause**: the query returns the month as text (`to_char`), and a stat panel of Grafana shows only numeric fields unless it is told which field to show. T32.2 checks that every query runs and returns its columns, not that the panel shows them.
+- **Fix**: the panel selects its field `month` and shows its value (`reduceOptions.fields`, `textMode` value).
+- **Prevention**: T32.7 runs the query of every stat panel as the reader and, for each one that returns text, requires that the panel selects that column. It fails on the dashboard before the fix. The local rehearsal of a demo, checking every panel through the API of Grafana, is part of the audit that follows.
+
+<a id="e-119"></a>
+### E-119 In the first live month in AWS, ECS killed the worker and the clock in the middle of the month: their health checks asked a slow Prefect server
+
+Date: 2026-12-14 · Step: 7.3 (T47.3, session 49247804153) · Severity: blocking (the live month of a demo never ends)
+
+- **Symptom**: T47.2 passed (the photo restored in 17.6 minutes, the champions of 2018-10 served). In T47.3 Juan advanced the clock to 2018-11: publish 5 seconds, invest 6.6 minutes, then the monthly flow loaded in 77 seconds and monitored in 97, and after 6.5 minutes of the business task, at 09:50:50 UTC, Prefect received a termination signal. ECS had stopped the clock and the worker with "Task failed container health checks" (exit 137), and the month was cancelled.
+- **Cause**: their health checks asked the Prefect server for their deployments, with 4 seconds of timeout, every 15 seconds, 10 failures in a row allowed: the server did not answer for about two and a half minutes, and ECS killed two containers that were working. Why the server was slow is not confirmed: its own CPU stayed under 27%, while the db.t4g.micro had no CPU credits left from the restore on and 80 to 100 MB of memory free; the metrics stop at 09:46, and the logs went with the session. The photo had never run on the micro.
+- **Fix**: no health check asks another service (D-222): the worker and the clock write a file of their own once their deployments exist, and their health check reads only that. Demos from the photo have the database the photo was built on (D-223).
+- **Prevention**: T42.12 refuses any health check of compose or ECS that names another service, a URL or a network call; T16.12, T16.10 and T17.8 check the file. A rerun of T47.3 in AWS confirms the fix.
+
+<a id="e-120"></a>
+### E-120 In AWS the panels of the API in Grafana were empty: on the micro database their queries hit the 30 second limit
+
+Date: 2026-12-14 · Step: 7.3 (found by Juan in T47.3) · Severity: major (a dashboard that shows nothing in a demo)
+
+- **Symptom**: in the same demo, the panels "Latency of the predictions" and "Answers by status" of the dashboard "API" showed "No data", although the API had answered every month of the photo.
+- **Cause**: very likely the limit of 30 seconds of `grafana_reader` (D-155): the panels read `serving.requests`, which in the photo holds every request since 2014, on a micro with no CPU credits and little memory. On this machine, with the same images, every panel returned data through the API of Grafana. Not confirmed in AWS: the session was destroyed before it could be checked.
+- **Fix**: a demo from the photo has the db.t4g.large (D-223); the limit of 30 seconds stays, since it is what keeps a slow panel from loading the database.
+- **Prevention**: the rerun of T47.3 checks these panels in AWS; the local rehearsal of a demo in the audit checks every panel through the API of Grafana.
 
 <a id="e-200"></a>
 ### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it

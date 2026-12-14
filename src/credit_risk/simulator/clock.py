@@ -191,7 +191,9 @@ def serve() -> None:  # pragma: no cover - runs until stopped; covered by T17.8
     from prefect.deployments.runner import RunnerDeployment
 
     flows.wait_for_prefect()  # in ECS the services start at once (E-103)
-    serve_all(*(cast(RunnerDeployment, d) for d in deployments()))
+    served = [cast(RunnerDeployment, d) for d in deployments()]
+    flows.register(served)  # its health check reads only the file this writes (D-222)
+    serve_all(*served)
 
 
 def main(argv: list[str] | None = None) -> None:  # pragma: no cover - thin command line

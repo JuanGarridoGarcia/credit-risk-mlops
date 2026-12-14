@@ -182,7 +182,7 @@ The system runs in AWS only while it is wanted, and turns itself off ([how it wo
 | **AWS down** | destroys it, keeping the data |
 | **AWS ttl** | every hour, destroys it once its hours are over |
 
-A demo costs about 0.31 USD an hour. Every failure or cancelled run opens an issue for the owner, and a budget of 10 USD a month warns by e-mail.
+A demo costs about 0.42 USD an hour from the photo, whose database is larger, and 0.31 from T0. Every failure or cancelled run opens an issue for the owner, and a budget of 10 USD a month warns by e-mail.
 
 `make help` lists every command; `make check` runs everything the CI runs. The data audit notebook needs a Kaggle token: see [`notebooks/00_data_audit.ipynb`](notebooks/00_data_audit.ipynb).
 
@@ -208,7 +208,7 @@ A demo costs about 0.31 USD an hour. Every failure or cancelled run opens an iss
 | F4 Automation | Orchestrated monthly cycle and simulated clock | Done |
 | F5 Deployment | API, simulated investor, published images, continuous delivery | Done |
 | F6 Monitoring | Drift, dashboards, calibrated alerts, triggered retraining | Done |
-| F7 Closing | End to end, AWS with infrastructure as code, the photo of 2014 to 2018, final documentation | Done, but for two checks in AWS (a session restored from the photo, a month lived live), which run after the measurement of F7b |
+| F7 Closing | End to end, AWS with infrastructure as code, the photo of 2014 to 2018, final documentation | Done, but for one check in AWS: a month lived live from the photo, which failed on its first run and is run again after its fixes (E-119) |
 | F7b Business value | Four investors, dollars and annual return, a new buy rule, a single pre-registered measurement | Built; the measurement runs once on the photo |
 | F8 Interface and public demo | A user-facing interface and a public demo | Pending |
 

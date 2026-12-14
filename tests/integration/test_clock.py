@@ -57,7 +57,7 @@ from tests.calibrate_support import ASKED, months_found, spied_study
 from tests.investor_support import check_month
 
 from .api_process import api_process, free_port
-from .conftest import database_url, dbmate
+from .conftest import database_url, dbmate, ready
 from .test_flows import ENVIRONMENT, _remove_models, _task_runs
 
 pytestmark = pytest.mark.integration
@@ -469,6 +469,8 @@ def test_the_clock_is_deployed_paused_and_replay_loops_months(story: Story) -> N
         clock.INTERVAL_SECONDS
     ]
     assert found["replay"].schedules == []
+    # The clock's health check reads only its ready file, which names the two (D-222).
+    assert ready("clock") == ["advance/advance", "replay/replay"]
 
     months = clock.replay(f"{UNTIL:%Y-%m}", story.good, story.paths, START, story.prefix, TRIALS)
 

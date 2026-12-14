@@ -344,7 +344,7 @@ run "what_costs_money_has_a_fixed_size" {
       && aws_db_instance.main.performance_insights_enabled == false
       && aws_db_instance.main.monitoring_interval == 0
     )
-    error_message = "One micro database in one zone, 20 GB that never grow (a larger one only while a photo is built, D-215)."
+    error_message = "A demo from T0 has one micro database in one zone, 20 GB that never grow (a t4g.large only to build the photo or start from it, D-215, D-223)."
   }
   assert {
     condition     = alltrue([for service in aws_ecs_service.service : service.desired_count == 1])
@@ -539,8 +539,8 @@ run "a_session_from_a_photo_restores_it_with_a_role_that_only_reads_it" {
     error_message = "A demo keeps the size of the services: the clock has 1 vCPU."
   }
   assert {
-    condition     = aws_db_instance.main.instance_class == "db.t4g.micro"
-    error_message = "A demo keeps the micro database (D-215)."
+    condition     = aws_db_instance.main.instance_class == "db.t4g.large"
+    error_message = "A demo from the photo has the database of a build, which holds its 12 GB (D-223, E-119, E-120)."
   }
 }
 

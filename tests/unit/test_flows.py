@@ -362,3 +362,57 @@ def test_a_process_that_serves_waits_for_the_prefect_server_with_a_limit(
         text = (Path(flows.__file__).parent / module).read_text()
         serve = text[text.index("def serve() -> None:") :]
         assert "wait_for_prefect()" in serve.split("\ndef ")[0], module
+
+
+class _Deployment:
+    """Stands for a RunnerDeployment: only ``apply``, which registers it on the server."""
+
+    def __init__(self, flow_name: str, name: str, applied: list[str], fails: bool = False):
+        self.flow_name, self.name, self._applied, self._fails = flow_name, name, applied, fails
+
+    def apply(self) -> None:
+        if self._fails:
+            raise ConnectionError("the Prefect server did not answer")
+        self._applied.append(f"{self.flow_name}/{self.name}")
+
+
+# T16.12
+def test_the_ready_file_comes_only_after_every_deployment_exists(tmp_path: Path) -> None:
+    ready = tmp_path / "ready"
+    applied: list[str] = []
+    seen: list[bool] = []
+
+    class Watched(_Deployment):
+        def apply(self) -> None:
+            seen.append(ready.exists())  # never written before every one is registered
+            super().apply()
+
+    flows.register(
+        [Watched("advance", "advance", applied), Watched("replay", "replay", applied)], ready
+    )
+    assert seen == [False, False]
+    assert applied == ["advance/advance", "replay/replay"]
+    assert ready.read_text().split() == applied
+
+
+# T16.12
+def test_a_deployment_that_cannot_be_registered_leaves_no_ready_file(tmp_path: Path) -> None:
+    ready = tmp_path / "ready"
+    ready.write_text("monthly/monthly\n")  # left by an earlier start of the container
+    applied: list[str] = []
+    with pytest.raises(ConnectionError):
+        flows.register(
+            [_Deployment("advance", "advance", applied),
+             _Deployment("replay", "replay", applied, fails=True)],
+            ready,
+        )  # fmt: skip
+    assert not ready.exists()
+
+
+# T16.12
+def test_the_ready_file_is_the_one_the_health_checks_read() -> None:
+    root = Path(__file__).parents[2]
+    compose = (root / "docker-compose.yml").read_text()
+    ecs = (root / "infra" / "system" / "services.tf").read_text()
+    assert compose.count(str(flows.READY)) == 2  # worker and clock
+    assert ecs.count(str(flows.READY)) == 2

@@ -112,7 +112,9 @@ locals {
       secrets = merge(local.postgres_password, {
         API_ADMIN_KEY = aws_ssm_parameter.secret["api-admin-key"].arn
       })
-      health = ["CMD", "python", "-c", "import os, urllib.request; urllib.request.urlopen(os.environ['PREFECT_API_URL'] + '/deployments/name/monthly/monthly', timeout=4)"]
+      # Only its own file, written once its deployments exist: a slow Prefect server
+      # must not get a working container killed (D-222, E-119).
+      health = ["CMD", "python", "-c", "import pathlib, sys; sys.exit(not pathlib.Path('/tmp/credit-risk-ready').is_file())"]
     }
     clock = {
       image   = local.images.train
@@ -125,7 +127,9 @@ locals {
         API_PREDICT_KEY = aws_ssm_parameter.secret["api-predict-key"].arn
         API_ADMIN_KEY   = aws_ssm_parameter.secret["api-admin-key"].arn
       })
-      health = ["CMD", "python", "-c", "import os, urllib.request; [urllib.request.urlopen(os.environ['PREFECT_API_URL'] + '/deployments/name/' + d, timeout=4) for d in ('advance/advance', 'replay/replay')]"]
+      # Only its own file, written once its deployments exist: a slow Prefect server
+      # must not get a working container killed (D-222, E-119).
+      health = ["CMD", "python", "-c", "import pathlib, sys; sys.exit(not pathlib.Path('/tmp/credit-risk-ready').is_file())"]
     }
     grafana = {
       image   = local.images.grafana
