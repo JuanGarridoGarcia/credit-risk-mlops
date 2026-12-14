@@ -235,6 +235,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-225](#d-225) | 2026-12-14 | F7c | A rollback puts the buy rule and the thresholds of the next month in step with the new pair, and the API alerts a month with thresholds but none for its pair | Active |
 | [D-226](#d-226) | 2026-12-14 | F7c | A hyperparameter search keeps its best trial with a score; with none, the champion stays that month with an alert of error | Active |
 | [D-227](#d-227) | 2026-12-14 | F7c | One advance of the clock at a time: an advisory lock of Postgres, and a second advance fails at once | Active |
+| [D-228](#d-228) | 2026-12-14 | F7c | The reference of a new pair is scored without explanations: past loans are never explained again | Active |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -2721,6 +2722,17 @@ Date: 2026-12-14 · Step: F7c (audit of the code by families of errors) · Statu
 - **Alternatives considered**: (B) the clock runs one flow at a time: nothing fails, but a second click waits in the queue and then lives one more month, a surprise in a demo. (C) a concurrency limit of Prefect per deployment that cancels the new run: a feature of Prefect, but per deployment, so it does not cover an advance while `replay` runs, and it depends on a Prefect server that answers (E-119).
 - **Why**: chosen by Juan. It covers every case, never lives a month more, and does not depend on Prefect; the same in compose and in AWS.
 - **Consequences**: the second run shows as failed in Prefect, with a clear message; T17.10.
+
+<a id="d-228"></a>
+### D-228 The reference of a new pair is scored without explanations: past loans are never explained again
+
+Date: 2026-12-14 · Step: F7c (local rehearsal of a demo) · Status: Active (refines D-142)
+
+- **Context**: E-125. The reference of a pair of champions (D-138, D-142) is the picture of normal the drift of each month is measured against: bins of the features and of the PD, the LGD and the expected loss over the 12 months before its cutoff. The PD of a new model is not that of the old one, so each pair needs the bins of its own predictions; otherwise the PSI would jump at each change of champion with the same loans. Building them explained every past loan again, for nothing.
+- **Decision**: (A) the same reference, the same 12 months and the same bins, scored with the API's own features and risk, without the explanation of each loan. A loan is explained once, by the API, when it arrives, with the champion of that moment; that history is never recomputed.
+- **Alternatives considered**: (B) the reference is the model's own validation set, scored once at training: no work after a rollback, but those loans are four to five years old (they must have matured), so the PSI would mostly measure the distance in time, and every drift already measured would change.
+- **Why**: chosen by Juan: an explanation of a past loan can no longer support any decision, so it is useless information; the drift measured does not change.
+- **Consequences**: the month after a new pair no longer spends half an hour on 1 vCPU; T24.2 keeps checking that the reference scores as the API did.
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle

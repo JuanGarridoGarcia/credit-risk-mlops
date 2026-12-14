@@ -131,6 +131,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-121](#e-121) | 2026-12-14 | F7c | After a rollback the investor would buy nothing until the next monthly flow: the pair had no buy rule and no threshold, and nothing alerted | Major |
 | [E-122](#e-122) | 2026-12-14 | F7c | A hyperparameter search with NaN scores chose its value in silence, or stopped the month with an obscure error | Major |
 | [E-123](#e-123) | 2026-12-14 | F7c | Two advances of the clock could run at once and live the same month twice | Major |
+| [E-125](#e-125) | 2026-12-14 | F7c | The reference of a new pair explained again some 500,000 past loans and threw the explanations away: 38 minutes of a live month on 1 vCPU | Major |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1374,6 +1375,16 @@ Date: 2026-12-14 · Step: F7c (audit of the code, family "timing and races") · 
 - **Cause**: each advance reads the last month done and lives the next one; two at once read the same month and both publish it, invest (the check of a month already invested is not atomic) and train. In AWS the clock has 3 GB and a month of 2018 needs close to that, so the likely end is a clock killed for memory in the middle of the month; on a larger machine, purchases or promotions twice.
 - **Fix**: each advance, the ones inside `replay` too, takes an advisory lock of Postgres when it starts and does not wait: if another advance holds it, it fails at once with "another advance is running" and does nothing (D-227). The lock belongs to the connection, so a process that dies frees it.
 - **Prevention**: T17.10, in the clock story, with the lock held from another connection.
+
+<a id="e-125"></a>
+### E-125 The reference of a new pair explained again some 500,000 past loans and threw the explanations away: 38 minutes of a live month on 1 vCPU
+
+Date: 2026-12-14 · Step: F7c (local rehearsal of a demo from the photo, family "local against AWS") · Severity: major (a live month of a demo four times longer after any change of champion)
+
+- **Symptom**: in the rehearsal, the month 2018-12 after a rollback spent 37.8 minutes in the task `monitor`, with the clock at 100% of its 1 vCPU; the month before, with no new pair, took 6 seconds there.
+- **Cause**: the first month a pair of champions answers, `monitor` builds its reference (D-142): the listings of the 12 months before its cutoff, scored by the new pair. To score exactly as the API does, the reference called the API's own `score`, which also explains every loan (SHAP and the four reasons). The reference keeps only bins of the features, the PD, the LGD and the expected loss, so the explanations of some 500,000 past loans were computed and thrown away. The photo was built with a clock of 4 vCPU, where it went unnoticed.
+- **Fix**: the reference uses the API's own `build_features` and `risk`, with no explanation (D-228). The loans of each month keep their explanations, given once by the API when they arrive.
+- **Prevention**: T24.2 still checks that the reference scores each loan exactly as the API stored it. The rehearsal measures the month after a new pair again.
 
 <a id="e-200"></a>
 ### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it

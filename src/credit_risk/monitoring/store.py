@@ -3,7 +3,8 @@
 - :func:`ensure_reference` builds, once per pair of champions, the reference of D-138:
   the listings of the 12 months before the pair's cutoff (the later training cutoff of
   its PD and its LGD), exactly as delivered (``raw.listings``), cleaned and scored with
-  the API's own :func:`credit_risk.api.scoring.score` (D-142). Only the bins are kept,
+  the API's own features and risk (D-142), with no explanation of each loan, which no
+  bin uses and no decision could use any more (D-228). Only the bins are kept,
   in ``monitoring.reference``; nothing is written to ``serving.predictions``. This is
   the second written exception to the single prediction path of D-008: the reference
   is never used to decide, only to compare.
@@ -16,6 +17,7 @@
 """
 
 import logging
+import math
 from collections.abc import Iterator
 from dataclasses import asdict, dataclass
 from datetime import date
@@ -28,9 +30,9 @@ from mlflow import MlflowClient
 from psycopg import Connection, sql
 
 from credit_risk import alerts, registry
-from credit_risk.api.scoring import Champions, cleaning_errors, score
+from credit_risk.api.scoring import Champions, cleaning_errors, risk
 from credit_risk.contracts import LISTINGS
-from credit_risk.features import CATEGORICAL, FEATURES
+from credit_risk.features import CATEGORICAL, FEATURES, build_features
 from credit_risk.features import SCHEMA as FEATURE_SCHEMA
 from credit_risk.ingest import raw_frame
 from credit_risk.model import LGDModel, PDModel
@@ -81,6 +83,11 @@ SUBJECTS: Final = (*FEATURES, *PREDICTIONS)
 SCHEMA: Final[dict[str, pl.DataType]] = {
     s: pl.String() if kind_of(s) == "categorical" else pl.Float64() for s in SUBJECTS
 }
+
+
+def _number(value: float) -> float | None:
+    """A prediction as the API stores it: None where the pair does not cover the loan."""
+    return None if math.isnan(value) else float(value)
 
 
 def _frame(rows: list[dict[str, Any]]) -> pl.DataFrame:
@@ -137,7 +144,7 @@ def _champions(pair: Pair, prefix: str) -> Champions:
 
 def scored_reference(conn: Connection, champions: Champions, months: list[date]) -> pl.DataFrame:
     """Features and predictions (and ``loan_id``) of the listings of ``months``, as the API
-    scores them.
+    scores them, with no explanation (D-228).
 
     Month by month, so that only one month of answers is in memory at a time.
     """
@@ -151,9 +158,16 @@ def scored_reference(conn: Connection, champions: Champions, months: list[date])
         if not keep.all():
             # Clean months only reach here (D-055); a row that does not clean is skipped.
             log.warning("%s: %d listings do not clean, left out", month, int((~keep).sum()))
-        answers = score(champions, typed.filter(keep), raw.filter(keep))
-        rows = [{**a.features, "pd": a.pd, "lgd": a.lgd, "el_rate": a.el_rate} for a in answers]
-        ids = pl.Series([a.loan_id for a in answers], dtype=pl.Int64)
+        # The features and the risk of the API's own functions, without the explanation
+        # of each loan: past loans are not explained again, nothing would use it (D-228).
+        features = build_features(typed.filter(keep))
+        pd_, lgd, _ = risk(champions, features)
+        rows = [
+            {**{k: v for k, v in row.items() if k != "id"}, "pd": _number(p),
+             "lgd": _number(g), "el_rate": _number(p * g)}
+            for row, p, g in zip(features.to_dicts(), pd_, lgd, strict=True)
+        ]  # fmt: skip
+        ids = features["id"].cast(pl.Int64)
         parts.append(_frame(rows).with_columns(loan_id=ids))
     if not parts:
         raise ValueError(f"no listings in the reference months {months[0]} to {months[-1]}")
