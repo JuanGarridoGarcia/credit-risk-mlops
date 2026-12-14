@@ -104,7 +104,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-094](#d-094) | 2026-11-24 | 3.2 | The level of every LGD model is corrected on validation, like Platt scaling for the PD | Active |
 | [D-095](#d-095) | 2026-11-24 | 3.5 | A model card is generated for every registered version and stored with it | Active |
 | [D-096](#d-096) | 2026-11-24 | 3.5 | The realised return is measured on the 12 months after T0; validation only chooses the minimum of the buy rule | Active |
-| [D-097](#d-097) | 2026-11-24 | 3.5 | The business result at T0 is reported as measured; improving the buy rule is a later decision | Active |
+| [D-097](#d-097) | 2026-11-24 | 3.5 | The business result at T0 is reported as measured; improving the buy rule is a later decision | Active (the later decision: D-300 to D-319) |
 | [D-098](#d-098) | 2026-11-24 | F4 | Scope of F4: the orchestrated training flow and a simulated clock; batch prediction (step 4.2) moves to F5 | Active |
 | [D-099](#d-099) | 2026-11-24 | 4.1 | Orchestrator: Prefect 3 | Active |
 | [D-100](#d-100) | 2026-11-24 | 4.1 | Tasks are cut where their result is stored; only identifiers travel between them; PD and LGD apart | Active (amended by D-105) |
@@ -1276,7 +1276,7 @@ Date: 2026-11-24 · Step: 3.5 (completes D-007, D-084, D-085) · Status: Active
 <a id="d-097"></a>
 ### D-097 The business result at T0 is reported as measured; improving the buy rule is a later decision
 
-Date: 2026-11-24 · Step: 3.5 (follows D-096) · Status: Active
+Date: 2026-11-24 · Step: 3.5 (follows D-096) · Status: Active (the later decision: the business value of F7b, D-300 to D-319)
 
 - **Context**: T15.7 measured the realised return at T0 (D-096) on the loans listed from 2014-02 to 2015-01, with the same budget for both investors. Our models do not beat the grade baseline: +8.99% against +8.95% at a cap of 5%, +8.46% against +8.95% at 10%, +7.49% against +8.70% at 20%. Our investor chooses a higher minimum on validation, buys fewer notes (idle money earns zero) and the notes it buys default more often. A better PD ranking (AUC 0.677 against 0.636) does not turn into better choices under this rule.
 - **Decision**: the result is reported as measured in the README, the technical document and the known limits of the model card, and the third pull request of F3 is opened with it. Looking for the cause and changing the buy rule is a separate decision, with its own tests, after this pull request.
