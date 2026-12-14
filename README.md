@@ -68,10 +68,17 @@ Business result: an investor using the T0 models for the next 12 months (loans l
 | 10% | +8.46% | +8.95% |
 | 20% | +7.49% | +8.70% |
 
-Our investor is more selective, so more money stays idle, and the notes it buys do not default less. Better ranking did not become better choices under this buy rule; the result is reported as measured ([D-097](docs/decisions.md#d-097)). The review of that rule was designed and pre-registered before any new result existed: four investors (random, grade, our model, an oracle as ceiling), dollars and annual return, a new rule, and a single measurement on loans nobody has looked at ([business value](docs/business_value.md)). Details in the [technical document](docs/technical.md#5-f3-model).
+Our investor is more selective, so more money stays idle, and the notes it buys do not default less. Better ranking did not become better choices under this buy rule; the result is reported as measured ([D-097](docs/decisions.md#d-097)). The review of that rule was designed and pre-registered before any new result existed: an investor buying by our model against one buying by grade, with the same money, in dollars and annual return, a new rule, and a single measurement on loans nobody had looked at ([business value](docs/business_value.md)). Details in the [technical document](docs/technical.md#5-f3-model).
 
 <!-- business-value:begin -->
-Result: pending. It is measured once, after the golden photo of the system is built with the new rule (D-305, D-308).
+Result (2015-02 to 2015-10, loans nobody had looked at): **wins**. Model against grade: +0.88 points of annual return (95% interval +0.63 to +1.13), +883 dollars a year on 100,000; months won 9 of 9.
+
+| Investor | Notes | Annual return | Dollars a year on 100,000 |
+|---|---|---|---|
+| grade | 28564 | +3.93% | 3,934 |
+| model | 28327 | +4.82% | 4,818 |
+
+Both buy the same number of notes each month. The measurement shows only what the model adds over buying by grade, the usual rule; returns are not adjusted for risk ([D-320](docs/decisions.md#d-320), the reference investors in [business value](docs/business_value.md#12-result)).
 <!-- business-value:end -->
 
 ## Key decisions
