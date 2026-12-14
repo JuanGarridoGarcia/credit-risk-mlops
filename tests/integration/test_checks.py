@@ -12,6 +12,7 @@ import uuid
 from datetime import date
 from pathlib import Path
 
+import numpy as np
 import pytest
 from psycopg import Connection as PgConnection
 
@@ -65,13 +66,13 @@ def _thresholds(conn: PgConnection, month: date, pair: tuple[str, str, str],
     """What the system stored for ``month`` (aim K), from every loan of the month before,
     both terms; returns the model's threshold."""
     for i, investor in enumerate(("model", "grade", "random"), start=2):
-        values = [r[i] for r in before]
+        values = np.array([r[i] for r in before], dtype=np.float64)
         conn.execute(
             "INSERT INTO serving.thresholds (month, investor, pd_version, lgd_version,"
             " rule_version, threshold, k, eligible) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
             (month, investor, *pair, value.threshold(values, K, 1.0), K, len(values)),
         )
-    return value.threshold([r[2] for r in before], K, 1.0)
+    return value.threshold(np.array([r[2] for r in before], dtype=np.float64), K, 1.0)
 
 
 def _bought(conn: PgConnection, loan_id: int, listed: date) -> None:
