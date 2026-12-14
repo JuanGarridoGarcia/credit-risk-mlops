@@ -130,6 +130,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-204](#e-204) | 2026-12-13 | F7b | The aim times K was rounded up after a floating point error: 1.1 x 50 gave the 56th best score, not the 55th | Minor |
 | [E-205](#e-205) | 2026-12-13 | F7b | The files of the rehearsal did not give back the photo's thresholds bit for bit: models trained on other machines | Minor |
 | [E-206](#e-206) | 2026-12-14 | F7b | The guard of the edge stopped the measurement on the grade investor, whose score takes one value per sub-grade | Minor |
+| [E-207](#e-207) | 2026-12-14 | F7b | The check of the system's purchases looked at the 36 month loans only, and ran after the holdout's outcomes were read | Major |
 
 ## Errors
 
@@ -1355,3 +1356,13 @@ Date: 2026-12-14 · Step: F7b · Severity: minor (it stopped the measurement bef
 - **Cause**: the score of the grade investor uses the PD and LGD of the grade only, so it takes about 37 values, one per sub-grade (1,733 loans share one value in 2015-01). Its threshold always sits on a value shared by hundreds of loans of the month. The guard (E-205) did its job: a difference at the twelfth decimal between the file and the photo could have left a whole sub-grade out. It was designed with continuous scores in mind, like the model's.
 - **Fix**: Juan: no decision of money turns on the ninth decimal. The measurement rounds every score and threshold of the three investors to 5 decimals and decides on them (`pair_change.DECIMALS`); the check against the photo compares to 5 decimals; the guard is removed. A sub-grade gets the same value in the file and in the photo, and its ties are bought (at or above the threshold) as the system does. A few model and random loans less than 0.00001 below a threshold now tie with it, the same rule for the three investors. What the system bought is still checked on the exact scores.
 - **Prevention**: before writing a check on scores, look at how they are distributed: some are discrete.
+
+<a id="e-207"></a>
+### E-207 The check of the system's purchases looked at the 36 month loans only, and ran after the holdout's outcomes were read
+
+Date: 2026-12-14 · Step: F7b · Severity: major (three official runs failed one after the other; this one after reading the holdout's outcomes in memory, though nothing was printed or written)
+
+- **Symptom**: the run 49193232609, after #78, passed the fingerprint, the files, the shortfall check and the holdout, then failed in the months after it: "the thresholds of the system do not give back what it bought".
+- **Cause**: two. (1) The system buys among every eligible loan of the month, of 36 and 60 months; the measurement looks only at the 36 month loans (D-305), and the check of the purchases used that set too. In 2015 every eligible loan was of 36 months, so it passed; from 2016 a 60 month loan bought takes a place of K, and the check bought a 36 month loan in its place. (2) The checks of the months after the holdout ran after the holdout's outcomes were read, so a failure there came late, and each failure cost a pull request, its CI and a run on GitHub.
+- **Fix**: the purchases are checked on every eligible loan of both terms, as the system bought them; the investors still decide among the 36 month loans. Every check of every month (holdout and later) runs first, before any outcome (`checks`); `--checks-only` runs them alone and reads nothing. Before the next official run, `--checks-only` ran on the local rehearsal, whose decisions equal the photo's.
+- **Prevention**: a single-use run gets a dry run of all its checks on the rehearsal first, the same code up to the point where it would read outcomes (suggested by the coordinator, approved by Juan). T66.13 and T66.14.
