@@ -129,6 +129,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-119](#e-119) | 2026-12-14 | 7.3 | In the first live month in AWS, ECS killed the worker and the clock in the middle of the month: their health checks asked a slow Prefect server | Blocking |
 | [E-120](#e-120) | 2026-12-14 | 7.3 | In AWS the panels of the API in Grafana were empty: on the micro database their queries hit the 30 second limit | Major |
 | [E-121](#e-121) | 2026-12-14 | F7c | After a rollback the investor would buy nothing until the next monthly flow: the pair had no buy rule and no threshold, and nothing alerted | Major |
+| [E-122](#e-122) | 2026-12-14 | F7c | A hyperparameter search with NaN scores chose its value in silence, or stopped the month with an obscure error | Major |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1352,6 +1353,16 @@ Date: 2026-12-14 · Step: F7c (audit of the code, family "silent failures") · S
 - **Cause**: two pieces that only the monthly flow kept in step with the champions. (1) The buy rule (D-309) is fitted for one pair of models, and the API uses it only for that pair (T18.10); `make rollback` moved the PD or the LGD and left the rule of the pair it replaced, so the API scored with no correction and no threshold. (2) The thresholds of the next month (D-312) are written at the end of the flow for the champions then; even with the right rule, the month the investor acts on next had no threshold for the pair now served. With no threshold no loan passes (D-304), and the API saw no error in that: before the first rule it is the normal state.
 - **Fix**: `make rollback` now does what the end of the flow does for the new pair (D-225): it moves the champion back as before, makes the champion rule match the new pair (the rule already registered for it, D-101, or else one fitted on the training set of the rule it replaces, as the flow would), records a `rolled_back` alert for the rule too, and writes the thresholds of the newest month with thresholds, the one the investor acts on next, for that pair. The API records an alert `no_threshold` (error) once per month and pair when it serves a month that has thresholds, but none for the pair and rule in use, or when the rule does not fit the pair: any other champion change outside the flow (an alias moved by hand) is no longer silent.
 - **Prevention**: T64.9 runs two rollbacks after the clock story (one that needs a new rule, one that reuses the old) and checks the thresholds, the purchases of the next month and the alerts; T64.8 checks the alert of the API on the real store and Postgres. Both fail on the code before the fix. Family of E-118 and E-119: a path only a human would exercise, never run by a test.
+
+<a id="e-122"></a>
+### E-122 A hyperparameter search with NaN scores chose its value in silence, or stopped the month with an obscure error
+
+Date: 2026-12-14 · Step: F7c (audit of the code, family "silent failures") · Severity: major (a champion candidate chosen at random, with no trace)
+
+- **Symptom**: none seen in a run. E-065 had named it for the ridge and left it open: the grids of the logistic regression (PD) and of the ridge (LGD) take `max` over the scores of the inner validation, and a NaN is never greater nor smaller than anything, so a NaN in front kept that value of the grid whatever the others scored. The two LightGBM searches (Optuna) left a NaN trial out in silence, and with every trial NaN stopped the month with `No trials are completed yet`.
+- **Cause**: a NaN score comes from the data, never from one value of a parameter: an inner validation with one class only (no AUC) or with rows that have no prediction (E-065). Nothing checked for it.
+- **Fix**: one function, `train.best`, chooses for the four searches: the best trial among those with a score, with a warning when some had none; with none it raises `SearchError`, naming the search. The monthly flow keeps the champion of that model for the month, records an alert `training_skipped` (error) and goes on; the next retraining month tries again (D-226). With no champion yet there is nothing to keep, and the month fails as before.
+- **Prevention**: T7.6 (the choice, and each search on made-up data whose inner validation has one class or no prediction) and T16.13 (the month with a PD search that has no score: completed, champion kept, one alert).
 
 <a id="e-200"></a>
 ### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it

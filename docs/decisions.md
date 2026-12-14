@@ -233,6 +233,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-223](#d-223) | 2026-12-14 | 7.3 | A demo from the photo has the db.t4g.large of a build; a demo from T0 keeps the micro | Active |
 | [D-224](#d-224) | 2026-12-14 | F7c | The worker has a role of its own that reaches only its session; only the clock reaches the source of the world, in AWS as in compose | Active |
 | [D-225](#d-225) | 2026-12-14 | F7c | A rollback puts the buy rule and the thresholds of the next month in step with the new pair, and the API alerts a month with thresholds but none for its pair | Active |
+| [D-226](#d-226) | 2026-12-14 | F7c | A hyperparameter search keeps its best trial with a score; with none, the champion stays that month with an alert of error | Active |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -2697,6 +2698,17 @@ Date: 2026-12-14 · Step: F7c (audit of the code by families of errors) · Statu
 - **Alternatives considered**: (A) only the rollback fixed: the case known is closed, but a champion moved by hand in MLflow would still leave a silent month; (B) only the alert: the month would still be lost, at least someone would know.
 - **Why**: chosen by Juan. The rollback is the documented way to react to a bad model; it must leave the system able to buy. The alert covers any other way the same state can be reached. The newest month with thresholds is the one the investor acts on next, so the system still never reads the clock of the world (D-043).
 - **Consequences**: a new kind of alert, `no_threshold` (migration `20261214120000`); `make rollback` needs the database, MLflow and the training sets, as the flow does; T64.8 and T64.9.
+
+<a id="d-226"></a>
+### D-226 A hyperparameter search keeps its best trial with a score; with none, the champion stays that month with an alert of error
+
+Date: 2026-12-14 · Step: F7c (audit of the code by families of errors) · Status: Active (extends D-074 and D-082)
+
+- **Context**: E-122. A NaN score in a search comes from the data (one class in the inner validation, rows with no prediction), and the four searches either chose a value at random or stopped the month with an obscure error.
+- **Decision**: a search keeps the best trial among those that scored a number, with a warning when some did not (as Optuna does). When none did, nothing can be chosen: the training of that model stops with a clear error naming the search, and the flow keeps the champion for the month (A1), records an alert `training_skipped` (error, once per month and model) and goes on with the thresholds, the investor and the monitoring. The next retraining month tries again. With no champion yet there is nothing to keep and the month fails as before; at T0 the training sees the whole history, so one class there is not a real case.
+- **Alternatives considered**: (B alone) leave out the NaN trials and stop only when all are NaN, with no automatic answer: the clock would stop until someone looks. (A2) widen the inner validation by itself until it has both classes: always a new model, but the method would change from month to month and a NaN from rows with no prediction is an error that must be seen. (A3) train with the champion's hyperparameters: with one class inside, the outer validation is likely as poor and the comparison with the champion fails the same.
+- **Why**: chosen by Juan (first A, stop on NaN, with an automatic answer; then keeping the best trial with a score when only some are NaN). When in doubt the champion is not changed, the clock keeps running, and the alert says why no model was trained.
+- **Consequences**: a new kind of alert, `training_skipped` (migration `20261214130000`); T7.6 and T16.13.
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle

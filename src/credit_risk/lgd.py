@@ -31,6 +31,7 @@ from credit_risk.train import (
     THREADS,
     Search,
     Seen,
+    best,
     inner_split,
 )
 
@@ -138,7 +139,7 @@ def search_ridge(
         _record(seen, inner_train, inner_validation)
         model = fit_ridge(inner_train, alpha, terms, features)
         trials.append(({"alpha": alpha}, -_rmse(model, inner_validation)))
-    params, score = max(trials, key=lambda t: t[1])
+    params, score = best(trials, "LGD ridge search")
     return Search(params, score, trials)
 
 
@@ -176,7 +177,9 @@ def search_lightgbm(
 
     study = optuna.create_study(direction="maximize", sampler=optuna.samplers.TPESampler(seed=seed))
     study.optimize(objective, n_trials=trials, n_jobs=1)
-    params, score = done[study.best_trial.number]
+    # Optuna leaves a NaN trial out in silence and fails with no trial left; ``best``
+    # says so and gives the error the flow handles (D-226).
+    params, score = best(done, "LGD LightGBM search")
     return Search(params, score, done)
 
 

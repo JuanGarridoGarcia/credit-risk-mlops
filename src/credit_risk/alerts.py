@@ -37,6 +37,8 @@ KINDS: Final = {
     # D-225 (E-121): a month has thresholds, but not for the pair the API serves: a
     # champion changed outside the monthly flow, and no loan of the month can pass.
     "no_threshold": "error",
+    # D-226: a hyperparameter search had no trial with a score (NaN); the champion stays.
+    "training_skipped": "error",
     # Step 6.2 (D-149, D-151): what the monitoring of a month and a new LGD found.
     "prediction_drift": "warning",
     "early_warning": "warning",
@@ -143,6 +145,18 @@ def no_threshold(month: date, pd_version: str, lgd_version: str, rule_version: s
         model="api",
         version=f"{pd_version}/{lgd_version}/{rule_version}",
         details={"pd": pd_version, "lgd": lgd_version, "buy_rule": rule_version},
+    )
+
+
+def training_skipped(name: str, champion: str, reason: str, period: date) -> Alert:
+    """The alert of a training that could not choose its model (D-226): the champion stays."""
+    return Alert(
+        "training_skipped",
+        f"{name}: no model trained for {period:%Y-%m}, the champion v{champion} stays: {reason}",
+        period=period,
+        model=name,
+        version=champion,
+        details={"reason": reason},
     )
 
 

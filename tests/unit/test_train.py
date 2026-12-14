@@ -1,4 +1,5 @@
-"""T7.3 and T7.4: the inner split for tuning, and the same seed giving the same result."""
+"""T7.3 and T7.4: the inner split for tuning, and the same seed giving the same result;
+T7.6: a search with NaN scores (D-226), approved by Juan on 2026-12-14."""
 
 from datetime import date
 
@@ -6,12 +7,18 @@ import numpy as np
 import polars as pl
 import pytest
 
-from credit_risk.snapshot import SPLIT
+from credit_risk import lgd
+from credit_risk.lgd import lgd_rows
+from credit_risk.snapshot import LABEL, SPLIT
 from credit_risk.train import (
     LIGHTGBM_TRIALS,
     LOGISTIC_GRID,
+    SearchError,
+    best,
     inner_split,
     prepare_frame,
+    search_lightgbm,
+    search_logistic,
     train_pd,
 )
 from tests.synthetic import CUTOFF, training_set
@@ -86,3 +93,44 @@ def test_the_same_seed_gives_the_same_model() -> None:
     # The budget is counted in trials (D-074).
     assert len(first.searches["logistic"].trials) == len(LOGISTIC_GRID) == 20
     assert len(first.searches["lightgbm"].trials) == LIGHTGBM_TRIALS == 50
+
+
+# T7.6
+def test_a_search_keeps_the_best_trial_with_a_score_and_stops_when_none_has_one(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    # A few trials with NaN: the best of the others, with a warning (D-226).
+    trials = [({"C": 1.0}, float("nan")), ({"C": 2.0}, 0.61), ({"C": 3.0}, 0.65)]
+    with caplog.at_level("WARNING"):
+        assert best(trials, "a search") == ({"C": 3.0}, 0.65)
+    assert "1 of 3 trials scored NaN" in caplog.text
+    # The PD on made-up data whose inner validation has no default (one class): no AUC
+    # exists for any value, so both searches stop and name themselves.
+    frame = prepare_frame(training_set(seed=4))
+    train = frame.filter(pl.col(SPLIT) == "train")
+    inner_train, inner_validation = inner_split(train, CUTOFF)
+    one_class = inner_validation.with_columns(
+        pl.lit(0).cast(inner_validation[LABEL].dtype).alias(LABEL)
+    )
+    with pytest.raises(SearchError, match="PD logistic search: all 20 trials scored NaN"):
+        search_logistic(inner_train, one_class)
+    with pytest.raises(SearchError, match="PD LightGBM search: all 3 trials scored NaN"):
+        search_lightgbm(inner_train, one_class, seed=0, trials=3)
+    # The whole training stops with the same error, which the flow handles (T16.13).
+    rows = frame.with_columns(
+        pl.when(pl.col("id").is_in(inner_validation["id"].to_list()))
+        .then(pl.lit(0).cast(frame[LABEL].dtype))
+        .otherwise(pl.col(LABEL))
+        .alias(LABEL)
+    )
+    with pytest.raises(SearchError):
+        train_pd(rows, CUTOFF, trials=3)
+
+    # The LGD: every error NaN (rows with no prediction, as in E-065).
+    lgd_frame = lgd_rows(frame.filter(pl.col(SPLIT) == "train"))
+    lgd_train, lgd_validation = inner_split(lgd_frame, CUTOFF)
+    monkeypatch.setattr(lgd, "_rmse", lambda *_args: float("nan"))
+    with pytest.raises(SearchError, match="LGD ridge search: all"):
+        lgd.search_ridge(lgd_train, lgd_validation, (36,))
+    with pytest.raises(SearchError, match="LGD LightGBM search: all 3 trials"):
+        lgd.search_lightgbm(lgd_train, lgd_validation, seed=0, terms=(36,), trials=3)
