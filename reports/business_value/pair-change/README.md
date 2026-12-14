@@ -18,7 +18,9 @@ investor, the pair, K, the eligible loans and the threshold the system stored.
 
 Before writing and after reading back, each file gave back, at the aim the system used (K),
 exactly the stored threshold and the eligible count of every investor. The measurement
-checks it again on the photo before using them (T66.8, T66.9), and T66.11 checks the files.
+checks it again on the photo before using them, to 9 decimals because the photo's models
+were trained in AWS (T66.8, T66.9, E-205), and stops if a loan sits within 1e-9 of a
+threshold taken from these files (T66.12). T66.11 checks the files.
 
 Months: 2015-02, 2015-08, 2015-11, 2016-02, 2016-04, 2016-08, 2016-11, 2017-01, 2017-03,
 2017-04, 2017-06, 2017-07, 2017-08, 2017-10, 2018-02, 2018-05, 2018-07, 2018-08, 2018-09.

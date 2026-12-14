@@ -236,12 +236,33 @@ def remeasured(
 def aimed(conn: Connection[Any], loans: pl.DataFrame, photo: float, lists: Path = LISTS) -> Cuts:
     """The thresholds the measurement buys with, for every month of ``loans`` (D-318)."""
     pairs = loans.select("issue_d", "pd_version", "lgd_version", "rule_version").unique()
-    before, kept = {}, {}
+    before, kept, from_files = {}, {}, []
     for month, pd_v, lgd_v, rule_v in pairs.iter_rows():
         pair = (str(pd_v), str(lgd_v), str(rule_v))
         before[month] = scores_before(conn, month, pair, lists)
         kept[month] = pair_change.stored(conn, month, pair)
-    return remeasured(before, kept, photo)
+        if pair_change.pair_of(conn, previous(month)) != pair:
+            from_files.append(month)
+    cut = remeasured(before, kept, photo)
+    off_the_edge(loans, cut, from_files)
+    return cut
+
+
+def off_the_edge(loans: pl.DataFrame, cut: Mapping[str, Mapping[date, float]],
+                 months: Sequence[date]) -> None:  # fmt: skip
+    """Stop when a loan of a month whose threshold came from a file of the rehearsal is
+    closer to it than ``EDGE``: there a difference past the ninth decimal could change a
+    purchase (E-205, T66.12)."""
+    close = []
+    for month in sorted(months):
+        of_month = loans.filter(pl.col("issue_d") == month)
+        for name in (MODEL, GRADE, RANDOM):
+            line = cut[name][month]
+            scores = of_month[name].drop_nulls().to_numpy().astype(np.float64)
+            if math.isfinite(line) and np.any(np.abs(scores - line) < pair_change.EDGE):
+                close.append(f"{month:%Y-%m} {name}")
+    if close:
+        raise PairChangeError(f"loans on the edge of a threshold taken from a file: {close}")
 
 
 def counts(loans: pl.DataFrame, cut: Mapping[str, Mapping[date, float]],
