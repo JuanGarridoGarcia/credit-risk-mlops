@@ -62,8 +62,11 @@ def test_the_readme_says_pending_until_the_result_exists_then_its_numbers(
     block = bv.published(copy.read_text())
     assert "pending" not in block
     for text in ("no evidence of improvement", "+0.40 points", "-0.30 to +1.10", "+400 dollars",
-                 "100,000", "5 of 9", "| model | 102 | +7.00% |", "40%"):  # fmt: skip
+                 "100,000", "5 of 9", "| grade | 101 | +6.00% | 6,000 |",
+                 "| model | 102 | +7.00% | 7,000 |", "not adjusted for risk"):  # fmt: skip
         assert text in block, text
+    # Only model against grade: the reference investors live in the documents (D-320).
+    assert not {"random", "oracle", "ceiling"} & set(block.lower().replace("|", " ").split())
     assert copy.read_text().replace(block, "") == readme.replace(bv.published(readme), "")
 
 

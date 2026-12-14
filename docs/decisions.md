@@ -248,6 +248,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-317](#d-317) | 2026-12-13 | F7b | The threshold aims at 1.4 x K, and buying still stops at K | Active |
 | [D-318](#d-318) | 2026-12-13 | F7b | The measurement recomputes the thresholds of the three investors from the scores the photo keeps, without building it again | Active |
 | [D-319](#d-319) | 2026-12-13 | F7b | The system aims at 1.4 x K from 2018-12; the photo keeps its history at K | Active |
+| [D-320](#d-320) | 2026-12-14 | F7b | The README shows the model against the grade only; the random investor and the oracle stay as reference in the documents | Active |
 
 ## Decisions
 
@@ -2856,3 +2857,13 @@ Date: 2026-12-13 · Step: F7b (with D-317) · Status: Active
 - **Alternatives considered**: (A) the system stays at K and only the measurement aims at 1.4 x K: the photo and the demo match, but the system keeps a known defect (idle money in small months) and the threshold has two definitions; (C) 1.4 x K also for 2018-11, recomputing its threshold when the photo is restored: one month earlier, with new code in the restore only for that.
 - **Why**: chosen by Juan. It works like a change of policy in a real company: the analysis finds the problem and the system adopts the fix from a date on, with the code already written.
 - **Consequences**: a photo built by a commit with D-317 stores thresholds at 1.4 x K, and the measurement checks it at that aim (T66.10). Grafana shows months at K up to 2018-11 and at 1.4 x K after.
+
+### D-320 The README shows the model against the grade only; the random investor and the oracle stay as reference in the documents
+
+Date: 2026-12-14 · Step: F7b (after the single measurement) · Status: Active
+
+- **Context**: the single measurement gave the pre-registered headline, model against grade: wins, +0.88 points a year. The random investor, there as context ([D-300](#d-300)), earned more than both (5.16% against 4.82% and 3.93%): it buys the average loan, with more risk of default per note, and the returns are not adjusted for risk.
+- **Decision**: (A) the README and the demo show only the model against the grade, with a note that returns are not adjusted for risk and that the measurement shows only what the model adds over buying by grade. The random investor and the oracle stay in `result.json` (frozen, single use) and in [business value](business_value.md#12-result), explained.
+- **Alternatives considered**: (B) mention them in no document: the file still holds them, unexplained, and a number found there without a word looks hidden.
+- **Why**: chosen by Juan. The project measures what the model adds over the usual rule, not the best buying strategy; buying at random is a different risk appetite, and comparing with it needs a risk adjustment the project does not make. Explained in one place, the number shows rigour instead of looking hidden.
+- **Consequences**: the README block (T66.5) shows model and grade only. The pre-registered verdict and criterion are unchanged. The Grafana panel still shows the four investors of D-311.

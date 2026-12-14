@@ -533,17 +533,22 @@ def readme_block(result: dict[str, Any] | None) -> str:
         h = result["headline"]
         i = result["investors"]
         text = (
-            f"Result ({result['window'][0][:7]} to {result['window'][1][:7]}): "
-            f"**{result['verdict']}**. Model against grade: {100 * h['difference']:+.2f} "
-            f"points of annual return (95% interval {100 * h['low']:+.2f} to "
-            f"{100 * h['high']:+.2f}), {h['dollars']:+,.0f} dollars a year on "
-            f"{h['reference']:,.0f}; months won {h['months_won']} of {h['months']}.\n\n"
-            "| Investor | Notes | Annual return |\n|---|---|---|\n"
+            f"Result ({result['window'][0][:7]} to {result['window'][1][:7]}, loans nobody had "
+            f"looked at): **{result['verdict']}**. Model against grade: "
+            f"{100 * h['difference']:+.2f} points of annual return (95% interval "
+            f"{100 * h['low']:+.2f} to {100 * h['high']:+.2f}), {h['dollars']:+,.0f} dollars a "
+            f"year on {h['reference']:,.0f}; months won {h['months_won']} of {h['months']}.\n\n"
+            f"| Investor | Notes | Annual return | Dollars a year on {h['reference']:,.0f} |\n"
+            "|---|---|---|---|\n"
             + "".join(
-                f"| {name} | {i[name]['notes']} | {100 * i[name]['annual_return']:+.2f}% |\n"
-                for name in (RANDOM, GRADE, MODEL, ORACLE)
+                f"| {name} | {i[name]['notes']} | {100 * i[name]['annual_return']:+.2f}% "
+                f"| {i[name]['dollars']:,.0f} |\n"
+                for name in (GRADE, MODEL)
             )
-            + f"\nShare of the ceiling captured: {100 * result['share_of_ceiling']:.0f}%."
+            + "\nBoth buy the same number of notes each month. The measurement shows only what "
+            "the model adds over buying by grade, the usual rule; returns are not adjusted for "
+            "risk ([D-320](docs/decisions.md#d-320), the reference investors in "
+            "[business value](docs/business_value.md#12-result))."
         )
     return f"{BEGIN}\n{text.rstrip()}\n{END}"
 
