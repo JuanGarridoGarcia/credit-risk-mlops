@@ -73,7 +73,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-063](#d-063) | 2026-11-23 | 2.4 | v1 features: the columns filled since 2007 plus two required transformations; engineered features are F3 experiments | Active |
 | [D-064](#d-064) | 2026-11-23 | F2 (cross-cutting) | Coverage: 85% of branches over unit and integration tests, 90% of the lines each pull request changes | Active |
 | [D-065](#d-065) | 2026-11-23 | F2 (cross-cutting) | The audit notebook runs in CI every week and on pull requests that touch it, and must reproduce its outputs | Active |
-| [D-066](#d-066) | 2026-11-23 | F3 (cross-cutting) | uv, the uv_build backend and the uv Docker image move together, to 0.13.9 | Active |
+| [D-066](#d-066) | 2026-11-23 | F3 (cross-cutting) | uv, the uv_build backend and the uv Docker image move together, to 0.13.9 | Active (amended by D-221) |
 | [D-067](#d-067) | 2026-11-23 | 3.1 | F3 fixes a training procedure, not a model, using only data available at T0 | Active |
 | [D-068](#d-068) | 2026-11-23 | 3.2 | PD candidates: logistic regression and one gradient boosting model; within the noise, the simpler wins | Active |
 | [D-069](#d-069) | 2026-11-23 | 3.1 | Validation split per term: the last 6 matured listing months of each term | Active |
@@ -104,7 +104,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-094](#d-094) | 2026-11-24 | 3.2 | The level of every LGD model is corrected on validation, like Platt scaling for the PD | Active |
 | [D-095](#d-095) | 2026-11-24 | 3.5 | A model card is generated for every registered version and stored with it | Active |
 | [D-096](#d-096) | 2026-11-24 | 3.5 | The realised return is measured on the 12 months after T0; validation only chooses the minimum of the buy rule | Active |
-| [D-097](#d-097) | 2026-11-24 | 3.5 | The business result at T0 is reported as measured; improving the buy rule is a later decision | Active |
+| [D-097](#d-097) | 2026-11-24 | 3.5 | The business result at T0 is reported as measured; improving the buy rule is a later decision | Active (the later decision: D-300 to D-319) |
 | [D-098](#d-098) | 2026-11-24 | F4 | Scope of F4: the orchestrated training flow and a simulated clock; batch prediction (step 4.2) moves to F5 | Active |
 | [D-099](#d-099) | 2026-11-24 | 4.1 | Orchestrator: Prefect 3 | Active |
 | [D-100](#d-100) | 2026-11-24 | 4.1 | Tasks are cut where their result is stored; only identifiers travel between them; PD and LGD apart | Active (amended by D-105) |
@@ -228,6 +228,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-218](#d-218) | 2026-12-12 | 7.2 | A session that builds the photo lasts 20 hours at most; demos keep 1 to 12 | Active |
 | [D-219](#d-219) | 2026-12-12 | 7.2 | A build gives up when a month does not end within 120 minutes | Active |
 | [D-220](#d-220) | 2026-12-12 | 7.2 | A failed build is resumed by hand, from its newest whole checkpoint made with the same commit | Active |
+| [D-221](#d-221) | 2026-12-14 | 7.3 | One version of uv, in pyproject.toml: every workflow reads it and a test holds the image and uv_build on it | Active |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -934,7 +935,7 @@ Date: 2026-11-23 · Step: F2 (cross-cutting, closes the open point of D-021) · 
 <a id="d-066"></a>
 ### D-066 uv, the uv_build backend and the uv Docker image move together, to 0.13.9
 
-Date: 2026-11-23 · Step: F3 (cross-cutting, first task of F3) · Status: Active
+Date: 2026-11-23 · Step: F3 (cross-cutting, first task of F3) · Status: Active (amended by D-221: the workflows read the version from `pyproject.toml`, and T37.2 holds the three places together)
 
 - **Context**: uv appears in three places: the `UV_VERSION` of every workflow (`ci.yml`, `security.yml`, `notebooks.yml`), the `astral/uv` image of the `Dockerfile`, and the build backend `uv_build` in `pyproject.toml`. Dependabot PR #3 proposed `uv_build>=0.13.9,<0.14` alone, which would have left the backend two minor versions ahead of the uv that builds it. All three were at 0.11.32 (`uv_build>=0.9,<0.12`).
 - **Decision**: one pull request moves the three together: `UV_VERSION: "0.13.9"` in every workflow, `astral/uv:0.13.9` pinned by digest (`sha256:d3b601f0...`) in the `Dockerfile`, and `uv_build>=0.13.9,<0.14` in `pyproject.toml`. Juan closed Dependabot PR #3.
@@ -1275,7 +1276,7 @@ Date: 2026-11-24 · Step: 3.5 (completes D-007, D-084, D-085) · Status: Active
 <a id="d-097"></a>
 ### D-097 The business result at T0 is reported as measured; improving the buy rule is a later decision
 
-Date: 2026-11-24 · Step: 3.5 (follows D-096) · Status: Active
+Date: 2026-11-24 · Step: 3.5 (follows D-096) · Status: Active (the later decision: the business value of F7b, D-300 to D-319)
 
 - **Context**: T15.7 measured the realised return at T0 (D-096) on the loans listed from 2014-02 to 2015-01, with the same budget for both investors. Our models do not beat the grade baseline: +8.99% against +8.95% at a cap of 5%, +8.46% against +8.95% at 10%, +7.49% against +8.70% at 20%. Our investor chooses a higher minimum on validation, buys fewer notes (idle money earns zero) and the notes it buys default more often. A better PD ranking (AUC 0.677 against 0.636) does not turn into better choices under this rule.
 - **Decision**: the result is reported as measured in the README, the technical document and the known limits of the model card, and the third pull request of F3 is opened with it. Looking for the cause and changing the buy rule is a separate decision, with its own tests, after this pull request.
@@ -2636,6 +2637,17 @@ Date: 2026-12-12 · Step: 7.2 · Status: Active (amends D-203)
 - **Alternatives considered**: (B) allow another commit with a forced input; (C) no resume, always from T0.
 - **Why**: chosen by Juan. Never mixes code in one photo, and costs nothing until it is needed.
 - **Consequences**: D-203's "Re-run failed jobs continues the same build" no longer holds: a new run with `resume` does. Within the 7 days of D-217. T46.15, T46.9.
+
+<a id="d-221"></a>
+### D-221 One version of uv, in pyproject.toml: every workflow reads it and a test holds the image and uv_build on it
+
+Date: 2026-12-14 · Step: 7.3 · Status: Active (amends D-066)
+
+- **Context**: D-066 moves uv in three places at once, by hand. Dependabot sees two of them and not the third, and they drifted apart without a failure (E-116).
+- **Decision**: (A) `[tool.uv] required-version` in `pyproject.toml`, an exact pin, is the one version. The workflows give `setup-uv` no version, so it reads that line; a test (T37.2) holds the `astral/uv` image of the `Dockerfile` and the lower bound of `uv_build` on it.
+- **Alternatives considered**: (B) keep `UV_VERSION` in every workflow and add the same test: every update of uv touches twelve places by hand; (C) no test, only a note: what already failed.
+- **Why**: chosen by Juan. The workflows can no longer drift, the image cannot drift without a red CI, and uv refuses to run with another version, also on a developer's machine and in the build of the image.
+- **Consequences**: uv is 0.13.13 everywhere. A Dependabot pull request that moves the image or `uv_build` alone fails T37.2 and needs a commit that moves `required-version` and the other place with it. Whoever works locally needs that exact uv (`uv self update 0.13.13`). The pin is exact because a range would let `setup-uv` install the newest uv that fits it.
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle

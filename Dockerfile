@@ -132,6 +132,8 @@ COPY grafana/dashboards ./grafana/dashboards
 COPY reports/business_value ./reports/business_value
 # The Terraform, read by T39.2 (as E-071 and E-073); never shipped.
 COPY infra ./infra
+# This file, read by T37.2 to hold the uv image on the one version of uv (E-117).
+COPY Dockerfile ./
 # Prefect writes its settings folder at import; the test user has no home (E-041).
 ENV MPLCONFIGDIR=/tmp/matplotlib \
     PREFECT_HOME=/tmp/prefect

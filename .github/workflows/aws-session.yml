@@ -51,7 +51,6 @@ permissions:
   contents: read
 
 env:
-  UV_VERSION: "0.13.9"
   AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
 
 jobs:
@@ -88,7 +87,6 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         timeout-minutes: 3
         with:
-          version: ${{ env.UV_VERSION }}
           enable-cache: true
       - run: uv sync --frozen
         timeout-minutes: 5

@@ -44,7 +44,6 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  UV_VERSION: "0.13.9"
   AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
 
 jobs:
@@ -69,7 +68,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: ${{ env.UV_VERSION }}
           enable-cache: true
       - run: uv sync --frozen
       - name: Asked for with the word build, as the first attempt, before anything is asked of AWS
@@ -134,7 +132,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: ${{ env.UV_VERSION }}
           enable-cache: true
       - run: uv sync --frozen
       - name: Watch the build
@@ -166,7 +163,6 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         if: needs.watch-1.outputs.state != 'done'
         with:
-          version: ${{ env.UV_VERSION }}
           enable-cache: true
       - run: uv sync --frozen
         if: needs.watch-1.outputs.state != 'done'
@@ -200,7 +196,6 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         if: needs.watch-2.outputs.state != 'done'
         with:
-          version: ${{ env.UV_VERSION }}
           enable-cache: true
       - run: uv sync --frozen
         if: needs.watch-2.outputs.state != 'done'
@@ -234,7 +229,6 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         if: needs.watch-3.outputs.state != 'done'
         with:
-          version: ${{ env.UV_VERSION }}
           enable-cache: true
       - run: uv sync --frozen
         if: needs.watch-3.outputs.state != 'done'
@@ -271,7 +265,6 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         timeout-minutes: 3
         with:
-          version: ${{ env.UV_VERSION }}
           enable-cache: true
       - run: uv sync --frozen
         timeout-minutes: 5
@@ -319,7 +312,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: ${{ env.UV_VERSION }}
           enable-cache: true
       - run: uv sync --frozen
       - name: Point the demos at the new photo, whole and of 2018-10
