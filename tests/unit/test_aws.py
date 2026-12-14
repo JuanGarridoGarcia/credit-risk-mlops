@@ -1134,12 +1134,8 @@ def test_every_one_off_task_runs_a_command_its_code_parses_and_a_deployment_that
     assert served == {"advance/advance", "replay/replay"}
     served.add(f"{flows.monthly.name}/{flows.FLOW}")
     named = {replay[3], build.REPLAY}
-    for path in (ROOT / "infra" / "system" / "services.tf", ROOT / "docker-compose.yml"):
-        text = path.read_text()
-        for health in re.findall(r"for d in \(([^)]*)\)", text):
-            named |= set(re.findall(r"'([^']+)'", health))
-        named |= set(re.findall(r"/deployments/name/([\w-]+/[\w-]+)'", text))
     makefile = (ROOT / "Makefile").read_text()
     named |= set(re.findall(r"prefect deployment run (\S+)", makefile))
     assert named <= served, named - served
-    assert named == served, "the healthchecks wait for every deployment served"
+    # The health checks name no deployment: each process writes its ready file only after
+    # every deployment it serves exists (D-222; T16.12, T16.10 and T17.8).

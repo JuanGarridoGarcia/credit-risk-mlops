@@ -191,3 +191,45 @@ def test_compose_runs_every_service_in_the_memory_of_its_task_in_aws() -> None:
         if name in aws
     }
     assert local == aws
+
+
+#: What a health check may reach: its own container, by localhost, a socket or a file.
+OWN = re.compile(r"https?://(localhost|127\.0\.0\.1)[:/]")
+
+
+def _health_checks() -> dict[str, str]:
+    """Every health check of every service, in docker compose and in ECS, as text."""
+    root = Path(__file__).parents[2]
+    compose = yaml.safe_load((root / "docker-compose.yml").read_text())
+    found = {
+        f"compose:{name}": " ".join(service["healthcheck"]["test"])
+        for name, service in compose["services"].items()
+        if "healthcheck" in service
+    }
+    services = (root / "infra" / "system" / "services.tf").read_text()
+    for number, line in enumerate(services.splitlines(), 1):
+        if re.match(r"\s*health\s*=\s*\[", line):
+            found[f"services.tf:{number}"] = line
+    return found
+
+
+def _reaches_another_service(check: str) -> bool:
+    if "environ" in check or "PREFECT_API_URL" in check or ".local" in check:
+        return True
+    urls = re.findall(r"https?://[^\s'\"]+", check)
+    return any(not OWN.match(url) for url in urls)
+
+
+# T42.12
+def test_no_health_check_asks_another_service() -> None:
+    checks = _health_checks()
+    # Postgres, MLflow, Prefect, worker, clock, API and Grafana in compose; six in ECS.
+    assert sum(k.startswith("compose:") for k in checks) >= 7
+    assert sum(k.startswith("services.tf:") for k in checks) == 6
+    assert [k for k, check in checks.items() if _reaches_another_service(check)] == []
+    # The rule catches the check that killed a working clock (E-119).
+    assert _reaches_another_service(
+        "import os, urllib.request; urllib.request.urlopen(os.environ['PREFECT_API_URL'] + '/x')"
+    )
+    assert _reaches_another_service("wget -q -O /dev/null http://prefect:4200/api/health")
+    assert not _reaches_another_service("wget -q -O /dev/null http://localhost:3000/api/health")

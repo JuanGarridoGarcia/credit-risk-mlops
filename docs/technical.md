@@ -53,7 +53,7 @@ Status of every step of the playbook. Updated in every pull request.
 | | 7.2 Cloud and infrastructure as code: deployed system, on and off from T0 | Done | #35 | D-186 to D-198; the system in ECS Fargate, RDS and CloudFront, the data bucket, the workflows of on, off and expiry, the kill switch |
 | | 7.2 Cloud and infrastructure as code: deployed system, golden state | Done | #38, #61 to #64, #66 to #72, #74, #76 | D-191, D-193, D-199 to D-220; E-078 to E-115; the photo of 2014 to 2018 built in one session driven inside AWS, with checkpoints, restored at each start; built and promoted on 2026-12-13 (run 49078162656) |
 | | 7.3 Final documentation | Done | PR after #76 | D-221; E-116; the README for a first reader, with its limitations; one version of uv (T37.2); the review of the decision and error logs |
-| | 7.2 in AWS: the photo restored, a month live | Pending | | T47.2 and T47.3 have not run yet: a demo has only started from T0 so far. They run after the single measurement of F7b on the photo, by Juan's choice |
+| | 7.2 in AWS: the photo restored, a month live | In progress | PR after #79 | T47.2 passed on 2026-12-14; T47.3 failed (E-119; E-118 and E-120 seen in the same demo); D-222, D-223; T47.3 runs again after the fixes |
 | F7b Business value | Design (pre-registration) | Done | #60 | D-300 to D-311 ([business_value.md](business_value.md)); four investors, dollars and annual return, same money for all, a new buy rule, a single measurement on 2015-02 to 2015-10 with a criterion fixed in advance |
 | | Metric and ladder | Done | #60, with the design | `credit_risk.value`, tests T60 to T62 |
 | | New rule in the system; single measurement | Done | #60, with the design | D-312 to D-314: the rule with `a`, `c` and the grade baseline (`buy_rule.py`), the threshold of each month (`thresholds.py`, `serving.thresholds`), the monthly table and the dashboard "Business" (`monitoring/ladder.py`), `make business-value` (`simulator/business_value.py`); tests T63 to T66 |
@@ -1268,7 +1268,7 @@ The system itself, on demand ([D-178](decisions.md#d-178)), comes in two pull re
 | Roles | under `/credit-risk/` with the boundary of the base; only MLflow, the worker and the clock have a task role, and they reach only the data bucket (since PR 2b, also the one-off tasks that restore and save a photo, below) | [D-181](decisions.md#d-181) |
 | Kill switch | a Lambda that sets the services to zero and deletes the database, the load balancer, the NAT and its address, called by a schedule when the session ends (E-099) and by an alarm above 10 GiB an hour through the NAT | [D-197](decisions.md#d-197) |
 
-Sizes of the tasks (CPU units / MiB): API 512/1024, MLflow 256/1024, Prefect 512/1024, worker 1024/2048, clock 1024/3072, Grafana 256/512. The database is a `db.t4g.micro` in one zone, encrypted, with no backups kept and no deletion protection, so it is destroyed without a hand. About 0.31 USD an hour in all. The four services behind the load balancer have 5 minutes from the start of a task before a failed health check counts against it ([E-101](errors.md#e-101)). MLflow runs one process and no job runner, which together with three more processes passed its 1 GB; the worker and the clock wait for Prefect before they start, since ECS starts every service at once; and compose gives each service the memory of its task here, so what does not fit fails locally first ([E-103](errors.md#e-103)).
+Sizes of the tasks (CPU units / MiB): API 512/1024, MLflow 256/1024, Prefect 512/1024, worker 1024/2048, clock 1024/3072, Grafana 256/512. The database is a `db.t4g.micro` in one zone, encrypted, with no backups kept and no deletion protection, so it is destroyed without a hand. About 0.31 USD an hour in all. A demo from the photo has a `db.t4g.large`, like a build (D-223): about 0.42 USD an hour. The four services behind the load balancer have 5 minutes from the start of a task before a failed health check counts against it ([E-101](errors.md#e-101)). MLflow runs one process and no job runner, which together with three more processes passed its 1 GB; the worker and the clock wait for Prefect before they start, since ECS starts every service at once; and compose gives each service the memory of its task here, so what does not fit fails locally first ([E-103](errors.md#e-103)).
 
 **The code, ready for AWS.** The migrations run from the `train` image: `python -m credit_risk.migrate` runs dbmate on `db/migrations` (copied from its pinned image) and then the setup of Grafana's reader; it asks for TLS unless `POSTGRES_SSLMODE` says otherwise. MLflow takes its artifact destination from `MLFLOW_ARTIFACTS_DESTINATION`. The clock reads its prepared copy from `SIM_CACHE` when it is set, and `python -m credit_risk.simulator.clock prepare` makes it, which `aws-data` runs once on its runner so the clock in AWS only reads.
 
@@ -1356,7 +1356,16 @@ The README is rewritten for a first reader ([D-221](decisions.md#d-221) is the o
 
 **One version of uv** ([D-221](decisions.md#d-221), [E-116](errors.md#e-116)). Reviewing Dependabot showed the three places of uv had drifted (workflows 0.13.9, image 0.13.13, `uv_build` 0.13.12): Dependabot moves the image and the backend but cannot see a variable of a workflow. Now `[tool.uv] required-version` in `pyproject.toml` is the one version: `setup-uv` reads it in every workflow, uv refuses to run with another, and T37.2 holds the image and `uv_build` on it.
 
-**Still to run in AWS.** T47.2 (a session restores the photo and is healthy at 2018-10, the time of the restore measured) and T47.3 (2018-11 lived live, timed) have not run: so far every demo started from T0. They run after the single measurement of F7b on the photo, and their numbers come here.
+**The photo in AWS (T47.2 and T47.3).** Run on 2026-12-14, after the single measurement of F7b, in session 49247804153 (`aws-up`, 2 hours, images `sha-7a83273`, the database a micro as then):
+
+| Step | Time |
+|---|---|
+| Create the system | 14 min |
+| Restore the photo (11.6 GB) | 17.6 min |
+| Migrations | 1 min |
+| Every service healthy | 4 min |
+| In all, from the dispatch | 38 min |
+
+T47.2 passed: `/health` served the champions of 2018-10 (PD 49, LGD 28, buy rule 23), and Grafana showed 58 months loaded, none failed. T47.3 failed: after publish (5 s), invest (6.6 min), load (77 s) and monitor (97 s) of 2018-11, ECS killed the worker and the clock in the business task, because their health checks asked a Prefect server that did not answer for about two and a half minutes ([E-119](errors.md#e-119)). The same demo showed two panels of Grafana empty ([E-118](errors.md#e-118), [E-120](errors.md#e-120)). The session was destroyed by `aws-down` and the sweep found nothing left; it cost about 0.5 USD. The fixes: no health check asks another service ([D-222](decisions.md#d-222)), and a demo from the photo has the database the photo was built on ([D-223](decisions.md#d-223)). T47.3 runs again once they are merged, and its numbers come here.
 
 **Housekeeping.** Issue #58, opened by the failed `aws-data` run of 2026-12-10, was closed: its cause, E-094, was fixed in #59.
-

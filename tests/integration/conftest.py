@@ -55,6 +55,14 @@ def image(request: pytest.FixtureRequest) -> str:
     return IMAGES[request.param]
 
 
+def ready(service: str) -> list[str]:
+    """The deployments a compose service wrote in its ready file once they all existed on
+    the Prefect server: what its health check reads (D-222, T16.12)."""
+    from credit_risk.flows import READY
+
+    return compose("exec", "-T", service, "cat", str(READY)).stdout.split()
+
+
 def compose(*args: str) -> subprocess.CompletedProcess[str]:
     """Run ``docker compose`` from the repository root and fail loudly on error."""
     return subprocess.run(

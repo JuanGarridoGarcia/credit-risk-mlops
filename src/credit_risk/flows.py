@@ -43,10 +43,11 @@ import shutil
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, date, datetime
-from typing import Any, Final
+from pathlib import Path
+from typing import Any, Final, cast
 from urllib.parse import quote
 
 import psycopg
@@ -723,10 +724,32 @@ def wait_for_prefect(
         sleep(5)
 
 
+#: The file a process that serves deployments writes once every one of them exists on the
+#: Prefect server. Its health check reads only this file, so a slow Prefect server never gets
+#: a container that is working killed (D-222, E-119).
+READY: Final = Path("/tmp/credit-risk-ready")  # noqa: S108 - the container's own file
+
+
+def register(deployments: Sequence[Any], ready: Path = READY) -> None:
+    """Register every deployment on the Prefect server, then write ``ready`` with their full
+    names, one per line. Any failure leaves no file and is raised (T16.12)."""
+    ready.unlink(missing_ok=True)
+    names = []
+    for deployment in deployments:
+        deployment.apply()
+        names.append(f"{deployment.flow_name}/{deployment.name}")
+    ready.write_text("\n".join(names) + "\n")
+
+
 def serve() -> None:  # pragma: no cover - runs until stopped; covered by T16.10
     """Register the deployment ``monthly/monthly`` and run what the server sends it."""
+    from prefect import serve as serve_all
+    from prefect.deployments.runner import RunnerDeployment
+
     wait_for_prefect()
-    monthly.serve(name=FLOW)
+    deployment = cast(RunnerDeployment, monthly.to_deployment(name=FLOW))
+    register([deployment])
+    serve_all(deployment)
 
 
 def main(argv: list[str] | None = None) -> None:  # pragma: no cover - thin command line

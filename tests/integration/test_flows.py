@@ -33,7 +33,7 @@ from credit_risk.settings import Settings
 from credit_risk.simulator.publish import load_prepared, publish
 from credit_risk.simulator.synthetic import CUTOFF, write_source
 
-from .conftest import compose, database_url, dbmate, docker
+from .conftest import compose, database_url, dbmate, docker, ready
 
 pytestmark = pytest.mark.integration
 
@@ -253,6 +253,9 @@ def test_the_prefect_server_runs_the_deployed_flow(
     for service in ("prefect", "worker"):
         container = compose("ps", "-q", service).stdout.strip()
         assert docker("inspect", "--format", "{{.Image}}", container) == train
+    # The worker's health check reads only its ready file, written once its deployment
+    # existed on the server; the run above went through that deployment (D-222).
+    assert ready("worker") == ["monthly/monthly"]
 
     # The deployment is on the server, and a run sent through it is executed by the
     # worker. The worker has no deliveries in this folder, so the run must end in the

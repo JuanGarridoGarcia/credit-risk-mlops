@@ -10,6 +10,7 @@ tests is a webhook to a receiver in this process: Grafana is started again with
 import http.server
 import json
 import os
+import re
 import threading
 import time
 import uuid
@@ -267,3 +268,47 @@ def test_the_reader_reads_the_business_tables(reader: psycopg.Connection[Any]) -
         reader.execute(f"SELECT * FROM {table} LIMIT 1")  # noqa: S608 - fixed names
     with pytest.raises(errors.InsufficientPrivilege):
         reader.execute("SELECT * FROM serving.thresholds LIMIT 1")
+
+
+#: Types of Postgres a "stat" panel drops unless its fields name them: text, varchar, name.
+TEXT_TYPES = {25, 1043, 19}
+
+
+def _shows(fields: str, column: str) -> bool:
+    """Whether the ``reduceOptions.fields`` of a stat panel takes ``column``: a /regex/ that
+    matches it, or its name. Empty means numeric fields only, Grafana's default."""
+    if len(fields) > 1 and fields.startswith("/") and fields.endswith("/"):
+        return re.search(fields[1:-1], column) is not None
+    return fields == column
+
+
+# T32.7
+def test_every_stat_panel_shows_the_text_its_query_returns(
+    reader: psycopg.Connection[Any],
+) -> None:
+    found = grafana.queries()
+    panels = {
+        (board["uid"], panel["title"]): panel
+        for path in grafana.DASHBOARDS.glob("*.json")
+        for board in [json.loads(path.read_text())]
+        for panel in board["panels"]
+    }
+    stats = [q for q in found if panels[(q.dashboard, q.panel)]["type"] == "stat"]
+    assert stats
+    texts = []
+    for query in stats:
+        cursor = reader.execute(grafana.runnable(query.sql, {"subject": "int_rate"}))
+        assert cursor.description is not None, query.panel
+        fields = (
+            panels[(query.dashboard, query.panel)].get("options", {})
+            .get("reduceOptions", {}).get("fields", "")
+        )  # fmt: skip
+        for column in cursor.description:
+            if column.type_code in TEXT_TYPES:
+                texts.append(query.panel)
+                assert _shows(fields, column.name), (query.panel, column.name, fields)
+    # The panel of E-118 returns text, so the rule is not checked on nothing.
+    assert "Last month processed" in texts
+    assert not _shows("", "month")
+    assert _shows("/^month$/", "month")
+    assert _shows("month", "month")

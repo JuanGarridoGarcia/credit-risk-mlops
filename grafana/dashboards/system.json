@@ -199,7 +199,16 @@
         },
         "overrides": []
       },
-      "options": {}
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^month$/"
+        },
+        "textMode": "value"
+      }
     },
     {
       "id": 5,

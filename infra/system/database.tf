@@ -20,11 +20,12 @@ resource "aws_db_instance" "main" {
   identifier     = local.project
   engine         = "postgres"
   engine_version = "18"
-  # 1 GB of memory and a disk that slows to about 11 MB/s after its burst: a demo is fine,
-  # but a build that grows the databases to 10 GB would read almost all of it from that
-  # disk. A build has 8 GB and a disk eight times faster (D-215). Both are burstable and
-  # in unlimited mode: CPU above their baseline costs extra, counted in E-110.
-  instance_class = local.building ? "db.t4g.large" : "db.t4g.micro"
+  # 1 GB of memory and a disk that slows to about 11 MB/s after its burst: fine for a demo
+  # from T0, whose databases are small. A build grows them to 12 GB (D-215), and a demo from
+  # the photo starts with them: on the micro its live month was killed and its dashboards
+  # timed out (E-119, E-120), so both get 8 GB and a disk eight times faster (D-223). Both
+  # are burstable and in unlimited mode: CPU above their baseline costs extra (E-110).
+  instance_class = local.building || var.photo_version != "" ? "db.t4g.large" : "db.t4g.micro"
 
   allocated_storage     = 20
   max_allocated_storage = 0
