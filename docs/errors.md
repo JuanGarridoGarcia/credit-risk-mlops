@@ -123,6 +123,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-113](#e-113) | 2026-12-12 | 7.2 | The S3 of the tests listed only the first 1,000 objects of a bucket | Minor |
 | [E-114](#e-114) | 2026-12-12 | 7.2 | In CI, T43.16 did not find the options of Prefect: their help came in colour | Minor |
 | [E-115](#e-115) | 2026-12-13 | 7.2 | The watch of the build did not copy the lines it read to the log of GitHub, which showed no month of a 14.6 hour build | Minor |
+| [E-116](#e-116) | 2026-12-14 | 7.3 | The version of uv was no longer one: Dependabot moved the image and `uv_build`, never the workflows | Minor |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1284,6 +1285,16 @@ Date: 2026-12-13 · Step: 7.2 · Severity: minor (nothing broke; only what a per
 - **Cause**: `ci.aws watch` reads every new `build: ` line to measure how long the build has been quiet (T46.18), but kept them to itself. Its stdout is the state the workflow keeps (`done` or `running`), so nothing else reached the log.
 - **Fix**: the watch writes each new line of the build to stderr, once and in order, which GitHub shows in the log of the job; stdout still holds only the state.
 - **Prevention**: T46.18 now checks that the lines of the build reach stderr once each, that a line of Prefect does not, and that stdout stays empty while the build runs. It fails on the code before the fix.
+
+<a id="e-116"></a>
+### E-116 The version of uv was no longer one: Dependabot moved the image and `uv_build`, never the workflows
+
+Date: 2026-12-14 · Step: 7.3 · Severity: minor (nothing broke; CI no longer tested with the uv that builds the images)
+
+- **Symptom**: found while reviewing Dependabot for the final documentation. D-066 keeps uv at one version in three places, but they had drifted apart: `UV_VERSION: "0.13.9"` in the ten workflows, `astral/uv:0.13.13` in the `Dockerfile` and `uv_build>=0.13.12` in `pyproject.toml`.
+- **Cause**: Dependabot reads `FROM` lines (ecosystem docker) and `[build-system]` (ecosystem uv), so it moved the image and the backend in its weekly pull requests from 2026-11-30 on, each with a green CI. It does not read the `env` of a workflow, and no test compared the three places, so the rule of D-066 depended on someone remembering it.
+- **Fix**: one place for the version (D-221): `required-version = "==0.13.13"` in `[tool.uv]` of `pyproject.toml`, which `setup-uv` reads when it is given no version; `UV_VERSION` leaves every workflow; `uv_build>=0.13.13,<0.14`.
+- **Prevention**: T37.2 holds the pin exact, the image and `uv_build` on it, and every workflow free of any other version or way of installing uv, with `setup-uv` after the checkout. uv itself refuses to run with another version, so the build of the image checks the `Dockerfile` with the real uv too. A Dependabot pull request that moves only the image now fails CI, and the fix is two lines.
 
 <a id="e-200"></a>
 ### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it

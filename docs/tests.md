@@ -134,7 +134,7 @@ Changing what an approved test checks needs Juan's approval again. B6 fails if a
 | T34 Fresh start without champions | F6, step 6.2, after PR #23 | 3 | 2026-11-28 | [decisions.md, D-158](decisions.md#d-158) |
 | T35 Engineered features | F6, before step 6.3, after PR #24 | 8 | 2026-11-28 (T35.8 the same day, D-064) | [features.md](features.md) |
 | T36 Retraining on alerts and the level of the PD | F6, step 6.3 | 8 | 2026-11-28 | [technical.md, F6](technical.md#step-63-retraining-on-alerts-and-the-level-of-the-pd) |
-| T37 Continuous integration | F7, before step 7.1 | 1 | 2026-11-29 | [technical.md, F7](technical.md#9-f7-closing) |
+| T37 Continuous integration | F7, before step 7.1 (T37.2 in step 7.3) | 2 | 2026-11-29; T37.2 on 2026-12-14 | [technical.md, F7](technical.md#9-f7-closing) |
 | T38 End to end and reproducibility | F7, step 7.1 | 5 | 2026-11-29 | [technical.md, step 7.1](technical.md#step-71-end-to-end-and-reproducibility) |
 | T39 Base of the AWS account | F7, step 7.2 (T39.5 in PR 2a) | 5 | 2026-12-01 | [technical.md, step 7.2](technical.md#step-72-cloud-and-infrastructure-as-code-the-base-of-the-account) |
 | T40 Files in S3 | F7, step 7.2, PR 2a | 4 | 2026-12-01 | [decisions.md, D-194](decisions.md#d-194) |
@@ -154,7 +154,7 @@ Changing what an approved test checks needs Juan's approval again. B6 fails if a
 | T66 The single measurement | F7b, pull request 2 (T66.7 from the second build of the photo, T66.8 to T66.12 from its first measurements, D-318, E-205) | 11 | 2026-12-10 | [business_value.md](business_value.md) |
 | T67 The workflow of the single measurement | F7b, pull request 3 | 4 | 2026-12-10 | [decisions.md, D-315](decisions.md#d-315) |
 | T68 The fingerprint of the decisions | F7b, pull request 4 | 4 | 2026-12-12 | [decisions.md, D-316](decisions.md#d-316) |
-| **Total** | | **337** | | |
+| **Total** | | **338** | | |
 
 ## B Foundations
 
@@ -676,6 +676,7 @@ F7, before step 7.1 (D-174, E-070). The unit tests run once in each place, and t
 | ID | What it checks | Functions | Kind | Runs in |
 |---|---|---|---|---|
 | T37.1 | The job `integration` runs only the integration tests (no `tests/unit` in `make test-integration`, no unit tests inside the image) and keeps its coverage as `coverage-integration`; `tests` runs `make test` and keeps its coverage as `coverage-unit`; `image` builds the `test` image and runs the unit tests inside it; `coverage` needs `tests` and `integration`, downloads both files, joins them with `coverage combine`, applies the minimum of 85% of branches from `pyproject.toml` and then `diff-cover` at 90% | `tests/unit/test_workflows.py::test_each_unit_run_has_one_place_and_the_coverage_minimums_stay` | Unit | CI, image |
+| T37.2 | The version of uv is one (D-221): `[tool.uv] required-version` of `pyproject.toml` is an exact pin; the `astral/uv` image of the `Dockerfile` has that version and a digest; `uv_build` asks for that version up to the next minor; no workflow sets `UV_VERSION`, gives `setup-uv` a version or another directory, or installs uv another way, and in every job `setup-uv` comes after the checkout (without `pyproject.toml` it would install the newest uv without a word). A second test feeds it a range, another image, another `uv_build`, a `UV_VERSION`, a `pip install uv`, a version given to `setup-uv` and a `setup-uv` before the checkout, and each is caught | `tests/unit/test_workflows.py::test_the_version_of_uv_is_one`<br>`tests/unit/test_workflows.py::test_a_second_version_of_uv_is_caught` | Unit | CI, image |
 
 ## T38 End to end and reproducibility
 
@@ -1049,3 +1050,4 @@ F7b, pull request 4 (D-316). Before measuring, the workflow `business-value` com
 | 2026-12-13 | T66.1, T66.2, T66.8 to T66.11 | Written. The golden photo is not built again ([D-318](decisions.md#d-318)): the measurement recomputes the thresholds of the three investors at 1.4 x K from the scores the photo keeps, checked against what the system stored; T66.1 and T66.2 change with it, and T66.3 (in T66.6) gains the key `aim` | Approved by Juan |
 | 2026-12-13 | T66.8, T66.12 | The first measurement on the photo stopped at T66.8's check: the file of 2015-02 gave back the stored threshold to 9 decimals, not bit for bit, because the models of the photo were trained in AWS and those of the rehearsal on the cloud machine ([E-205](errors.md#e-205)). T66.8 compares to 9 decimals, as the fingerprint; T66.12 (new) stops the measurement when a loan is within 1e-9 of a threshold taken from a file, so no purchase can change side | Approved by Juan |
 | 2026-12-13 | T46.18 | Changed: the watch copies each new line of the build to stderr, so the log of the job on GitHub shows which month the build lives ([E-115](errors.md#e-115)); the test checks those lines arrive once each, in order, and that stdout keeps only the state | Approved by Juan |
+| 2026-12-14 | T37.2 | New: the version of uv is one, in `pyproject.toml`, after the workflows drifted from the image and `uv_build` ([D-221](decisions.md#d-221), [E-116](errors.md#e-116)) | Approved by Juan |

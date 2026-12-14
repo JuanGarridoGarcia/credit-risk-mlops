@@ -73,7 +73,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-063](#d-063) | 2026-11-23 | 2.4 | v1 features: the columns filled since 2007 plus two required transformations; engineered features are F3 experiments | Active |
 | [D-064](#d-064) | 2026-11-23 | F2 (cross-cutting) | Coverage: 85% of branches over unit and integration tests, 90% of the lines each pull request changes | Active |
 | [D-065](#d-065) | 2026-11-23 | F2 (cross-cutting) | The audit notebook runs in CI every week and on pull requests that touch it, and must reproduce its outputs | Active |
-| [D-066](#d-066) | 2026-11-23 | F3 (cross-cutting) | uv, the uv_build backend and the uv Docker image move together, to 0.13.9 | Active |
+| [D-066](#d-066) | 2026-11-23 | F3 (cross-cutting) | uv, the uv_build backend and the uv Docker image move together, to 0.13.9 | Active (amended by D-221) |
 | [D-067](#d-067) | 2026-11-23 | 3.1 | F3 fixes a training procedure, not a model, using only data available at T0 | Active |
 | [D-068](#d-068) | 2026-11-23 | 3.2 | PD candidates: logistic regression and one gradient boosting model; within the noise, the simpler wins | Active |
 | [D-069](#d-069) | 2026-11-23 | 3.1 | Validation split per term: the last 6 matured listing months of each term | Active |
@@ -228,6 +228,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-218](#d-218) | 2026-12-12 | 7.2 | A session that builds the photo lasts 20 hours at most; demos keep 1 to 12 | Active |
 | [D-219](#d-219) | 2026-12-12 | 7.2 | A build gives up when a month does not end within 120 minutes | Active |
 | [D-220](#d-220) | 2026-12-12 | 7.2 | A failed build is resumed by hand, from its newest whole checkpoint made with the same commit | Active |
+| [D-221](#d-221) | 2026-12-14 | 7.3 | One version of uv, in pyproject.toml: every workflow reads it and a test holds the image and uv_build on it | Active |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -934,7 +935,7 @@ Date: 2026-11-23 · Step: F2 (cross-cutting, closes the open point of D-021) · 
 <a id="d-066"></a>
 ### D-066 uv, the uv_build backend and the uv Docker image move together, to 0.13.9
 
-Date: 2026-11-23 · Step: F3 (cross-cutting, first task of F3) · Status: Active
+Date: 2026-11-23 · Step: F3 (cross-cutting, first task of F3) · Status: Active (amended by D-221: the workflows read the version from `pyproject.toml`, and T37.2 holds the three places together)
 
 - **Context**: uv appears in three places: the `UV_VERSION` of every workflow (`ci.yml`, `security.yml`, `notebooks.yml`), the `astral/uv` image of the `Dockerfile`, and the build backend `uv_build` in `pyproject.toml`. Dependabot PR #3 proposed `uv_build>=0.13.9,<0.14` alone, which would have left the backend two minor versions ahead of the uv that builds it. All three were at 0.11.32 (`uv_build>=0.9,<0.12`).
 - **Decision**: one pull request moves the three together: `UV_VERSION: "0.13.9"` in every workflow, `astral/uv:0.13.9` pinned by digest (`sha256:d3b601f0...`) in the `Dockerfile`, and `uv_build>=0.13.9,<0.14` in `pyproject.toml`. Juan closed Dependabot PR #3.
@@ -2636,6 +2637,17 @@ Date: 2026-12-12 · Step: 7.2 · Status: Active (amends D-203)
 - **Alternatives considered**: (B) allow another commit with a forced input; (C) no resume, always from T0.
 - **Why**: chosen by Juan. Never mixes code in one photo, and costs nothing until it is needed.
 - **Consequences**: D-203's "Re-run failed jobs continues the same build" no longer holds: a new run with `resume` does. Within the 7 days of D-217. T46.15, T46.9.
+
+<a id="d-221"></a>
+### D-221 One version of uv, in pyproject.toml: every workflow reads it and a test holds the image and uv_build on it
+
+Date: 2026-12-14 · Step: 7.3 · Status: Active (amends D-066)
+
+- **Context**: D-066 moves uv in three places at once, by hand. Dependabot sees two of them and not the third, and they drifted apart without a failure (E-116).
+- **Decision**: (A) `[tool.uv] required-version` in `pyproject.toml`, an exact pin, is the one version. The workflows give `setup-uv` no version, so it reads that line; a test (T37.2) holds the `astral/uv` image of the `Dockerfile` and the lower bound of `uv_build` on it.
+- **Alternatives considered**: (B) keep `UV_VERSION` in every workflow and add the same test: every update of uv touches twelve places by hand; (C) no test, only a note: what already failed.
+- **Why**: chosen by Juan. The workflows can no longer drift, the image cannot drift without a red CI, and uv refuses to run with another version, also on a developer's machine and in the build of the image.
+- **Consequences**: uv is 0.13.13 everywhere. A Dependabot pull request that moves the image or `uv_build` alone fails T37.2 and needs a commit that moves `required-version` and the other place with it. Whoever works locally needs that exact uv (`uv self update 0.13.13`). The pin is exact because a range would let `setup-uv` install the newest uv that fits it.
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle

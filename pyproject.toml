@@ -62,9 +62,12 @@ train = [
 
 [tool.uv]
 default-groups = ["dev", "train"]
+# The one version of uv (D-221): setup-uv reads it in every workflow, uv refuses to run with
+# another, and T37.2 holds it equal to the astral/uv image of the Dockerfile and to uv_build.
+required-version = "==0.13.13"
 
 [build-system]
-requires = ["uv_build>=0.13.12,<0.14"]
+requires = ["uv_build>=0.13.13,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
