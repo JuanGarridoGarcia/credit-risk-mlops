@@ -10,9 +10,9 @@
 # reads only FROM lines and proposes their updates (D-209, E-085). Every other place that
 # needs one of them reads it from here (the Makefile and the tests take dbmate's).
 
-FROM astral/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af AS uv
+FROM astral/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8 AS uv
 # The migrations tool (D-048), also run by `make migrate`; its binary is static.
-FROM amacneil/dbmate:2.38.2@sha256:fb4fe7cabfe98cf864d63ce083867f3c303a8c1a022fcd69081439425706e909 AS dbmate
+FROM amacneil/dbmate:2.39.0@sha256:cf738768465232029c7f74bf0512f8e7d3a50e074ee59dcdc36843b5916b46a4 AS dbmate
 # pg_dump and pg_restore of the photo of the system (D-200) come from the Postgres image of
 # compose, so their major version is the server's (T46.5). Both are Debian trixie, like
 # the Python image, so the libraries they need are the same packages. Dependabot moves this
