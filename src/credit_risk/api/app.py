@@ -12,11 +12,14 @@ Endpoints:
   (D-124 to D-129); one result per purchase, in the same order;
 - ``POST /admin/reload``: load the champions now if an alias moved (D-111);
 - ``GET /health``: whether the API can answer (champions loaded, database reachable);
-  ``GET /health/live``: whether the process runs (Docker's healthcheck).
+  ``GET /health/live``: whether the process runs (Docker's healthcheck);
+- ``GET /demo/loans/{loan_id}`` and ``POST /demo/what-if``: the read-only answers of the
+  public demo (:mod:`credit_risk.api.demo`, D-241 to D-243).
 
-Prediction and admin endpoints need an API key in ``X-API-Key`` (D-118). Every request
-to them leaves one row in ``serving.requests`` and every request a JSON line in the log
-(D-115); predictions are written before they are answered (D-121).
+Prediction and admin endpoints need an API key in ``X-API-Key`` (D-118); the demo ones
+need none, as they only read (D-241). Every request to them leaves one row in
+``serving.requests`` and every request a JSON line in the log (D-115); predictions are
+written before they are answered (D-121).
 """
 
 import json
@@ -40,6 +43,17 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, create_model
 
 from credit_risk import __version__
 from credit_risk.api.champions import Holder, NotReadyError, poll
+from credit_risk.api.demo import (
+    ContractError,
+    LoadError,
+    Versions,
+    WhatIf,
+    changed,
+    inputs,
+    rescore,
+    stored_risk,
+)
+from credit_risk.api.demo import risk as demo_risk
 from credit_risk.api.purchases import Order, Outcome
 from credit_risk.api.scoring import (
     NOT_COVERED,
@@ -61,8 +75,16 @@ PREDICT: Final = "/predict"
 BATCH: Final = "/predict/batch"
 PURCHASES: Final = "/purchases"
 RELOAD: Final = "/admin/reload"
+DEMO_LOAN: Final = "/demo/loans"
+WHAT_IF: Final = "/demo/what-if"
 #: Endpoints whose every request is recorded in ``serving.requests`` (D-115).
-RECORDED: Final = frozenset({PREDICT, BATCH, PURCHASES, RELOAD})
+RECORDED: Final = frozenset({PREDICT, BATCH, PURCHASES, RELOAD, DEMO_LOAN, WHAT_IF})
+
+
+def endpoint_of(path: str) -> str:
+    """The endpoint a path belongs to: a loan of the demo is recorded by its endpoint."""
+    return DEMO_LOAN if path.startswith(f"{DEMO_LOAN}/") else path
+
 
 # ---------------------------------------------------------------- input (D-116)
 
@@ -231,8 +253,8 @@ def create_app(
         latency = (time.perf_counter() - request.state.started) * 1000
         path = request.url.path
         row: RequestRow | None = request.state.row
-        if path in RECORDED and not request.state.saved:
-            row = row or RequestRow(request.state.request_id, path, __version__)
+        if endpoint_of(path) in RECORDED and not request.state.saved:
+            row = row or RequestRow(request.state.request_id, endpoint_of(path), __version__)
             row.status, row.latency_ms, row.client = (
                 response.status_code,
                 latency,
@@ -259,7 +281,7 @@ def create_app(
     @app.exception_handler(RequestValidationError)
     async def invalid(request: Request, error: RequestValidationError) -> JSONResponse:
         errors = _pydantic_errors(error)
-        row = RequestRow(request.state.request_id, request.url.path, __version__)
+        row = RequestRow(request.state.request_id, endpoint_of(request.url.path), __version__)
         row.body, row.errors, row.rejected = error.body, errors, 1
         request.state.row = row
         return JSONResponse(
@@ -445,6 +467,78 @@ def create_app(
         else:
             describe([])
         return {"request_id": str(request.state.request_id), "results": results}
+
+    # ------------------------------------------------------------ the demo (D-241)
+
+    versions = Versions(holder.source, settings.demo_cache)
+
+    def first_or_404(loan_id: int) -> Any:
+        try:
+            found = store.first(loan_id)
+        except (psycopg.OperationalError, PoolTimeout) as error:
+            log.error("database unavailable: %r", error)
+            raise HTTPException(503, "database unavailable") from error
+        if found is None:
+            raise HTTPException(404, f"the loan {loan_id} was never scored")
+        return found
+
+    def at_the_time(values: dict[str, Any]) -> Champions:
+        try:
+            return versions.champions(
+                values["pd_version"], values["lgd_version"], values["rule_version"]
+            )
+        except LoadError as error:
+            raise HTTPException(503, str(error)) from error
+
+    @app.get(f"{DEMO_LOAN}/{{loan_id}}")
+    def demo_loan(loan_id: int, request: Request) -> Any:
+        """What the system answered when the loan was listed, and the champion now."""
+        found = first_or_404(loan_id)
+        champions = champions_or_503()
+        row = RequestRow(request.state.request_id, DEMO_LOAN, __version__, loans=1)
+        row.versions = champions.versions()
+        request.state.row = row
+        now = rescore(champions, found.request)
+        return {
+            "request_id": str(request.state.request_id),
+            "loan_id": loan_id,
+            "listed": _month_text(found.values["listed"]),
+            "inputs": inputs(now.features),
+            "at_the_time": stored_risk(found.values),
+            "champion": demo_risk(now, champions),
+        }
+
+    @app.post(WHAT_IF)
+    def what_if(body: WhatIf, request: Request) -> Any:
+        """The loan with some values changed, scored by its models of the time and by the
+        champion; nothing is saved (D-241)."""
+        found = first_or_404(body.loan_id)
+        then = at_the_time(found.values)
+        champions = champions_or_503()
+        row = RequestRow(request.state.request_id, WHAT_IF, __version__, loans=1)
+        row.versions = champions.versions()
+        request.state.row = row
+        given = body.changes.given()
+        item = changed(found.request, given)
+        try:
+            old, now = rescore(then, item), rescore(champions, item)
+        except ContractError as error:
+            row.loans, row.rejected = 0, 1
+            row.body, row.errors = body.model_dump(), error.errors
+            return JSONResponse(
+                {"request_id": str(request.state.request_id), "errors": error.errors},
+                status_code=422,
+            )
+        return {
+            "request_id": str(request.state.request_id),
+            "loan_id": body.loan_id,
+            "listed": _month_text(found.values["listed"]),
+            "changes": given,
+            "inputs": inputs(old.features),
+            "features": old.features,
+            "at_the_time": demo_risk(old, then),
+            "champion": demo_risk(now, champions),
+        }
 
     # ------------------------------------------------------------ operations
 

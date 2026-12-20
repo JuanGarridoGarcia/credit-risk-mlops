@@ -26,6 +26,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
 from credit_risk import alerts
+from credit_risk.api.demo import First
 from credit_risk.api.purchases import Order, Outcome, Prediction, Stored, judge
 from credit_risk.api.scoring import Scored
 
@@ -136,6 +137,8 @@ class Saver(Protocol):
     def purchase(
         self, row: RequestRow, orders: Sequence[Order], describe: Describe
     ) -> list[Outcome]: ...
+
+    def first(self, loan_id: int) -> First | None: ...
 
 
 class Store:
@@ -249,6 +252,22 @@ class Store:
         except Exception as error:  # noqa: BLE001 - the answer must not depend on it
             log.warning("could not check the thresholds of %s: %r", month, error)
         return None
+
+    def first(self, loan_id: int) -> First | None:
+        """The first prediction stored for a loan, the one made when it was listed, with
+        the listing as delivered (D-242); None if the loan was never scored. Only reads."""
+        with self.pool.connection() as conn:
+            found = conn.execute(
+                f"SELECT {', '.join(ANSWER)}, request FROM serving.predictions "  # noqa: S608 - fixed names
+                "WHERE loan_id = %s ORDER BY prediction_id LIMIT 1",
+                (loan_id,),
+            ).fetchone()
+        if found is None:
+            return None
+        values = dict(zip(ANSWER, found[:-1], strict=True))
+        if isinstance(values["listed"], date):
+            values["listed"] = values["listed"].isoformat()
+        return First(values, found[-1])
 
     def record(self, row: RequestRow) -> bool:
         """Write a request with no prediction (rejected, refused, failed); best effort."""

@@ -14,6 +14,7 @@ import polars as pl
 import psycopg
 
 from credit_risk.api.champions import Versions
+from credit_risk.api.demo import First
 from credit_risk.api.purchases import Order, Outcome, Prediction, Stored, judge
 from credit_risk.api.scoring import Scored
 from credit_risk.api.settings import ApiSettings
@@ -110,6 +111,8 @@ class MemoryStore:
     def __init__(self) -> None:
         self.requests: list[RequestRow] = []
         self.predictions: dict[tuple[int, Any, Any], dict[str, Any]] = {}
+        #: The listing as delivered, by prediction id (``serving.predictions.request``).
+        self.delivered: dict[int, dict[str, str | None]] = {}
         self.purchases: dict[tuple[str, str], Stored] = {}
         #: The thresholds of serving.thresholds, by month, PD, LGD and rule version.
         self.thresholds: dict[tuple[date, str, str, str], float] = {}
@@ -137,7 +140,8 @@ class MemoryStore:
                 earlier = key in self.predictions
                 if not earlier:
                     values = {k: asdict(s).get(k) for k in ANSWER}
-                    values["prediction_id"] = len(self.predictions) + 1
+                    number = len(self.predictions) + 1
+                    values["prediction_id"] = number
                     values["listed"] = s.listed.isoformat() if s.listed else None
                     values.update(
                         pd_version=v.get("pd"),
@@ -146,6 +150,7 @@ class MemoryStore:
                         api_version=row.api_version,
                     )
                     self.predictions[key] = values
+                    self.delivered[number] = s.request
                 answers.append(Answer(self.predictions[key], earlier))
             return answers
 
@@ -193,6 +198,17 @@ class MemoryStore:
 
     def missing(self, month: date, pd_version: str, lgd_version: str, rule_version: str) -> None:
         return None
+
+    def first(self, loan_id: int) -> First | None:
+        if not self.up:
+            raise psycopg.OperationalError("database down")
+        found = sorted(
+            (v for v in self.predictions.values() if v["loan_id"] == loan_id),
+            key=lambda v: v["prediction_id"],
+        )
+        if not found:
+            return None
+        return First(dict(found[0]), self.delivered[found[0]["prediction_id"]])
 
     def record(self, row: RequestRow) -> bool:
         if not self.up:
