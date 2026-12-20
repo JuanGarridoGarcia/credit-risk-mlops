@@ -142,6 +142,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-132](#e-132) | 2026-12-20 | F7c | The dashed lines of the alert thresholds were out of their axis, never seen | Minor |
 | [E-133](#e-133) | 2026-12-20 | F7c | In AWS the pages of runs and models of MLflow failed: MLflow refused the browser's searches from the address of CloudFront | Major |
 | [E-134](#e-134) | 2026-12-20 | F8 | The images of main were not published after #90 and #91: Trivy found new vulnerabilities, and the gate blocked unseen | Major |
+| [E-135](#e-135) | 2026-12-20 | F8 | The first file of the demo on real data was refused by its own closed list of fields: the key `model` was missing | Minor |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1496,6 +1497,16 @@ Date: 2026-12-20 · Step: F8 (found by Juan on the run of main after #91) · Sev
 - **Cause**: 9 new HIGH findings in the Debian packages of the `serve` image (dpkg, glibc, sqlite three times, zstd, shadow), two of them because their exceptions expired that very day (2026-12-20). The step stops at the first image that fails, so the findings of `train` (krb5, and the Go of dbmate) and of the Grafana image (busybox, and the Go of Grafana and its plugin) were only seen by scanning them locally: 21 findings in all. The exceptions of the other entries expired on 2026-12-22, two days later, which would have blocked every publication again. D-235 froze the versions but kept the gate blocking, without planning for the findings that keep appearing.
 - **Fix**: [D-239](decisions.md#d-239). The base image moves to the newest digest of `python:3.12.16-slim-trixie`, which carries the fixes of glibc, zstd and shadow (D-038: wait for the official image, which had been rebuilt). The findings left have no fix in Debian 13 or in any released dbmate (2.39.0) or Grafana (13.3.3), checked by scanning those images: each is listed in `.trivyignore.yaml` with its reason, and every entry expires on 2027-01-31. The two exceptions the new image no longer needs are removed. Before the pull request, locally: the three images pass the gate; every model of the rehearsal photo (106 PD, 87 LGD, 23 buy rules) gives the same PD, LGD and explanations bit for bit on 3,000 real listings in the old and the new `serve` image; and LightGBM and the logistic regression train to the same predictions bit for bit in the old and the new `train` image.
 - **Prevention**: [D-240](decisions.md#d-240): the same gate runs on every pull request, after the images are built, and scans every image before it fails (T22.2). A failed run of main is still checked the day it fails, after every merge.
+
+<a id="e-135"></a>
+### E-135 The first file of the demo on real data was refused by its own closed list of fields
+
+Date: 2026-12-20 · Step: F8 (8.2, before the pull request) · Severity: minor (nothing was written or published)
+
+- **Symptom**: the first export of the demo on the photo of the second rehearsal checked the measurement, the labels, the directions and the cutoffs of 46 loans, and then refused to write the file: "fields outside the closed list: ['model']".
+- **Cause**: the closed list of keys of the file (T69.13) was written by hand and lacked `model`, the key of the model investor in the summary of `result.json` that the page shows (it had `grade` only because a loan also has a grade).
+- **Fix**: `model` added to the list. The unit test of a full file (T69.14) builds the same summary, so it would have caught it too; it was written in the same hour.
+- **Prevention**: the check worked as meant: an unexpected key stops the export instead of reaching a public page. The export always runs on real data before its pull request.
 
 <a id="e-200"></a>
 ### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it

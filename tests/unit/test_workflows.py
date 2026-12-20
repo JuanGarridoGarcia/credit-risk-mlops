@@ -217,6 +217,8 @@ AWS_JOBS = {
     ("business-value.yml", "measure"): {
         "contents": "read", "id-token": "write", "actions": "read", "issues": "write",
     },
+    # Read-only role (D-245, T67.2): reads the photo to make the file of the public demo.
+    ("demo-file.yml", "export"): {"contents": "read", "id-token": "write"},
 }  # fmt: skip
 
 

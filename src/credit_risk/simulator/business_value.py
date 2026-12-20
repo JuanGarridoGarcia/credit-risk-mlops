@@ -384,6 +384,32 @@ def note_frame(loans: pl.DataFrame, outcomes: pl.DataFrame) -> tuple[pl.DataFram
 # ---------------------------------------------------------------- the measurement
 
 
+@dataclass(frozen=True)
+class Ladder:
+    """The four investors of the holdout (D-300): the loans whose outcome the final file
+    knows (with their realised return and note flows), the market, the ids each investor
+    decided to buy and the notes each holds."""
+
+    known: pl.DataFrame
+    flows: Flows
+    market: Market
+    decided: dict[str, list[int]]
+    bought: dict[str, pl.DataFrame]
+
+
+def ladder(prepared: pl.LazyFrame, found: Decided, window: Sequence[date]) -> Ladder:
+    """The ladder of the holdout, as the measurement takes it; the demo labels its loans
+    with these very decisions (D-244)."""
+    loans, cut, k = found.loans, found.cut, found.k
+    known, flows = note_frame(rounded(loans), final_outcomes(prepared, loans["id"].to_list()))
+    market = Market(known.select("id", "issue_d", MODEL, GRADE, RANDOM, ORACLE), flows,
+                    window, k)  # fmt: skip
+    decided = decide(loans, cut, k)
+    bought = {name: market.holding(ids, name) for name, ids in decided.items()}
+    bought[ORACLE] = oracle(market.scored(ORACLE), window, k)
+    return Ladder(known, flows, market, decided, bought)
+
+
 def measure(
     conn: Connection[Any],
     prepared: pl.LazyFrame,
@@ -411,13 +437,9 @@ def measure(
     if not check.passed:
         log.warning("the shortfall check failed (D-310): no return is measured")
         return {**result, "status": "shortfall_failed"}
-    known, flows = note_frame(rounded(loans), final_outcomes(prepared, loans["id"].to_list()))
+    four = ladder(prepared, found, window)
+    known, market, bought = four.known, four.market, four.bought
     unresolved = loans.height - known.height
-    market = Market(known.select("id", "issue_d", MODEL, GRADE, RANDOM, ORACLE), flows,
-                    window, k)  # fmt: skip
-    decided = decide(loans, cut, k)
-    bought = {name: market.holding(ids, name) for name, ids in decided.items()}
-    bought[ORACLE] = oracle(market.scored(ORACLE), window, k)
     investors = {name: asdict(market.investor(name, b)) for name, b in bought.items()}
     comparison = compare(market, bought, cut, resamples, seed)
     by_month = {name: market.by_month(bought[name]) for name in (MODEL, GRADE)}

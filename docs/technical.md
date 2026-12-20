@@ -61,6 +61,8 @@ Status of every step of the playbook. Updated in every pull request.
 | | The fingerprint of the decisions | Done | #73 | D-316: before measuring, `business-value` compares the fingerprint of the photo's decisions with that of the local rehearsal (`simulator/fingerprint.py`); it measures only when they are equal, otherwise it opens an issue; tests T68 |
 | | The aim of the threshold | In review | PR after #74 | D-317 to D-319: the shortfall check stopped the first measurement on the golden photo (E-203); the threshold aims at 1.4 x K (`value.AIM`, `thresholds.AIM`, from 2018-12 in the system), chosen from counts only (`reports/business_value/shortfall-diagnosis/`); the measurement recomputes the thresholds of the three investors from the scores of the photo and the files of the months whose pair changed (`simulator/pair_change.py`, `reports/business_value/pair-change/`), so the photo is not built again; tests T66.8 to T66.11 |
 | | The result | Pending | A small pull request after the golden photo | the workflow `business-value` once, `reports/business_value/result.json` and the README block |
+| F8 Public demo | 8.1 Story, screens, costs and security | Done | (design, outside the repository) | D-246: a layered story, a static page on GitHub Pages at no cost, the full system in AWS on request with a call to action, everything in English, no free text |
+| | 8.2 The API of the demo and its file | In review | PR after #92 | D-241 to D-245; E-135; read-only demo endpoints (`api/demo.py`), the models of each loan's month beside the champion, five values to change; the file of the static demo made by the real system on the photo in the workflow `demo-file` (`simulator/demo_file.py`); tests T69 |
 
 ---
 
@@ -622,6 +624,7 @@ promote: noise, segments (with margins, D-093), signs, battery (PD only)
 | `simulator/business_value.py` | F7b: `make business-value`, the single measurement with the final file (D-305, D-306, D-310, D-311); run once by the workflow `business-value` on the photo (D-315), which it refuses if built before the new rule |
 | `simulator/pair_change.py` | F7b: the scores of the month before rescored with a new champion pair, written as files on a system that still has its models and read by the single measurement (D-318) |
 | `simulator/fingerprint.py` | F7b: the fingerprint of the system's decisions with no outcome, and its comparison with the local rehearsal, before the single measurement (D-316) |
+| `simulator/demo_file.py` | F8: the file of the static demo, made by asking the live API about a fixed sample of the holdout, labelled with the decisions of the single measurement, checked against `result.json` and against the API (D-244, D-245) |
 | `tracking.py` | Run records and their check (D-079); the MLflow server of compose |
 | `registry.py` | Storing, registering, promotion, alert and rollback (D-082, D-090) |
 | `pipeline.py` | `make train T=YYYY-MM`: the newest training set version at T, both targets, register and promote |
@@ -1369,3 +1372,39 @@ The README is rewritten for a first reader ([D-221](decisions.md#d-221) is the o
 T47.2 passed: `/health` served the champions of 2018-10 (PD 49, LGD 28, buy rule 23), and Grafana showed 58 months loaded, none failed. T47.3 failed: after publish (5 s), invest (6.6 min), load (77 s) and monitor (97 s) of 2018-11, ECS killed the worker and the clock in the business task, because their health checks asked a Prefect server that did not answer for about two and a half minutes ([E-119](errors.md#e-119)). The same demo showed two panels of Grafana empty ([E-118](errors.md#e-118), [E-120](errors.md#e-120)). The session was destroyed by `aws-down` and the sweep found nothing left; it cost about 0.5 USD. The fixes: no health check asks another service ([D-222](decisions.md#d-222)), and a demo from the photo has the database the photo was built on ([D-223](decisions.md#d-223)). T47.3 runs again once they are merged, and its numbers come here.
 
 **Housekeeping.** Issue #58, opened by the failed `aws-data` run of 2026-12-10, was closed: its cause, E-094, was fixed in #59.
+
+## 10. F8 Public demo
+
+### Step 8.2 The API of the demo and its file
+
+The story, the screens and the texts of the page were decided with Juan in step 8.1 ([D-246](decisions.md#d-246)); the page itself is steps 8.3 and 8.4. This step gives the page its two sources of data, which must answer the same.
+
+**The demo endpoints** ([D-241](decisions.md#d-241) to [D-243](decisions.md#d-243), `api/demo.py`). Two endpoints of the API, with no key, that only read:
+
+| Endpoint | Answers |
+|---|---|
+| `GET /demo/loans/{loan_id}` | The first prediction stored for the loan (made when it was listed, with the models of then), the five values a visitor may change as the model sees them, and the current champion on the same listing |
+| `POST /demo/what-if` | `{"loan_id": ..., "changes": {...}}`: the listing as delivered with up to five values changed (income, credit score, credit applications in the last 6 months, DTI, amount), scored with the models of then and with the champion, with every feature of the changed listing |
+
+They use the same functions as `/predict` (cleaning with the rules of the delivery contract, features, models, explanations) and write only their row of `serving.requests`: no prediction, no threshold read, no alert. The models of then are loaded by version into a cache of their own (16 at most), apart from the champions; a version that cannot be loaded answers 503. On the photo the two answers already tell a story: a 2015 loan had a PD of 11.3% with the models of then and 17.1% with the champion of 2018, which learnt from the loans of 2015.
+
+**The file of the static demo** ([D-244](decisions.md#d-244), [D-245](decisions.md#d-245), `simulator/demo_file.py`). The workflow `demo-file`, by hand and with the read-only role, restores on a runner of GitHub the system's database and MLflow's with its models (the current photo of 2018-10, hashes checked) and serves the system's own MLflow and API there. The export then:
+
+```
+the ladder of the measurement (checks + ladder of business_value)
+   -> model and grade investors == result.json, to the last digit, or stop
+   -> 4 labels for each loan of the holdout with a known outcome
+      (good buy, bad buy, good skip, missed opportunity), with the gain of its note
+   -> the sample: grade x outcome x the two decisions, at least 3 per stratum, 300 in all, seed 8
+   -> for each loan, over HTTP: the answer of then, the champion of now (and whether it
+      learnt from the loan), the curves of the five values on a fixed grid plus the
+      loan's own value; the four guaranteed directions held then and now, or stop
+   -> the models of then trained before the loan's month, or stop
+   -> the file: a closed list of keys, no free text, under 5 MB, sorted keys
+   -> read back, every answer asked again of the live API: equal bit for bit, or fail
+```
+
+Only the file and its log leave the runner. It goes into the repository in a pull request, for the page of step 8.4.
+
+**On the real data, before the pull request.** The export ran locally on the photo of the second rehearsal (commit 44330f7, the data of the official measurement), with its MLflow and the API served as in the workflow: the ladder gave back `result.json` exactly, every curve kept its direction, and the file read back was equal to the live API.
+

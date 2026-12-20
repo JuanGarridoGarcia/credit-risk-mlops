@@ -424,6 +424,53 @@ def test_the_measurement_downloads_only_the_systems_database_of_a_whole_photo_of
     assert list(work.iterdir()) == []
 
 
+# T69.15 (the download of the file of the demo, D-245)
+def test_the_demo_downloads_the_system_mlflow_and_its_models_and_nothing_else(
+    s3: Any, tmp_path: Path
+) -> None:
+    work = tmp_path / "demo"
+    with pytest.raises(GoldenError, match="no photo yet"):
+        golden.download_demo(s3, BUCKET, work)
+    _session(s3)
+    _save(s3, FakePostgres("2018-10"), "v1", tmp_path)
+    golden.promote(s3, BUCKET, "v1")
+    spy = _Spy(s3)
+    manifest, dumps = golden.download_demo(spy, BUCKET, work)
+    assert (manifest.version, manifest.month) == ("v1", "2018-10")
+    assert {k: v.read_text() for k, v in dumps.items()} == {
+        "credit_risk": "rows of credit_risk at 2018-10",
+        "mlflow": "rows of mlflow at 2018-10",
+    }
+    # Neither Prefect's database, nor the listings delivered, nor any training set.
+    assert sorted(spy.downloaded) == [
+        "golden/v1/db/credit_risk.dump",
+        "golden/v1/db/mlflow.dump",
+        "golden/v1/files/mlflow/1/run/artifacts/model.pkl",
+    ]
+    assert (work / "files" / "mlflow" / "1" / "run" / "artifacts" / "model.pkl").read_text() == (
+        "model"
+    )
+    # One training set, by its name only, from the same photo.
+    spy.downloaded.clear()
+    root = golden.download_training_set(spy, BUCKET, "v1", "abc", tmp_path / "training")
+    assert spy.downloaded == ["golden/v1/files/training_sets/abc/train.parquet"]
+    assert (root / "abc" / "train.parquet").read_text() == "train"
+    for bad in ("../abc", "abc/../../x", ""):
+        with pytest.raises(GoldenError, match="not a training set"):
+            golden.download_training_set(spy, BUCKET, "v1", bad, tmp_path / "training")
+    with pytest.raises(GoldenError, match="no files under training_sets/zzz/"):
+        golden.download_training_set(spy, BUCKET, "v1", "zzz", tmp_path / "training")
+    # A photo of another month, or a file that is not the one saved, is refused.
+    _save(s3, FakePostgres("2017-12"), "v2", tmp_path)
+    _put(s3, golden.CURRENT, '{"version": "v2", "commit": "c", "month": "2017-12"}')
+    with pytest.raises(GoldenError, match="reaches 2017-12, not 2018-10"):
+        golden.download_demo(s3, BUCKET, tmp_path / "other")
+    golden.promote(s3, BUCKET, "v1")
+    _put(s3, "golden/v1/files/mlflow/1/run/artifacts/model.pkl", "a model of another size")
+    with pytest.raises(GoldenError, match="lacks 1 files"):
+        golden.download_demo(s3, BUCKET, tmp_path / "changed")
+
+
 # T46.15
 def test_a_build_resumes_from_its_newest_whole_checkpoint_made_with_the_same_commit(
     s3: Any, tmp_path: Path

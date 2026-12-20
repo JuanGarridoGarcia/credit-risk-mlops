@@ -563,6 +563,83 @@ def download_system(
     return manifest, name, path
 
 
+def _whole_final(s3: Any, bucket: str, final: str) -> Manifest:
+    version = current(s3, bucket)
+    if version is None:
+        raise GoldenError("there is no photo yet: build one first")
+    manifest = complete(s3, bucket, version)
+    if manifest.month != final:
+        raise GoldenError(f"the photo {version} reaches {manifest.month}, not {final}")
+    return manifest
+
+
+def _download_dump(s3: Any, bucket: str, manifest: Manifest, name: str, workdir: Path) -> Path:
+    dump = manifest.databases[name]
+    workdir.mkdir(parents=True, exist_ok=True)
+    path = workdir / f"{name}.dump"
+    s3.download_file(bucket, f"{version_prefix(manifest.version)}/{dump['file']}", str(path))
+    if _sha256(path) != dump["sha256"]:
+        path.unlink()
+        raise GoldenError(f"the dump of {name} does not match its manifest")
+    return path
+
+
+def _download_files(
+    s3: Any, bucket: str, manifest: Manifest, folder: str, workdir: Path
+) -> list[str]:
+    """Every file of the photo under ``folder``, each checked against the size the
+    manifest gives; only names the manifest holds are ever written."""
+    names = sorted(n for n in manifest.files if n.startswith(f"{folder}/"))
+    if not names:
+        raise GoldenError(f"the photo {manifest.version} has no files under {folder}/")
+    for relative in names:
+        target = workdir / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        s3.download_file(
+            bucket, f"{version_prefix(manifest.version)}/files/{relative}", str(target)
+        )
+        if target.stat().st_size != manifest.files[relative]:
+            raise GoldenError(f"{relative} does not have the size of its manifest")
+    return names
+
+
+#: What the file of the demo needs of the photo (D-245): the system's database, MLflow's
+#: and its models; never Prefect's, the listings delivered nor the other training sets.
+DEMO_DATABASES: Final = ("mlflow",)
+DEMO_FILES: Final = "mlflow"
+
+
+def download_demo(
+    s3: Any, bucket: str, workdir: Path, final: str = FINAL_MONTH
+) -> tuple[Manifest, dict[str, Path]]:
+    """The dumps of the system's database and of MLflow's, and the models of MLflow, of
+    the current photo, for the file of the demo (D-245, T69.15). Only from a whole photo
+    that reached ``final``; every dump checked against its hash, every file against its
+    size."""
+    manifest = _whole_final(s3, bucket, final)
+    own = sorted(set(manifest.databases) - set(OTHER_DATABASES))
+    if len(own) != 1 or not set(DEMO_DATABASES) <= set(manifest.databases):
+        raise GoldenError(f"the photo {manifest.version} lacks a database the demo needs")
+    dumps = {
+        name: _download_dump(s3, bucket, manifest, name, workdir / "db")
+        for name in (own[0], *DEMO_DATABASES)
+    }
+    _download_files(s3, bucket, manifest, DEMO_FILES, workdir / "files")
+    return manifest, dumps
+
+
+def download_training_set(
+    s3: Any, bucket: str, version: str, training_set: str, workdir: Path
+) -> Path:
+    """One training set of the photo ``version`` (its hash is checked when it is read,
+    D-061): the demo tells which loans the champion learnt from (T69.5)."""
+    if not training_set.isalnum():
+        raise GoldenError(f"not a training set: {training_set!r}")
+    manifest = complete(s3, bucket, version)
+    _download_files(s3, bucket, manifest, f"training_sets/{training_set}", workdir)
+    return workdir / "training_sets"
+
+
 # ---------------------------------------------------------------- command line
 
 
@@ -614,12 +691,21 @@ def parser() -> argparse.ArgumentParser:
     fetch = commands.add_parser("download")
     fetch.add_argument("--bucket", required=True)
     fetch.add_argument("--to", type=Path, required=True)
+    demo = commands.add_parser("download-demo")
+    demo.add_argument("--bucket", required=True)
+    demo.add_argument("--to", type=Path, required=True)
+    training = commands.add_parser("download-training-set")
+    training.add_argument("--bucket", required=True)
+    training.add_argument("--version", required=True)
+    training.add_argument("--training-set", required=True)
+    training.add_argument("--to", type=Path, required=True)
     return found
 
 
 def main(argv: list[str] | None = None) -> int:  # pragma: no cover - tasks and runs (T46)
     """``python -m credit_risk.simulator.golden
-    save|restore|check|promote|prune|pointer|download|resume-point``."""
+    save|restore|check|promote|prune|pointer|download|download-demo|download-training-set|
+    resume-point``."""
     args = parser().parse_args(argv)
     logs.setup()
     s3 = _client()
@@ -645,6 +731,17 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - tasks and 
             found = {"version": manifest.version, "commit": manifest.commit,
                      "month": manifest.month, "database": name, "dump": str(path)}  # fmt: skip
             print(json.dumps(found))
+            return 0
+        elif args.command == "download-demo":
+            manifest, dumps = download_demo(s3, args.bucket, args.to)
+            print(json.dumps({"version": manifest.version, "commit": manifest.commit,
+                              "month": manifest.month,
+                              "dumps": {k: str(v) for k, v in dumps.items()},
+                              "files": str(args.to / "files")}))  # fmt: skip
+            return 0
+        elif args.command == "download-training-set":
+            root = download_training_set(s3, args.bucket, args.version, args.training_set, args.to)
+            print(json.dumps({"training_sets": str(root)}))
             return 0
         elif args.command == "pointer":
             # The pointer as it is, or nothing before the first photo (T46.9).

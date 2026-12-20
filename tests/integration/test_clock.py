@@ -43,6 +43,7 @@ from prefect.client.orchestration import get_client
 from psycopg.rows import dict_row
 
 from credit_risk import alerts, business, buy_rule, flows, registry, thresholds, value
+from credit_risk.api.demo import GUARANTEED
 from credit_risk.api.scoring import Champions
 from credit_risk.contracts import LISTING_COLUMNS, LISTINGS, delivery_path
 from credit_risk.flows import Paths
@@ -50,7 +51,7 @@ from credit_risk.ingest import read_delivery
 from credit_risk.monitoring import calibrate, ladder
 from credit_risk.monitoring import store as monitoring
 from credit_risk.settings import Settings
-from credit_risk.simulator import business_value, clock, pair_change, replayer
+from credit_risk.simulator import business_value, clock, demo_file, pair_change, replayer
 from credit_risk.simulator.clock import World
 from credit_risk.simulator.publish import load_prepared
 from credit_risk.simulator.rows import month_text
@@ -1074,6 +1075,128 @@ def test_the_measurement_on_a_made_up_system_is_what_the_value_functions_give(
     # Written once, with no NaN.
     path = business_value.write(result, tmp_path / "result.json")
     assert json.loads(path.read_text())["headline"]["months"] == len(months)
+
+
+# ---------------------------------------------------------------- the file of the demo
+
+
+def _demo_file(story: Story, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+               size: int = 12) -> tuple[dict[str, Any], dict[str, Any]]:  # fmt: skip
+    """The file of the demo of the story, with the result its measurement gives."""
+    monkeypatch.setattr(value, "MAX_SHORTFALL", 1.0)  # tiny made-up months: K of 1 or 2
+    monkeypatch.setattr(value, "MAX_INVESTED_GAP", float("inf"))
+    months = _measured_months(story)
+    prepared = _prepared(story)
+    lists = _lists(story, months, tmp_path / "lists")
+    api = demo_file.Api(os.environ["API_URL"])
+    models = demo_file.Models(story.prefix)
+    with psycopg.connect(story.conninfo) as conn:
+        result = business_value.measure(conn, prepared, resamples=20, window=months,
+                                        lists=lists)  # fmt: skip
+        result = json.loads(json.dumps(business_value._clean(result)))  # as result.json holds it
+        seen = demo_file.Seen(conn, models, Path(story.paths.training_sets))
+        made = demo_file.export(
+            conn, prepared, api, seen, models, result, {"version": "v", "commit": "c",
+            "month": "2012-06"}, window=months, aim=value.AIM, lists=lists, size=size, floor=1,
+        )  # fmt: skip
+    return made, result
+
+
+# T69.4
+# T69.5
+# T69.9
+# T69.10
+# T69.11
+# T69.12
+def test_the_demo_file_is_made_by_the_system_with_the_labels_of_the_measurement(
+    story: Story, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made, result = _demo_file(story, tmp_path, monkeypatch)
+    loans = made["loans"]
+    assert 0 < len(loans) <= 12
+    assert made["sample"]["size"] == len(loans)
+    # T69.10: the labels are the decisions of the measurement, investor by investor.
+    months = _measured_months(story)
+    with psycopg.connect(story.conninfo) as conn:
+        found, _, _ = business_value.checks(conn, months, (), value.AIM,
+                                            tmp_path / "lists")  # fmt: skip
+    four = business_value.ladder(_prepared(story), found, months)
+    for loan in loans:
+        decision = loan["decision"]
+        assert decision["model_buys"] == (loan["id"] in four.decided["model"])
+        assert decision["grade_buys"] == (loan["id"] in four.decided["grade"])
+        paid = decision["outcome"] == "paid"
+        assert decision["label"] == demo_file.LABELS[(decision["model_buys"], paid)]
+    assert made["result"]["investors"]["model"] == result["investors"]["model"]
+    # ... and one digit off in result.json stops the export before any loan is asked.
+    wrong = json.loads(json.dumps(result))
+    wrong["investors"]["grade"]["annual_return"] += 1e-15
+    with pytest.raises(demo_file.ExportError, match="grade investor"):
+        demo_file.reproduced(four, wrong)
+    # T69.9: the proportions of the whole holdout beside those of the sample.
+    period = made["proportions"]["period"]
+    assert made["sample"]["population"] == four.known.height
+    assert sum(period["label"].values()) == pytest.approx(1.0)
+    assert set(period["outcome"]) <= {"paid", "defaulted"}
+    # The same inputs give the same bytes (here twice from the live API).
+    again, _ = _demo_file(story, tmp_path / "again", monkeypatch)
+    assert demo_file.encode(again) == demo_file.encode(made)
+    # T69.12: each curve held its direction (the export checked them all), and it holds the
+    # loan's own value, whose point is the stored answer.
+    for loan in loans:
+        for name in ("annual_inc", "fico", "inq_last_6mths", "dti"):
+            curve = loan["what_if"][name]
+            values = [p["value"] for p in curve]
+            assert values == sorted(values)
+            assert not demo_file.against_direction(
+                values, [p["pd"] for p in curve], GUARANTEED[name]
+            )
+        own = loan["inputs"]["annual_inc"]
+        (point,) = [p for p in loan["what_if"]["annual_inc"] if p["value"] == own]
+        assert point["pd"] == loan["at_the_time"]["pd"]
+    # T69.4: answered by the models of the loan's month, trained before it.
+    with psycopg.connect(story.conninfo) as conn:
+        for loan in loans:
+            (versions,) = conn.execute(
+                "SELECT pd_version, lgd_version FROM serving.predictions WHERE loan_id = %s"
+                " ORDER BY prediction_id LIMIT 1",
+                (loan["id"],),
+            ).fetchall()
+            assert (loan["at_the_time"]["versions"]["pd"],
+                    loan["at_the_time"]["versions"]["lgd"]) == versions  # fmt: skip
+        # A model whose cutoff is the loan's own month is refused.
+        first = loans[0]
+        late = conn.execute(
+            "SELECT version FROM ops.training_sets WHERE cutoff >= %s ORDER BY cutoff LIMIT 1",
+            (date.fromisoformat(first["listed"]),),
+        ).fetchone()
+        if late is not None:
+            with pytest.raises(demo_file.ExportError, match="trained up to its own month"):
+                demo_file.point_in_time(conn, demo_file.Models(story.prefix), [first],
+                                        training_set=lambda *_: str(late[0]))  # fmt: skip
+    # T69.5: the champion learnt from a loan only if its training set holds it.
+    models = demo_file.Models(story.prefix)
+    with psycopg.connect(story.conninfo) as conn:
+        seen = demo_file.Seen(conn, models, Path(story.paths.training_sets))
+        for loan in loans:
+            versions = loan["champion"]["versions"]
+            training = models.training_set("pd", versions["pd"])
+            (cutoff,) = conn.execute(
+                "SELECT cutoff FROM ops.training_sets WHERE version = %s", (training,)
+            ).fetchall()[0]
+            inside = loan["id"] in seen.ids(training)
+            assert loan["champion"]["seen_in_training"]["pd"] is inside
+            if date.fromisoformat(loan["listed"]) > cutoff:
+                assert not inside, "a loan listed after the cutoff cannot be in the set"
+        # A loan the champion did learn from is seen (the sample, listed after its cutoff,
+        # never is).
+        versions = loans[0]["champion"]["versions"]
+        learnt = min(seen.ids(models.training_set("pd", versions["pd"])))
+        assert seen(learnt, versions)["pd"] is True
+    # T69.11 on the story: the file read back from disk is the live API, bit for bit.
+    path = demo_file.write(made, tmp_path / "loans.json")
+    compared = demo_file.same_as_the_api(path, demo_file.Api(os.environ["API_URL"]))
+    assert compared > len(loans)
 
 
 # ---------------------------------------------------------------- a rollback (D-225)
