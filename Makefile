@@ -31,7 +31,7 @@ TFLINT := $(TF_RUN) -e TFLINT_PLUGIN_DIR=/infra/.tflint.d/plugins -e GITHUB_TOKE
 # Loads .env into the environment of a recipe line (the Python settings read it from there).
 LOAD_ENV := set -a && . ./.env && set +a
 
-.PHONY: help install lint format test build test-image up down test-integration test-e2e test-reproducibility infra-check infra-drift aws-check aws-data aws-system-apply aws-system-outputs aws-system-destroy clean audit check data synthetic publish test-data migrate ingest snapshot diff-cover coverage notebooks train advance replay rollback exam exam-level exam-level-report calibrate features business-value
+.PHONY: help install lint format test build test-image up down test-integration test-e2e test-reproducibility infra-check infra-drift aws-check aws-data aws-system-apply aws-system-outputs aws-system-destroy clean audit check data synthetic publish test-data migrate ingest snapshot diff-cover coverage notebooks train advance replay rollback exam exam-level exam-level-report calibrate features business-value scan
 
 help: ## List the available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -125,6 +125,9 @@ features: up ## Experiment of engineered features at T0 (D-159 to D-164) on the 
 notebooks: ## Run the audit notebook top to bottom; fails if its outputs differ from the committed ones (D-065)
 	$(UV) --group notebooks jupyter nbconvert --to notebook --execute --inplace notebooks/00_data_audit.ipynb
 	git diff --exit-code --stat -- reports/data_audit ':(exclude)*.png'
+
+scan: ## The gate of Trivy on the three images built by `make build`, as in CI (D-135, E-134)
+	sh ci/scan.sh
 
 build: ## Build the images: serve and train (D-078), and Grafana with its provisioning (D-195)
 	docker build $(DOCKER_BUILD_FLAGS) --target serve -t $(SERVE_IMAGE) .

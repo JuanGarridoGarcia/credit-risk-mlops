@@ -174,6 +174,10 @@ jobs:
           retention-days: 1
           if-no-files-found: error
       # The images just tested travel to the publish job as they are: built once (D-133).
+      # The gate of publish, on every pull request too: a finding that would block the
+      # publication fails here, before the merge (E-134, D-240). Every image is scanned.
+      - name: Trivy (the gate of publish)
+        run: sh ci/scan.sh
       - name: Keep the tested images for the publish job
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
@@ -306,15 +310,7 @@ jobs:
           done
       # A HIGH or CRITICAL finding not listed in .trivyignore.yaml publishes nothing (D-135).
       - name: Trivy
-        run: |
-          for image in serve train grafana; do
-            docker run --rm \
-              -v /var/run/docker.sock:/var/run/docker.sock \
-              -v "$PWD/.trivyignore.yaml:/work/.trivyignore.yaml:ro" \
-              aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb \
-              image --severity HIGH,CRITICAL --exit-code 1 \
-              --ignorefile /work/.trivyignore.yaml "credit-risk:$image"
-          done
+        run: sh ci/scan.sh
       # Push the commit tag, pull back by digest, smoke test, then move main or add the
       # version (D-132, D-134). Rehearsed on every pull request against a local registry
       # (T22.4).

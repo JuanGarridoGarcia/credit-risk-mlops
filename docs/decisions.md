@@ -247,6 +247,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-237](#d-237) | 2026-12-20 | F7c | A drawn alert threshold always lies inside the axis of its panel | Active |
 | [D-238](#d-238) | 2026-12-20 | F7c | MLflow in AWS takes changes from the browser only through its own CloudFront address | Active |
 | [D-239](#d-239) | 2026-12-20 | F8 | During the freeze, the base image still takes the official patches of Debian, checked against the photo | Active |
+| [D-240](#d-240) | 2026-12-20 | F8 | The gate of Trivy also runs on every pull request, and scans every image before it fails | Active |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -2865,6 +2866,17 @@ Date: 2026-12-20 · Step: F8 (E-134) · Status: Active (amends D-235, applies D-
 - **Alternatives considered**: (B) list all the findings as exceptions and keep the old digest: the freeze untouched, but images published knowing that three findings had a fix; (C) make the gate report only, like the weekly scan: it never blocks again, but nothing would be checked before publishing.
 - **Why**: chosen by Juan. Patch what has a patch and justify the rest; the check bit for bit shows the photo built with 124aad5 is still served and retrained exactly as before.
 - **Consequences**: the freeze of D-235 now means frozen libraries, not a frozen operating system. The exceptions expire on 2027-01-31, when they are reviewed again.
+
+<a id="d-240"></a>
+### D-240 The gate of Trivy also runs on every pull request, and scans every image before it fails
+
+Date: 2026-12-20 · Step: F8 (E-134) · Status: Active (extends D-135)
+
+- **Context**: Trivy ran only in the job `publish`, after the merge. Pull requests were green while the same images failed the gate on main, twice, and nobody looked (E-134). Its loop also stopped at the first image that failed, so the findings of the other two were never shown.
+- **Decision**: (A) the gate lives in one script, `ci/scan.sh` (also `make scan`), run by the integration job of every pull request once the three images are built, and again by `publish` before pushing. It scans the three images and only then fails, naming each image that blocks.
+- **Alternatives considered**: (B) only scan every image before failing, still after the merge: better diagnosis, but the failure is still found on main; (C) no change, check the runs of main by hand after each merge.
+- **Why**: chosen by Juan. The failure moves to the pull request, where it is seen and fixed before the merge, with every finding in one run.
+- **Consequences**: about one or two minutes more of CI per pull request, free on a public repository. A pull request can turn red for a vulnerability published that day that has nothing to do with its change; it is the same finding that would block the publication anyway, and it is dealt with in that pull request (a patch, or an exception with its reason). T22.2 covers it.
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle
