@@ -70,3 +70,5 @@ class ApiSettings(BaseSettings):
     max_batch: int = Field(default=1_000, ge=1)
     #: Connections to Postgres kept open.
     pool_size: int = Field(default=10, ge=1)
+    #: Models of past versions the demo keeps loaded at once (D-242).
+    demo_cache: int = Field(default=16, ge=3)

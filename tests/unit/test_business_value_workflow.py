@@ -126,10 +126,13 @@ def test_the_measurement_only_reads_aws_and_fits_in_its_limit(tmp_path: Path) ->
     arn = "arn:aws:iam::123456789012:role/credit-risk-bootstrap/credit-risk-github-"
     assert _role({"AWS_ROLE_NAME": "credit-risk-github-plan"}, tmp_path) == f"{arn}plan"
     assert _role({}, tmp_path) == f"{arn}apply"
-    # Only this workflow names a role: the others keep the apply role.
-    for path in sorted(WORKFLOWS.glob("*.yml")):
-        if path.name != NAME:
-            assert "AWS_ROLE_NAME" not in path.read_text(), path.name
+    # Only this workflow and the one of the demo file name a role, and both name the
+    # read-only one (D-245): the others keep the apply role.
+    naming = {path.name for path in WORKFLOWS.glob("*.yml") if "AWS_ROLE_NAME" in path.read_text()}
+    assert naming == {NAME, "demo-file.yml"}
+    for name in naming:
+        roles = set(re.findall(r"AWS_ROLE_NAME: *(\S+)", (WORKFLOWS / name).read_text()))
+        assert roles == {"credit-risk-github-plan"}, name
     # Nothing that creates, writes or deletes in AWS: only these commands run.
     text = (WORKFLOWS / NAME).read_text()
     for never in ("terraform", "make ", "aws s3", "aws-session", "github-apply",

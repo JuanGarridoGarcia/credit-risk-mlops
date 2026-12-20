@@ -248,6 +248,12 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-238](#d-238) | 2026-12-20 | F7c | MLflow in AWS takes changes from the browser only through its own CloudFront address | Active |
 | [D-239](#d-239) | 2026-12-20 | F8 | During the freeze, the base image still takes the official patches of Debian, checked against the photo | Active |
 | [D-240](#d-240) | 2026-12-20 | F8 | The gate of Trivy also runs on every pull request, and scans every image before it fails | Active |
+| [D-241](#d-241) | 2026-12-20 | F8 | The demo answers through read-only endpoints of the same API, which save nothing | Active |
+| [D-242](#d-242) | 2026-12-20 | F8 | The demo answers each loan with the models of its month, beside the champion of now | Active |
+| [D-243](#d-243) | 2026-12-20 | F8 | A visitor may change five values of a loan, inside the limits a person could have | Active |
+| [D-244](#d-244) | 2026-12-20 | F8 | The demo's sample and labels come from the official measurement, with a fixed rule | Active |
+| [D-245](#d-245) | 2026-12-20 | F8 | The file of the demo is made by the real system, on the photo, in a workflow of GitHub | Active |
+| [D-246](#d-246) | 2026-12-20 | F8 | The public demo: a layered story, a static page at no cost, the full system on request | Active |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -2877,6 +2883,72 @@ Date: 2026-12-20 · Step: F8 (E-134) · Status: Active (extends D-135)
 - **Alternatives considered**: (B) only scan every image before failing, still after the merge: better diagnosis, but the failure is still found on main; (C) no change, check the runs of main by hand after each merge.
 - **Why**: chosen by Juan. The failure moves to the pull request, where it is seen and fixed before the merge, with every finding in one run.
 - **Consequences**: about one or two minutes more of CI per pull request, free on a public repository. A pull request can turn red for a vulnerability published that day that has nothing to do with its change; it is the same finding that would block the publication anyway, and it is dealt with in that pull request (a patch, or an exception with its reason). T22.2 covers it.
+
+<a id="d-241"></a>
+### D-241 The demo answers through read-only endpoints of the same API, which save nothing
+
+Date: 2026-12-20 · Step: F8 (8.2) · Status: Active (extends D-113 to D-115)
+
+- **Context**: the public demo must answer real loans and "what if" changes with the real code of the system. `/predict` saves every answer in `serving.predictions`, which the monitoring and the business value read, and it needs the investor's key.
+- **Decision**: (A) two endpoints in the same API, `GET /demo/loans/{loan_id}` and `POST /demo/what-if`, with no key. They read the stored prediction of the loan and score changed copies of its listing with the same functions as `/predict` (cleaning, features, models, explanations), but write nothing except the row of `serving.requests` every request leaves (endpoints `/demo/loans` and `/demo/what-if`). They never read a threshold, since a missing one would raise the alert of D-225.
+- **Alternatives considered**: (B) `/predict` as it is: the demo would fill the tables the monitoring reads with made-up loans, and the key would sit in a public page; (C) a separate demo service: the same code in a second deployment to keep in step.
+- **Why**: chosen by Juan. One code path for real and demo answers, and nothing of the system can be changed from the demo. Juan asked whether the "what if" answers could pollute anything: T69.3 makes sure they cannot.
+- **Consequences**: T69.1 to T69.3 and T69.6 to T69.8. A guard (T69.8) lists every route without a key: only the two health checks and the two demo endpoints. In AWS the demo endpoints sit behind the password of the session (D-188), like the rest.
+
+<a id="d-242"></a>
+### D-242 The demo answers each loan with the models of its month, beside the champion of now
+
+Date: 2026-12-20 · Step: F8 (8.2) · Status: Active
+
+- **Context**: a loan of 2015 was scored in 2015 by the champions of then. The champion of 2018 was trained on loans up to about mid 2015 (the labels arrive 41 months late), so it may have learnt from the very loan it is asked about.
+- **Decision**: (A) the answer of the time is the first prediction stored for the loan, with its versions; a "what if" is scored with those versions, loaded from the registry by number into a cache of their own (at most 16 models, the oldest unused goes first; a version that cannot be loaded answers 503 and never touches the champions in use). Beside it, the current champion scores the same listing, and the file of the demo says whether the champion's training set holds that loan (`seen_in_training`).
+- **Alternatives considered**: (B) only the models of the time: honest, but loses the story of how the models changed; (C) only the current champion: simpler, but it would answer loans it learnt from as if they were new.
+- **Why**: chosen by Juan. It shows what the system knew when it decided, and makes the leakage of the champion visible instead of hiding it.
+- **Consequences**: T69.4 (the models of the time, trained before the loan's month) and T69.5 (the flag read from the real training set). On the photo the two answers already differ (a 2015 loan: PD 11.3% then, 17.1% now), which opens the story of concept drift.
+
+<a id="d-243"></a>
+### D-243 A visitor may change five values of a loan, inside the limits a person could have
+
+Date: 2026-12-20 · Step: F8 (8.2) · Status: Active
+
+- **Context**: the "what if" must be understood by a general audience, not only by people in credit risk, and must not overwhelm. The PD has a guaranteed direction for its constrained inputs (D-080); the LGD has none.
+- **Decision**: (A) five values, the most important of the PD that anyone understands (mean contribution on 3,000 loans of 2015-06: income 0.18, FICO 0.12, inquiries 0.11, DTI 0.09, amount 0.09): yearly income, credit score, credit applications in the last 6 months, debt payments as % of income (each with a guaranteed direction), and the loan amount (no guarantee, said so). Limits: income 1,000 to 1,000,000 $, FICO 300 to 850, inquiries 0 to 20 (whole numbers), DTI 0 to 100%, amount 1,000 to 40,000 $. A credit score `v` is delivered as the range `v - 2` to `v + 2` of Lending Club, so the model's midpoint is `v`. Every other field, an unknown one or a value outside the limits gets a 422, and the changed listing goes through the rules of the delivery contract like any other.
+- **Alternatives considered**: (B) the same with revolving utilisation instead of the amount; (C) only three values. The term and the interest rate, though important, are set by Lending Club, not by the borrower, and are left out.
+- **Why**: chosen by Juan: at most five, the most important and plainest, each explained on the page.
+- **Consequences**: T69.6. The export checks the direction of the four guaranteed values on every loan of the sample (T69.12).
+
+<a id="d-244"></a>
+### D-244 The demo's sample and labels come from the official measurement, with a fixed rule
+
+Date: 2026-12-20 · Step: F8 (8.2) · Status: Active
+
+- **Context**: the demo must be honest: failures shown and labelled, never hand-picked, and every number must agree with the measured result. The photo stored its thresholds at the aim of its build, while the official measurement decided at 1.4 x K (D-317, D-318): the stored "passes" of a loan is not the official decision.
+- **Decision**: the labels are the decisions of the official measurement: the export runs the same code (`business_value.checks` and `business_value.ladder`) and stops unless the model and grade investors give back `result.json` exactly, to the last digit. Each loan of the holdout with a known outcome gets one of four labels: good buy (bought, paid), bad buy (bought, defaulted: a miss of the model), good skip (not bought, defaulted), missed opportunity (not bought, paid), with the gain of its 25 $ note, its realised annual return and what the grade investor did. The sample: stratified by grade, outcome and the two decisions; at least 3 loans of every stratum, the rest of 300 in proportion to size by largest remainders, chosen at random inside each stratum with seed 8. The page shows the real proportions of the whole holdout beside those of the sample.
+- **Alternatives considered**: (B) loans picked by hand: telling, but chosen; (C) 500 at pure random: honest but rare cases (a G grade bought by the model) may not appear.
+- **Why**: chosen by Juan, who asked for honesty and an explanation always, and for the business results to show full control.
+- **Consequences**: T69.9 and T69.10. The labels judge decisions, not single predictions: a PD of 8% that defaults is one of the 8 in 100.
+
+<a id="d-245"></a>
+### D-245 The file of the demo is made by the real system, on the photo, in a workflow of GitHub
+
+Date: 2026-12-20 · Step: F8 (8.2) · Status: Active
+
+- **Context**: the static page reads one precomputed file. It must come from the official photo of 2018-10 (the one measured), cost nothing, and be the same as what the live API answers in a session in AWS.
+- **Decision**: (A) a workflow by hand, `demo-file`, like `business-value` (D-315): with the read-only role it downloads, with their hashes, the dumps of the system's database and of MLflow's and the models of the current photo (never Prefect's database, the listings delivered, nor the source), restores them into a Postgres of the runner and serves the system's own MLflow and API there. The export (`credit_risk.simulator.demo_file`, with the simulator since it reads the final outcomes, T1.11) asks the API's demo endpoints over HTTP, downloads only the training sets of the champions, writes the file, and then asks every answer of the file again of the live API: they must be equal bit for bit. Only the file and its log leave the runner.
+- **Alternatives considered**: (B) a full local rehearsal (6.5 h) to rebuild the photo on the cloud machine; (C) a session in AWS (about 0.6 to 1 $).
+- **Why**: chosen by Juan. About 2.5 GB of reading from S3, inside the free 100 GB of transfer a month of the account: 0 $. The real system answers, so the file cannot drift from the code.
+- **Consequences**: T69.11 and T69.15. The file goes into the repository in a pull request. The download needs the photo of 2018-10 promoted; no AWS resource is created.
+
+<a id="d-246"></a>
+### D-246 The public demo: a layered story, a static page at no cost, the full system on request
+
+Date: 2026-12-20 · Step: F8 (8.1) · Status: Active
+
+- **Context**: F8 builds a real interface for a public demo (LinkedIn, recruiters, interviews), with no monthly fee and under the owner's control. Free hosts that run Python now need paid plans or sleep (late 2026).
+- **Decision**: the story goes in layers: first "the loan and the money" (the question, the measured result, a good loan, a bad buy, a slider of income), then, in an interview, the live system. The public demo is a static page on GitHub Pages (0 $), precomputed by the real system (D-245); one interface reads either that file or the live API of a session in AWS, with a test that both give the same. By default a recruiter gets the page, a video and the repository; the full system in AWS opens on request, in a session the owner starts, and the page says so in a visible call to action ("Contact me and I will open a private session"). All text of the page is in English; no free text field of a loan is ever published (job title, description, title). The fall of the investor's return across cohorts (same grade, lower rates and more defaults in 2015: concept drift) is told in the interview layer.
+- **Alternatives considered**: a live demo on a free Python host (sleeps, or needs a paid plan for new accounts); an always-on mini API (a cost that abuse could raise); the model in the browser (a second implementation to keep in step).
+- **Why**: chosen by Juan, step by step (8.1). The page costs nothing and cannot be abused; the real system is shown when it matters, under the owner's control.
+- **Consequences**: steps 8.3 (interface), 8.4 (the page), 8.5 (the full session with Telegram alerts), 8.6 (video, README, LinkedIn).
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle

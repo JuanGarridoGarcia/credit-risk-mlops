@@ -1,0 +1,174 @@
+# The file of the public demo (step 8.2, D-245): by hand, from main only, on the photo of
+# 2018-10.
+#
+# A runner of GitHub, with the read-only role (it can create nothing in AWS, so nothing is
+# left on and nothing costs but the download, inside the free transfer of the account),
+# takes the dumps of the system's database and of MLflow's and the models of the current
+# photo, checks their hashes, restores them into a Postgres of its own and serves the
+# system's own MLflow and API on them, on this runner only. Then the export asks the API's
+# read-only demo endpoints about a fixed sample of loans, checks every step (T69.9 to
+# T69.14) and reads the file back against the live API (T69.11). Only the file and its log
+# leave the runner, as the artifact of the run: never a dump, a model nor the source,
+# since the repository is public. The file then goes into the repository in a pull request.
+
+name: Demo file
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never while a build prunes the photos it reads (T67.2): the group of the system.
+concurrency:
+  group: aws-system
+  cancel-in-progress: false
+
+env:
+  AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+
+jobs:
+  export:
+    name: export (on the photo of 2018-10)
+    if: github.ref == 'refs/heads/main' && vars.AWS_ACCOUNT_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      # Read-only (D-181): ci/aws-token.sh asks for this role instead of the apply role.
+      AWS_ROLE_NAME: credit-risk-github-plan
+      BUCKET: credit-risk-data-${{ vars.AWS_ACCOUNT_ID }}
+      SOURCE: accepted_2007_to_2018Q4.csv.gz
+      # A Postgres that lives only on this runner and listens only on it.
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: demo
+      POSTGRES_PASSWORD: unused
+      MLFLOW_TRACKING_URI: http://127.0.0.1:5000
+      API: http://127.0.0.1:8000
+    services:
+      postgres:
+        # The same as compose, the train image and RDS (T67.3).
+        image: postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+        env:
+          POSTGRES_USER: demo
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U demo" --health-interval 5s --health-timeout 5s
+          --health-retries 20
+    steps:
+      # The whole history: the commit of the photo must come after the new rule (T67.3).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        timeout-minutes: 3
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        timeout-minutes: 3
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+        timeout-minutes: 5
+      - name: The databases of the system and of MLflow and the models of the photo, with their hashes
+        timeout-minutes: 15
+        run: |
+          . ci/aws-token.sh
+          uv run --frozen python -m credit_risk.simulator.golden download-demo --bucket "$BUCKET" \
+            --to "$RUNNER_TEMP/photo" > "$RUNNER_TEMP/photo.json"
+          cat "$RUNNER_TEMP/photo.json"
+      - name: Restored into the Postgres of this runner, with the tools of its own version
+        timeout-minutes: 15
+        env:
+          PG: ${{ job.services.postgres.id }}
+        run: |
+          for name in $(jq -r '.dumps | keys[]' "$RUNNER_TEMP/photo.json"); do
+            docker cp "$(jq -r ".dumps[\"$name\"]" "$RUNNER_TEMP/photo.json")" "$PG:/tmp/$name.dump"
+            docker exec "$PG" createdb --username=demo "$name"
+            docker exec "$PG" pg_restore --no-owner --no-privileges --exit-on-error \
+              --username=demo --dbname="$name" "/tmp/$name.dump"
+            docker exec "$PG" rm "/tmp/$name.dump"
+          done
+          rm -r "$RUNNER_TEMP/photo/db"
+      - name: The system's MLflow and API, on this runner only
+        timeout-minutes: 5
+        run: |
+          database="$(jq -r '.dumps | keys[] | select(. != "mlflow")' "$RUNNER_TEMP/photo.json")"
+          models="$(jq -r .files "$RUNNER_TEMP/photo.json")"
+          # Keys nobody keeps: the demo endpoints need none, and nothing else is asked.
+          predict="$(openssl rand -hex 24)"
+          admin="$(openssl rand -hex 24)"
+          echo "POSTGRES_DB=$database" >> "$GITHUB_ENV"
+          POSTGRES_DB="$database" MLFLOW_ARTIFACTS_DESTINATION="$models/mlflow" \
+            nohup uv run --frozen python -m credit_risk.tracking server \
+            > "$RUNNER_TEMP/mlflow.log" 2>&1 &
+          POSTGRES_DB="$database" API_KEYS_PREDICT="unused:$predict" \
+          API_KEYS_ADMIN="unused:$admin" \
+            nohup uv run --frozen python -m credit_risk.api --port 8000 > "$RUNNER_TEMP/api.log" 2>&1 &
+          tries=0
+          until curl -sf "$API/health"; do
+            tries=$((tries + 1))
+            if [ "$tries" -gt 120 ]; then
+              cat "$RUNNER_TEMP/mlflow.log" "$RUNNER_TEMP/api.log"
+              exit 1
+            fi
+            sleep 2
+          done
+      - name: The training sets of the champions (which loans they learnt from, T69.5)
+        timeout-minutes: 10
+        run: |
+          . ci/aws-token.sh
+          version="$(jq -r .version "$RUNNER_TEMP/photo.json")"
+          # Assigned first, so a failure of the registry fails the step (E-111).
+          sets="$(uv run --frozen python -c '
+          from mlflow import MlflowClient
+          from credit_risk import registry
+          client = MlflowClient()
+          for name in ("pd", "lgd"):
+              version = registry.champion(name)
+              print(client.get_model_version(name, version).tags[registry.TRAINING_SET])
+          ' | sort -u)"
+          for training_set in $sets; do
+            uv run --frozen python -m credit_risk.simulator.golden download-training-set \
+              --bucket "$BUCKET" --version "$version" --training-set "$training_set" \
+              --to "$RUNNER_TEMP/training"
+          done
+      - name: The file, checked against the measurement and the live API
+        timeout-minutes: 70
+        run: |
+          . ci/aws-token.sh
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/demo"
+          SIM_SOURCE="s3://$BUCKET/raw/$SOURCE" SIM_CACHE="s3://$BUCKET/simulator" \
+          MIRROR_DIR="$RUNNER_TEMP/mirror" \
+            uv run --frozen python -m credit_risk.simulator.demo_file --api "$API" \
+              --training-sets "$RUNNER_TEMP/training/training_sets" \
+              --photo-version "$(jq -r .version "$RUNNER_TEMP/photo.json")" \
+              --photo-commit "$(jq -r .commit "$RUNNER_TEMP/photo.json")" \
+              --photo-month "$(jq -r .month "$RUNNER_TEMP/photo.json")" \
+              --out "$RUNNER_TEMP/demo/loans.json" 2>&1 | tee "$RUNNER_TEMP/demo/export.log"
+      - name: What it found, in the summary
+        if: always()
+        timeout-minutes: 1
+        run: |
+          {
+            echo "### Demo file"
+            echo '```'
+            cat "$RUNNER_TEMP/photo.json" 2>/dev/null || echo "no photo read"
+            grep -h "demo file:" "$RUNNER_TEMP/demo/export.log" 2>/dev/null || echo "no file"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      # Only the file and its log: never a dump, a model nor the source.
+      - name: The file and its log
+        if: always()
+        timeout-minutes: 3
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: demo-file
+          path: |
+            ${{ runner.temp }}/demo/loans.json
+            ${{ runner.temp }}/demo/export.log
+          if-no-files-found: warn
+          retention-days: 90
