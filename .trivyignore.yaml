@@ -1,5 +1,8 @@
 # Trivy exceptions (decision A11, D-029). Every entry has a reason and an expiry date:
-# after expired_at the finding counts again and the weekly scan fails, forcing a review.
+# after expired_at the finding counts again: the weekly scan reports it (D-235) and the gate
+# of publish blocks, forcing a review. Every entry reviewed again on 2026-12-20 (E-134,
+# D-239): base image moved to its digest with glibc, zstd and shadow fixed; what remains has
+# no fix in any version we could take.
 # Scope: OS packages of the python:3.12-slim (Debian 13) base image. None is used by our code;
 # they come with the base image. Reviewed 2026-11-22 (step 1.3).
 vulnerabilities:
@@ -8,57 +11,91 @@ vulnerabilities:
   # findings of Tempo that 12.4.16 had are gone with its plugin. Reviewed 2026-12-01.
   - id: CVE-2026-137181
     statement: "Grafana 13.3.2 binary, module github.com/openfga/openfga (internal authorization; Grafana not public). Not fixed in any Grafana yet"
-    expired_at: 2026-12-22
+    expired_at: 2027-01-31
   - id: CVE-2026-78661
-    statement: "Grafana 13.3.2, its Postgres data source plugin, module golang.org/x/net/html (denial of service with crafted HTML; the plugin speaks SQL to our own database and parses no HTML). Fix expected in the next 13.x, proposed by Dependabot"
-    expired_at: 2026-12-22
+    statement: "Grafana 13.3.2, its Postgres data source plugin, module golang.org/x/net/html (denial of service with crafted HTML; the plugin speaks SQL to our own database and parses no HTML). Not fixed in Grafana 13.3.3 either (checked 2026-12-20)"
+    expired_at: 2027-01-31
   - id: CVE-2026-140044
-    statement: "Grafana image, Alpine 3.24 (busybox, busybox-binsh, ssl_client 1.37.0-r31). Information disclosure of the BusyBox httpd, which nothing runs (Grafana serves with its own binary). Fixed in Alpine (1.37.0-r32), not yet in the official Grafana image; Dependabot proposes the new digest when it is. Short expiry on purpose (E-084)"
-    expired_at: 2026-12-15
+    statement: "Grafana image, Alpine 3.24 (busybox, busybox-binsh, ssl_client 1.37.0-r31). Information disclosure of the BusyBox httpd, which nothing runs (Grafana serves with its own binary). Fixed in Alpine (1.37.0-r32), not yet in the official Grafana image, 13.3.3 included (checked 2026-12-20, E-134)"
+    expired_at: 2027-01-31
   - id: CVE-2026-76642
     statement: "No fix available in Debian 13 yet (status: affected). Packages: bsdutils, libblkid1, liblastlog2-2, libmount1, libsmartcols1, libuuid1, login, mount, util-linux"
-    expired_at: 2026-12-22
+    expired_at: 2027-01-31
   - id: CVE-2026-78408
     statement: "No fix available in Debian 13 yet (status: affected). Packages: bsdutils, libblkid1, liblastlog2-2, libmount1, libsmartcols1, libuuid1, login, mount, util-linux"
-    expired_at: 2026-12-22
+    expired_at: 2027-01-31
   - id: CVE-2026-78409
     statement: "No fix available in Debian 13 yet (status: affected). Packages: bsdutils, libblkid1, liblastlog2-2, libmount1, libsmartcols1, libuuid1, login, mount, util-linux"
-    expired_at: 2026-12-22
+    expired_at: 2027-01-31
   - id: CVE-2026-78410
     statement: "No fix available in Debian 13 yet (status: affected). Packages: bsdutils, libblkid1, liblastlog2-2, libmount1, libsmartcols1, libuuid1, login, mount, util-linux"
-    expired_at: 2026-12-22
+    expired_at: 2027-01-31
   - id: CVE-2026-54369
     statement: "No fix available in Debian 13 yet (status: affected). Packages: libacl1"
-    expired_at: 2026-12-22
+    expired_at: 2027-01-31
   - id: CVE-2025-69720
     statement: "No fix available in Debian 13 yet (status: affected). Packages: libncursesw6, libtinfo6, ncurses-base, ncurses-bin"
-    expired_at: 2026-12-22
+    expired_at: 2027-01-31
   - id: CVE-2026-119373
     statement: "No fix available in Debian 13 yet (status: affected). Packages: libsqlite3-0"
-    expired_at: 2026-12-22
+    expired_at: 2027-01-31
   - id: CVE-2026-119374
     statement: "No fix available in Debian 13 yet (status: affected). Packages: libsqlite3-0"
-    expired_at: 2026-12-22
+    expired_at: 2027-01-31
   - id: CVE-2026-119379
     statement: "No fix available in Debian 13 yet (status: affected). Packages: libsqlite3-0"
-    expired_at: 2026-12-22
+    expired_at: 2027-01-31
   - id: CVE-2026-124709
     statement: "No fix available in Debian 13 yet (status: affected). Packages: libssl3t64, openssl, openssl-provider-legacy. Also in the Alpine 3.24 of the Grafana image (libcrypto3, libssl3; fix 3.5.9-r2, not yet in the official image)"
-    expired_at: 2026-12-22
+    expired_at: 2027-01-31
   - id: CVE-2026-16742
     statement: "No fix available in Debian 13 yet (status: affected). Packages: libsystemd0, libudev1"
-    expired_at: 2026-12-22
+    expired_at: 2027-01-31
   - id: CVE-2026-9538
     statement: "No fix available in Debian 13 yet (status: fix_deferred). Packages: perl-base"
-    expired_at: 2026-12-22
+    expired_at: 2027-01-31
   # Found by the first publication on main, 2026-11-25 (E-054). Base image digest of 2026-11-24.
   - id: CVE-2026-107494
     statement: "No fix available in Debian 13 yet (status: affected). Denial of service of a QUIC server; nothing in the project speaks QUIC (the API serves HTTP/1.1 over TCP). Packages: libssl3t64, openssl, openssl-provider-legacy"
-    expired_at: 2026-12-22
-  - id: CVE-2026-124851
-    statement: "Fixed in Debian (1.5.7+dfsg-1+deb13u1), but the official python:3.12-slim image has not been rebuilt with it yet (D-038; still there in its digest of 2026-12-03). Dependabot does not see the base images of the Dockerfile (E-085): checked by hand. Short expiry on purpose. Our code does not load libzstd. Packages: libzstd1"
-    expired_at: 2026-12-20
-  # Found by the publication of main after #53, 2026-12-09 (E-090).
-  - id: CVE-2026-136270
-    statement: "Fixed in Debian (glibc 2.41-12+deb13u6), but the official python:3.12-slim image has not been rebuilt with it yet (D-038; still 2.41-12+deb13u5 in its newest digest, checked by hand on 2026-12-09). Raise of privileges through OUTPUT_CHARSET and a setuid program: the attacker must already run code in the container and control its environment; our containers run as an unprivileged user and nothing is deployed yet. Short expiry on purpose. Packages: libc6, libc-bin"
-    expired_at: 2026-12-20
+    expired_at: 2027-01-31
+  # Found by the publication of main after #90 and #91, 2026-12-20 (E-134). None has a fix
+  # in Debian 13, or in any released dbmate (2.39.0) or Grafana (13.3.3): checked by hand.
+  - id: CVE-2026-91094
+    statement: "No fix available in Debian 13 yet (status: affected). File modification through a symlink in a quilt source package unpacked by dpkg-source; nothing in our images unpacks source packages. Packages: dpkg"
+    expired_at: 2027-01-31
+  - id: CVE-2026-119586
+    statement: "No fix available in Debian 13 yet (status: affected). Command execution through the .recover command of the sqlite3 shell, which is not installed; we open no SQLite file from outside. Packages: libsqlite3-0"
+    expired_at: 2027-01-31
+  - id: CVE-2026-154739
+    statement: "No fix available in Debian 13 yet (status: affected). Heap overflow in FTS5 with a crafted query; the project builds no SQLite query from outside input. Packages: libsqlite3-0"
+    expired_at: 2027-01-31
+  - id: CVE-2026-154740
+    statement: "No fix available in Debian 13 yet (status: affected). Heap overflow in FTS5 with a crafted query; the project builds no SQLite query from outside input. Packages: libsqlite3-0"
+    expired_at: 2027-01-31
+  - id: CVE-2026-137717
+    statement: "No fix available in Debian 13 yet (status: affected). Denial of service of a Kerberos KDC; the train image only carries the client libraries and talks to no KDC. Packages: libgssapi-krb5-2, libk5crypto3, libkrb5-3, libkrb5support0"
+    expired_at: 2027-01-31
+  - id: CVE-2026-124747
+    statement: "Grafana image, Alpine 3.24 (busybox, busybox-binsh, ssl_client 1.37.0-r31). Heap overflow when wget resumes an FTP download; nothing in the image runs wget. Fixed in Alpine (1.37.0-r35), not yet in the official Grafana image, 13.3.3 included"
+    expired_at: 2027-01-31
+  - id: CVE-2026-38754
+    statement: "Grafana image, Alpine 3.24 (busybox, busybox-binsh, ssl_client 1.37.0-r31). Denial of service in the BusyBox shell; Grafana runs its own binary, no shell script takes outside input. Fixed in Alpine (1.37.0-r33), not yet in the official Grafana image, 13.3.3 included"
+    expired_at: 2027-01-31
+  - id: CVE-2026-97044
+    statement: "Go standard library and golang.org/x/net compiled into dbmate (train image, migrations against our own Postgres) and into Grafana and its Postgres plugin (behind CloudFront and its password, D-188). Fixed in Go 1.27.5 and x/net 0.64.0, not yet in any release of dbmate (2.39.0) or Grafana (13.3.3)"
+    expired_at: 2027-01-31
+  - id: CVE-2026-97047
+    statement: "Go standard library and golang.org/x/net compiled into dbmate (train image, migrations against our own Postgres) and into Grafana and its Postgres plugin (behind CloudFront and its password, D-188). Fixed in Go 1.27.5 and x/net 0.64.0, not yet in any release of dbmate (2.39.0) or Grafana (13.3.3)"
+    expired_at: 2027-01-31
+  - id: CVE-2026-97048
+    statement: "Go standard library compiled into dbmate (train image) and into Grafana and its Postgres plugin (behind CloudFront and its password, D-188). Fixed in Go 1.27.5, not yet in any release of dbmate (2.39.0) or Grafana (13.3.3)"
+    expired_at: 2027-01-31
+  - id: CVE-2026-97049
+    statement: "Go standard library compiled into dbmate (train image) and into Grafana and its Postgres plugin (behind CloudFront and its password, D-188). Fixed in Go 1.27.5, not yet in any release of dbmate (2.39.0) or Grafana (13.3.3)"
+    expired_at: 2027-01-31
+  - id: CVE-2026-97050
+    statement: "Go standard library compiled into dbmate (train image) and into Grafana and its Postgres plugin (behind CloudFront and its password, D-188). Fixed in Go 1.27.5, not yet in any release of dbmate (2.39.0) or Grafana (13.3.3)"
+    expired_at: 2027-01-31
+  - id: CVE-2026-97053
+    statement: "Go standard library compiled into dbmate (train image) and into Grafana and its Postgres plugin (behind CloudFront and its password, D-188). Fixed in Go 1.27.5, not yet in any release of dbmate (2.39.0) or Grafana (13.3.3)"
+    expired_at: 2027-01-31

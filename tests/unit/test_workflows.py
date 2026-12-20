@@ -4,7 +4,9 @@ What only runs on main cannot run in a pull request; these checks keep its rules
 being lost by an edit of the YAML.
 """
 
+import os
 import re
+import subprocess
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -81,10 +83,10 @@ def test_publish_builds_nothing_and_goes_scan_push_smoke_promote() -> None:
     assert all("docker build" not in s.get("run", "") for s in publish)
     download = _index(publish, "Download the images the integration job tested")
     assert publish[download]["with"]["name"] == "tested-images"
-    # Trivy blocks on HIGH and CRITICAL (D-135) before anything is pushed.
+    # Trivy blocks on HIGH and CRITICAL (D-135) before anything is pushed, with the same
+    # gate as every pull request (ci/scan.sh, T22.2, E-134).
     trivy = _index(publish, "Trivy")
-    assert "--severity HIGH,CRITICAL --exit-code 1" in publish[trivy]["run"]
-    assert "--ignorefile /work/.trivyignore.yaml" in publish[trivy]["run"]
+    assert publish[trivy]["run"].strip() == "sh ci/scan.sh"
     release = _index(publish, "Pull the images the commit published from main")
     push = _index(publish, "python -m ci.publish")
     assert download < trivy
@@ -283,7 +285,8 @@ def test_the_grafana_image_is_built_tested_scanned_and_published_with_the_others
     assert '"grafana": "%s"' in keep
     assert "credit-risk:grafana" in keep.split("docker save")[1]
     publish = _steps(ci["publish"])
-    trivy = publish[_index(publish, "Trivy")]["run"]
+    assert publish[_index(publish, "Trivy")]["run"].strip() == "sh ci/scan.sh"
+    trivy = (ROOT / "ci" / "scan.sh").read_text()
     assert "for image in serve train grafana; do" in trivy
     assert "--exit-code 1" in trivy
     pull = publish[_index(publish, "Pull the images the commit published")]["run"]
@@ -379,3 +382,63 @@ def test_a_second_version_of_uv_is_caught() -> None:
         "jobs": {"j": {"steps": [{"uses": "astral-sh/setup-uv@y"}, {"uses": "actions/checkout@x"}]}}
     }
     assert _uv_in_workflow("w", early, "")
+
+
+# T22.2
+def test_the_gate_of_trivy_runs_on_every_pull_request_after_the_images_are_built() -> None:
+    """E-134: the pull requests were green while the same images failed the gate on main."""
+    ci = _load("ci.yml")
+    assert "pull_request" in ci["on"]
+    integration = _steps(ci["jobs"]["integration"])
+    assert "if" not in ci["jobs"]["integration"]  # the job runs on every pull request
+    trivy = _index(integration, "Trivy")
+    assert "if" not in integration[trivy]  # and so does its gate
+    assert integration[trivy]["run"].strip() == "sh ci/scan.sh"
+    for image in IMAGES:
+        assert _index(integration, f"Build the {image} image") < trivy
+
+
+#: A stand-in for docker: records its arguments, one call per line, and fails for the
+#: image named in FAIL_IMAGE (as Trivy does with --exit-code 1 on a finding).
+FAKE_DOCKER = """#!/bin/sh
+echo "$*" >> "$CALLS"
+[ -n "$FAIL_IMAGE" ] && case "$*" in *"credit-risk:$FAIL_IMAGE"*) exit 1 ;; esac
+exit 0
+"""
+
+
+def _scan(tmp_path: Path, fail: str) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    bin_ = tmp_path / "bin"
+    bin_.mkdir(exist_ok=True)
+    docker = bin_ / "docker"
+    docker.write_text(FAKE_DOCKER)
+    docker.chmod(0o755)
+    calls = tmp_path / f"calls-{fail or 'none'}"
+    env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "CALLS": str(calls),
+           "FAIL_IMAGE": fail}  # fmt: skip
+    run = subprocess.run(
+        ["sh", str(ROOT / "ci" / "scan.sh")], cwd=ROOT, env=env, capture_output=True,
+        text=True, check=False,
+    )  # fmt: skip
+    return run, calls.read_text().splitlines() if calls.exists() else []
+
+
+# T22.2
+def test_the_scan_checks_every_image_before_it_fails(tmp_path: Path) -> None:
+    """E-134: the old loop stopped at the first image, hiding the findings of the others."""
+    run, calls = _scan(tmp_path, fail="serve")  # the first image fails
+    assert run.returncode == 1
+    assert [c.split()[-1] for c in calls] == [f"credit-risk:{i}" for i in IMAGES]
+    assert "Trivy blocks: serve" in run.stdout
+    for call in calls:
+        assert "--severity HIGH,CRITICAL --exit-code 1" in call
+        assert "--ignorefile /work/.trivyignore.yaml" in call
+    # The same pinned Trivy as the weekly scan.
+    weekly = _runs(_steps(_load("security.yml")["jobs"]["image"]))
+    pinned = re.search(r"aquasec/trivy:\S+@sha256:[0-9a-f]{64}", calls[0])
+    assert pinned is not None
+    assert pinned.group(0) in weekly
+    # Nothing to block: every image scanned, and the gate passes.
+    run, calls = _scan(tmp_path, fail="")
+    assert run.returncode == 0, run.stdout
+    assert len(calls) == len(IMAGES)

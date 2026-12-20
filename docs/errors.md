@@ -141,6 +141,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-131](#e-131) | 2026-12-20 | F7c | In AWS the two panels of the API showed "No data" again: the browser ignored their own time of 7 days in a dashboard of fixed time | Major |
 | [E-132](#e-132) | 2026-12-20 | F7c | The dashed lines of the alert thresholds were out of their axis, never seen | Minor |
 | [E-133](#e-133) | 2026-12-20 | F7c | In AWS the pages of runs and models of MLflow failed: MLflow refused the browser's searches from the address of CloudFront | Major |
+| [E-134](#e-134) | 2026-12-20 | F8 | The images of main were not published after #90 and #91: Trivy found new vulnerabilities, and the gate blocked unseen | Major |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1485,6 +1486,16 @@ Date: 2026-12-20 · Step: F7c (found by Juan in the demo session in AWS) · Seve
 - **Cause**: MLflow 3.18 refuses with 403 every POST to its API whose `Origin` is neither localhost nor in `MLFLOW_SERVER_CORS_ALLOWED_ORIGINS`, and its pages search with POST. The browser came from the address of CloudFront. Locally it comes from localhost, allowed by default, so no test or rehearsal saw it; the clients of the system send no `Origin`.
 - **Fix**: the task of MLflow in ECS allows the address of its CloudFront (D-238).
 - **Prevention**: T42.15 (the value in Terraform, exactly that address) and T42.16 (our server, started as in ECS, answers that origin and refuses another).
+
+<a id="e-134"></a>
+### E-134 The images of main were not published after #90 and #91: new vulnerabilities blocked the gate, and nobody saw it
+
+Date: 2026-12-20 · Step: F8 (found by Juan on the run of main after #91) · Severity: major (the fixes of #91 in the Grafana image never reached GHCR; the next `aws-up` would have run the images of 124aad5)
+
+- **Symptom**: the job `publish (GHCR)` of main failed in its step Trivy after the merge of #90 (run 50611135643) and of #91 (run 50656040150). The pull requests were green, because Trivy runs only before a publication. The first failure went unnoticed for eight hours.
+- **Cause**: 9 new HIGH findings in the Debian packages of the `serve` image (dpkg, glibc, sqlite three times, zstd, shadow), two of them because their exceptions expired that very day (2026-12-20). The step stops at the first image that fails, so the findings of `train` (krb5, and the Go of dbmate) and of the Grafana image (busybox, and the Go of Grafana and its plugin) were only seen by scanning them locally: 21 findings in all. The exceptions of the other entries expired on 2026-12-22, two days later, which would have blocked every publication again. D-235 froze the versions but kept the gate blocking, without planning for the findings that keep appearing.
+- **Fix**: [D-239](decisions.md#d-239). The base image moves to the newest digest of `python:3.12.16-slim-trixie`, which carries the fixes of glibc, zstd and shadow (D-038: wait for the official image, which had been rebuilt). The findings left have no fix in Debian 13 or in any released dbmate (2.39.0) or Grafana (13.3.3), checked by scanning those images: each is listed in `.trivyignore.yaml` with its reason, and every entry expires on 2027-01-31. The two exceptions the new image no longer needs are removed. Before the pull request, locally: the three images pass the gate; every model of the rehearsal photo (106 PD, 87 LGD, 23 buy rules) gives the same PD, LGD and explanations bit for bit on 3,000 real listings in the old and the new `serve` image; and LightGBM and the logistic regression train to the same predictions bit for bit in the old and the new `train` image.
+- **Prevention**: [D-240](decisions.md#d-240): the same gate runs on every pull request, after the images are built, and scans every image before it fails (T22.2). A failed run of main is still checked the day it fails, after every merge.
 
 <a id="e-200"></a>
 ### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it

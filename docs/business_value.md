@@ -170,4 +170,3 @@ The single measurement ran on 2026-12-14 ([run 49238507434](https://github.com/J
 The project does not look for the best buying strategy: it measures what the model adds over the usual rule, buying by grade, with the same money and the same number of notes ([D-320](decisions.md#d-320)). The random investor and the oracle stay in the result file and here, as reference, and leave the README.
 
 **The months after the holdout** (2015-11 to 2018-10, in the file under `later`): most of their loans were still running at the snapshot (from about 2016-03, thousands a month), so their returns only count the loans already closed, early defaults and prepayments above all. They are kept as recorded and not read as a result.
-
