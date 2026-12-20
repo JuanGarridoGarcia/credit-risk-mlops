@@ -1,7 +1,8 @@
 # Scheduled security scans (decision A11, D-029). New vulnerabilities are published
 # without any change in our code, so these run every Monday whatever happens.
 # pip-audit also runs on every pull request that changes uv.lock.
-# A failed scheduled run makes GitHub e-mail the repository owner.
+# The project is frozen (D-235): both scans still run and show their findings, but they
+# only report, so the run never fails and nothing has to be renewed to keep it green.
 
 name: Security
 
@@ -19,6 +20,7 @@ jobs:
   dependencies:
     name: dependencies (pip-audit)
     runs-on: ubuntu-24.04
+    continue-on-error: true # report only (D-235)
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,6 +34,7 @@ jobs:
     name: image (Trivy, ${{ matrix.target }})
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
+    continue-on-error: true # report only (D-235)
     timeout-minutes: 15
     # The images published on main are scanned as they are in the registry (D-135): a
     # vulnerability found after publishing shows up here, without rebuilding anything.
@@ -52,8 +55,8 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
       - run: docker pull "$IMAGE"
-      # Fails on HIGH or CRITICAL findings, except the ones listed in .trivyignore.yaml,
-      # each with its reason and expiry date.
+      # Marks the job failed on HIGH or CRITICAL findings not listed in .trivyignore.yaml,
+      # without failing the run (D-235).
       - name: Trivy
         run: >
           docker run --rm
