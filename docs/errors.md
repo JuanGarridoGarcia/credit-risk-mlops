@@ -138,6 +138,9 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-128](#e-128) | 2026-12-14 | F7c | Past the end of the source, the clock failed with a cryptic FileNotFoundError at every click | Minor |
 | [E-129](#e-129) | 2026-12-14 | F7c | Three bootstraps dropped a resample with no value in silence, which could narrow or empty an interval without a word | Minor (latent) |
 | [E-130](#e-130) | 2026-12-14 | F7c | In compose, a restarted worker or clock looked healthy while it still waited for Prefect: its ready file of the earlier start was still there | Minor (local only) |
+| [E-131](#e-131) | 2026-12-20 | F7c | In AWS the two panels of the API showed "No data" again: the browser ignored their own time of 7 days in a dashboard of fixed time | Major |
+| [E-132](#e-132) | 2026-12-20 | F7c | The dashed lines of the alert thresholds were out of their axis, never seen | Minor |
+| [E-133](#e-133) | 2026-12-20 | F7c | In AWS the pages of runs and models of MLflow failed: MLflow refused the browser's searches from the address of CloudFront | Major |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1351,6 +1354,7 @@ Date: 2026-12-14 · Step: 7.3 (found by Juan in T47.3) · Severity: major (a das
 - **Cause**: very likely the limit of 30 seconds of `grafana_reader` (D-155): the panels read `serving.requests`, which in the photo holds every request since 2014, on a micro with no CPU credits and little memory. On this machine, with the same images, every panel returned data through the API of Grafana. Not confirmed in AWS: the session was destroyed before it could be checked.
 - **Fix**: a demo from the photo has the db.t4g.large (D-223); the limit of 30 seconds stays, since it is what keeps a slow panel from loading the database.
 - **Prevention**: the rerun of T47.3 checks these panels in AWS; the local rehearsal of a demo in the audit checks every panel through the API of Grafana.
+- **Correction (2026-12-20)**: the rerun of T47.3 showed the panels still empty on the db.t4g.large. The real cause was the time of the panels, ignored by the browser: [E-131](#e-131).
 
 <a id="e-121"></a>
 ### E-121 After a rollback the investor would buy nothing until the next monthly flow: the pair had no buy rule and no threshold, and nothing alerted
@@ -1451,6 +1455,36 @@ Date: 2026-12-14 · Step: F7c (audit of the code, family "leftover state") · Se
 - **Cause**: the file was deleted inside `register`, after the wait, and each of the two processes repeated the steps of its start. In ECS a restarted task is a new container with an empty `/tmp`, so it never happened there.
 - **Fix**: one function, `flows.start_serving`, used by the worker and the clock: it deletes the file first of all, then waits for the server, builds and registers the deployments, which writes the file again (D-234).
 - **Prevention**: T16.12 (a file left by an earlier start is gone before the wait).
+
+<a id="e-131"></a>
+### E-131 In AWS the two panels of the API showed "No data" again: the browser ignored their own time
+
+Date: 2026-12-20 · Step: F7c (found by Juan in the demo session in AWS, T47.3) · Severity: major (a dashboard that shows nothing in a demo)
+
+- **Symptom**: after the live month 2018-11, "Latency of the predictions" and "Answers by status" still showed "No data", while `serving.requests` held 2,242 rows of the last two days (read by Juan through Explore). With the time picker on "Last 7 days" they showed them.
+- **Cause**: the panels had their own time (`timeFrom: 7d`) inside a dashboard of fixed time (2013 to 2019, D-152). Grafana 13.3.2 ignores the time of a panel when the time of the dashboard is fixed, so the page asked for 2013 to 2019. Reproduced locally with the same image and a real browser; with a relative time of the dashboard, the time of the panel is applied. The cause guessed in E-120 (a slow database) was wrong, and the check of every panel in the local rehearsal (F7c) sent the 7 days itself to the API of Grafana, so it could not see it.
+- **Fix**: a dashboard of its own for the API, in real time (D-236).
+- **Prevention**: T32.8 opens the five dashboards in a real browser and checks the time each page asks for and that the panels of the requests get the request of a moment ago; T32.9, no panel has a time of its own and each dashboard has one kind of time. Lesson: what a person sees is checked in a browser, not through the API behind it.
+
+<a id="e-132"></a>
+### E-132 The dashed lines of the alert thresholds were out of their axis, never seen
+
+Date: 2026-12-20 · Step: F7c (found in the demo session in AWS) · Severity: minor
+
+- **Symptom**: the row "Drift of the predictions (alerts above the dashed lines)" showed no dashed line: the largest PSI of 2014 to 2018 was 0.07 for the PD and 0.10 for the LGD, against thresholds 0.25 and 0.15.
+- **Cause**: Grafana fits the axis to the data, and a threshold line out of the range is not drawn. The line of observed over expected at 1 showed only because its data went down to 1.01.
+- **Fix**: soft axis ranges that include the thresholds (D-237).
+- **Prevention**: T32.10, every drawn threshold inside its axis and equal to the alert threshold of `thresholds.toml`.
+
+<a id="e-133"></a>
+### E-133 In AWS the pages of runs and models of MLflow failed
+
+Date: 2026-12-20 · Step: F7c (found by Juan in the demo session in AWS) · Severity: major (the interface of MLflow unusable in a demo; the system itself unaffected)
+
+- **Symptom**: the list of runs of an experiment answered "Request error INTERNAL_ERROR" and the page of models "You do not have permission to access this resource". The API, the worker and the clock used MLflow as usual.
+- **Cause**: MLflow 3.18 refuses with 403 every POST to its API whose `Origin` is neither localhost nor in `MLFLOW_SERVER_CORS_ALLOWED_ORIGINS`, and its pages search with POST. The browser came from the address of CloudFront. Locally it comes from localhost, allowed by default, so no test or rehearsal saw it; the clients of the system send no `Origin`.
+- **Fix**: the task of MLflow in ECS allows the address of its CloudFront (D-238).
+- **Prevention**: T42.15 (the value in Terraform, exactly that address) and T42.16 (our server, started as in ECS, answers that origin and refuses another).
 
 <a id="e-200"></a>
 ### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it

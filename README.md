@@ -44,7 +44,7 @@ There is no live Lending Club any more, so the system lives the past: a simulate
   |                          +---- retraining: every quarter, or when an outcome       |
   |                                alert says the champion misses                      |
   |                                               v                                    |
-  |                          Grafana: system, data, model and business dashboards,     |
+  |                          Grafana: system, data, model, business, API dashboards,   |
   |                          alerts to Telegram                                        |
   +------------------------------------------------------------------------------------+
 ```

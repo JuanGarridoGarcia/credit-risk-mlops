@@ -247,8 +247,9 @@ ONLY_IN_ECS: Final = {
     "worker": {"DATA_LOCATION"},
     # The same, and the prepared copy of the source in S3, kept between sessions (D-189).
     "clock": {"DATA_LOCATION", "SIM_CACHE"},
-    # Where the artefacts of the models go in S3; locally a volume (D-194).
-    "mlflow": {"MLFLOW_ARTIFACTS_DESTINATION"},
+    # Where the artefacts of the models go in S3; locally a volume (D-194). The browser
+    # comes through CloudFront, an origin MLflow must allow; locally localhost (D-238).
+    "mlflow": {"MLFLOW_ARTIFACTS_DESTINATION", "MLFLOW_SERVER_CORS_ALLOWED_ORIGINS"},
     # The browser calls the API of Prefect and Grafana through CloudFront (D-188).
     "prefect": {"PREFECT_UI_API_URL"},
     "grafana": {"GF_SERVER_ROOT_URL"},
@@ -306,6 +307,16 @@ def test_compose_and_ecs_give_each_service_the_same_variables() -> None:
     for name in SERVICES:
         assert ecs[name] - compose[name] == ONLY_IN_ECS.get(name, set()), name
         assert compose[name] - ecs[name] == ONLY_IN_COMPOSE.get(name, set()), name
+
+
+# T42.15
+def test_mlflow_in_ecs_allows_exactly_the_origin_of_its_cloudfront() -> None:
+    text = (SYSTEM / "services.tf").read_text()
+    allowed = re.findall(r"^\s+MLFLOW_SERVER_CORS_ALLOWED_ORIGINS\s+=\s+(.+)$", text, re.M)
+    # The address the browser comes from, and nothing else: no `*`, which turns off the
+    # protection of MLflow against changes asked by another site (E-133, D-238).
+    assert allowed == ['"https://${aws_cloudfront_distribution.web["mlflow"].domain_name}"']
+    assert "MLFLOW_SERVER_CORS_ALLOWED_ORIGINS" in ecs_variables()["mlflow"]
 
 
 #: What reaches the source of the simulated world, or its prepared copy (D-043).

@@ -31,7 +31,10 @@ from .conftest import compose, database_url, dbmate
 
 pytestmark = pytest.mark.integration
 
-DASHBOARDS = {"credit-risk-system", "credit-risk-data", "credit-risk-model", "credit-risk-business"}
+DASHBOARDS = {
+    "credit-risk-system", "credit-risk-data", "credit-risk-model", "credit-risk-business",
+    "credit-risk-api",
+}  # fmt: skip
 #: How long a new alert may take to reach the receiver (T32.4).
 DELIVERY_SECONDS = 120
 #: Evaluations of the rule after the first delivery during which nothing must repeat.

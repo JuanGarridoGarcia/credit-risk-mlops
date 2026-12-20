@@ -40,6 +40,12 @@
       "url": "/d/credit-risk-business",
       "type": "link",
       "icon": "dashboard"
+    },
+    {
+      "title": "API",
+      "url": "/d/credit-risk-api",
+      "type": "link",
+      "icon": "dashboard"
     }
   ],
   "annotations": {
@@ -95,7 +101,9 @@
           "custom": {
             "thresholdsStyle": {
               "mode": "dashed"
-            }
+            },
+            "axisSoftMin": 0,
+            "axisSoftMax": 0.25
           },
           "decimals": 3,
           "thresholds": {
@@ -149,7 +157,9 @@
           "custom": {
             "thresholdsStyle": {
               "mode": "dashed"
-            }
+            },
+            "axisSoftMin": 0,
+            "axisSoftMax": 0.15
           },
           "decimals": 3,
           "thresholds": {
@@ -216,7 +226,9 @@
           "custom": {
             "thresholdsStyle": {
               "mode": "dashed"
-            }
+            },
+            "axisSoftMin": 1,
+            "axisSoftMax": 1
           },
           "decimals": 2,
           "thresholds": {
@@ -270,7 +282,9 @@
           "custom": {
             "thresholdsStyle": {
               "mode": "dashed"
-            }
+            },
+            "axisSoftMin": 1,
+            "axisSoftMax": 1
           },
           "decimals": 2,
           "thresholds": {
