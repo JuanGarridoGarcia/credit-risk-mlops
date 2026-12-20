@@ -242,6 +242,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-232](#d-232) | 2026-12-14 | F7c | The clock records its own tasks and alerts its own failures, one alert per failure and none for a refusal | Active |
 | [D-233](#d-233) | 2026-12-14 | F7c | A bootstrap with a resample that has no value fails loudly | Active |
 | [D-234](#d-234) | 2026-12-14 | F7c | A process that serves deployments deletes its ready file first of all, through one shared start | Active |
+| [D-235](#d-235) | 2026-12-20 | F7c | The project is frozen: no Dependabot, and the weekly scans only report | Active |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -2805,6 +2806,17 @@ Date: 2026-12-14 · Step: F7c (audit of the code) · Status: Active (amends D-22
 - **Alternatives considered**: (B) leave it, documented as local only.
 - **Why**: chosen by Juan. A health check that says healthy before the process serves is the kind of state this audit looks for, and the two starts no longer repeat the same steps.
 - **Consequences**: none in ECS; in compose a restarted worker or clock is unhealthy until its deployments are registered again.
+
+<a id="d-235"></a>
+### D-235 The project is frozen: no Dependabot, and the weekly scans only report
+
+Date: 2026-12-20 · Step: F7c (after the photo of 2018-10 built on main 124aad5) · Status: Active (amends D-029, D-213)
+
+- **Context**: the photo is built from one commit, rehearsed in full first. Every update merged afterwards (Dependabot proposed one PR per week) would mean another rehearsal and maybe another photo to be sure nothing changed, and the exceptions of Trivy expire every few weeks by design, failing the weekly scan until they are reviewed.
+- **Decision**: (A) Dependabot is removed (`.github/dependabot.yml` deleted, its open PRs #81 to #86 closed). The weekly scans of `security.yml` (pip-audit and Trivy) still run and show their findings, but only report: their jobs may be marked, the run never fails. The gate of `publish` (D-135) is unchanged, so a change merged later still faces the scan before any image is published.
+- **Alternatives considered**: (B) remove Dependabot but keep the weekly Trivy strict, renewing its exceptions every few weeks; (C) keep maintaining the versions.
+- **Why**: chosen by Juan. This is an on-demand demonstration, never running unattended and holding no real personal data: knowingly letting its images age is acceptable when written down, and it leaves the project with no upkeep.
+- **Consequences**: the images keep the versions of 124aad5. Known vulnerabilities accumulate and are visible in the weekly runs. Unfreezing means restoring Dependabot and reviewing the scans, then a new rehearsal and photo.
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle
