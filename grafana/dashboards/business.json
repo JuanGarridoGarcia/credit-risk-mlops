@@ -40,6 +40,12 @@
       "url": "/d/credit-risk-business",
       "type": "link",
       "icon": "dashboard"
+    },
+    {
+      "title": "API",
+      "url": "/d/credit-risk-api",
+      "type": "link",
+      "icon": "dashboard"
     }
   ],
   "annotations": {

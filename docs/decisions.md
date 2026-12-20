@@ -243,6 +243,9 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-233](#d-233) | 2026-12-14 | F7c | A bootstrap with a resample that has no value fails loudly | Active |
 | [D-234](#d-234) | 2026-12-14 | F7c | A process that serves deployments deletes its ready file first of all, through one shared start | Active |
 | [D-235](#d-235) | 2026-12-20 | F7c | The project is frozen: no Dependabot, and the weekly scans only report | Active |
+| [D-236](#d-236) | 2026-12-20 | F7c | The panels of the API, in real time, have a dashboard of their own; the other four keep the simulated months | Active |
+| [D-237](#d-237) | 2026-12-20 | F7c | A drawn alert threshold always lies inside the axis of its panel | Active |
+| [D-238](#d-238) | 2026-12-20 | F7c | MLflow in AWS takes changes from the browser only through its own CloudFront address | Active |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -2817,6 +2820,39 @@ Date: 2026-12-20 · Step: F7c (after the photo of 2018-10 built on main 124aad5)
 - **Alternatives considered**: (B) remove Dependabot but keep the weekly Trivy strict, renewing its exceptions every few weeks; (C) keep maintaining the versions.
 - **Why**: chosen by Juan. This is an on-demand demonstration, never running unattended and holding no real personal data: knowingly letting its images age is acceptable when written down, and it leaves the project with no upkeep.
 - **Consequences**: the images keep the versions of 124aad5. Known vulnerabilities accumulate and are visible in the weekly runs. Unfreezing means restoring Dependabot and reviewing the scans, then a new rehearsal and photo.
+
+<a id="d-236"></a>
+### D-236 The panels of the API, in real time, have a dashboard of their own; the other four keep the simulated months
+
+Date: 2026-12-20 · Step: F7c (found in the demo session in AWS, T47.3) · Status: Active (amends D-152, D-153)
+
+- **Context**: the dashboards have a fixed time, June 2013 to January 2019, because their axis is the simulated month (D-152). The two panels of the API read `serving.requests`, whose rows carry the real time, so they had a time of their own, the last 7 days. Grafana 13 ignores the time of a panel in a dashboard of fixed time: in the browser they asked for 2013 to 2019 and showed "No data" (E-131).
+- **Decision**: (A) a fifth dashboard, "Credit risk: API" (`credit-risk-api`), with a relative time, the last 7 days, holds the two panels; every dashboard links to the five. No panel has a time of its own.
+- **Alternatives considered**: (B) keep them in "System" as numbers computed over `now() - 7 days`, with no time axis: one screen less, but a peak of latency disappears in one number; (C) leave it written down: a demo shows "No data".
+- **Why**: chosen by Juan. Each dashboard has one kind of time, simulated or real, so the two cannot mix again, and the hourly curve stays.
+- **Consequences**: T32.9 checks that every dashboard is of one kind and that `serving.requests` is read only in the real time one; T32.8 opens the five in a real browser.
+
+<a id="d-237"></a>
+### D-237 A drawn alert threshold always lies inside the axis of its panel
+
+Date: 2026-12-20 · Step: F7c (found in the demo session in AWS) · Status: Active (amends D-156)
+
+- **Context**: four panels of "Model" draw their alert threshold as a dashed line (PSI 0.25 and 0.15, observed over expected 1). Grafana fits the axis to the data, so a line above the data is out of the picture: the PSI lines were never seen, though the title of their row promises them (E-132).
+- **Decision**: (A) each such panel has a soft axis range (`axisSoftMin`, `axisSoftMax`) that includes its thresholds; the axis still grows when the data go beyond.
+- **Alternatives considered**: (B) take the promise out of the title and keep the thresholds in the description only: no visual change, but the reader compares numbers by eye.
+- **Why**: chosen by Juan. How far a metric is from its alert is what the panel is for.
+- **Consequences**: a low PSI looks flatter. T32.10 checks every drawn threshold is inside its axis and equals the alert threshold of `thresholds.toml`, which nothing checked before.
+
+<a id="d-238"></a>
+### D-238 MLflow in AWS takes changes from the browser only through its own CloudFront address
+
+Date: 2026-12-20 · Step: F7c (found in the demo session in AWS) · Status: Active (extends D-188)
+
+- **Context**: MLflow 3.18 refuses with 403 a request that changes or searches (a POST) when the browser says it comes from another origin than localhost, unless the origin is in `MLFLOW_SERVER_CORS_ALLOWED_ORIGINS`: a protection against another site acting with the user's session. In AWS the browser comes from the address of CloudFront, so the pages of runs and models failed (E-133). Locally the browser comes from localhost, allowed by default.
+- **Decision**: (A) the task of MLflow in ECS allows exactly `https://` and the domain of its CloudFront distribution, which Terraform knows, as it already does for the allowed hosts.
+- **Alternatives considered**: (B) allow any origin (`*`): one line, but it turns the protection off.
+- **Why**: chosen by Juan. Only what is needed is opened; the protection stays for any other site.
+- **Consequences**: a custom domain later (F8) must be added to the list. T42.15 checks the value in Terraform and T42.16 that our version of MLflow reads it.
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle

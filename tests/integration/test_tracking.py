@@ -1,16 +1,22 @@
 """T8.1, T8.3, T8.4 and T14: the MLflow server of docker compose, what a run records
-(D-079) and the model card of every registered version (D-095).
+(D-079) and the model card of every registered version (D-095). T42.16: the origins our
+MLflow server takes changes from (D-238).
 
 T8.2, which recreates the MLflow container, lives with B4 in ``test_persistence.py``.
 """
 
 import os
+import shutil
+import subprocess
+import time
 import urllib.request
 import uuid
 from collections.abc import Iterator
 from datetime import date
+from pathlib import Path
 from typing import Any
 
+import httpx
 import mlflow
 import numpy as np
 import polars as pl
@@ -22,8 +28,9 @@ from credit_risk import card, registry
 from credit_risk.pipeline import retrain
 from credit_risk.settings import Settings
 from credit_risk.snapshot import FEATURES, LABEL, LGD, SPLIT, content_hash
-from credit_risk.tracking import DATABASE, LIBRARIES
+from credit_risk.tracking import DATABASE, LIBRARIES, PORT, command
 from credit_risk.train import prepare_frame, train_pd
+from tests.integration.api_process import free_port
 from tests.synthetic import CUTOFF, training_set
 
 pytestmark = pytest.mark.integration
@@ -207,3 +214,60 @@ def test_the_card_carries_what_is_particular_to_each_model(
             line = f"- Level shift fitted on validation (D-094): {tags['level_shift']}"
             assert float(tags["level_shift"]) != 0.0
         assert line in text, target
+
+
+#: The address a browser comes from in AWS, through CloudFront (D-188).
+CLOUDFRONT = "https://d1example.cloudfront.net"
+
+
+# T42.16
+def test_mlflow_takes_changes_from_the_allowed_origin_and_refuses_another(
+    settings: Settings, tmp_path: Path
+) -> None:
+    # Our own server, started as in ECS (`command`), with the variable of D-238 set as
+    # services.tf sets it (T42.15): the name is the one our version of MLflow reads.
+    executable = shutil.which("mlflow")
+    assert executable is not None
+    args, env = command(
+        executable,
+        settings,
+        {
+            **os.environ,
+            "MLFLOW_ARTIFACTS_DESTINATION": str(tmp_path),
+            "MLFLOW_SERVER_CORS_ALLOWED_ORIGINS": CLOUDFRONT,
+        },
+    )
+    port = free_port()
+    args[args.index(str(PORT))] = str(port)
+    server = subprocess.Popen(args, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    search = "/ajax-api/2.0/mlflow/runs/search"  # what the page of the runs asks (E-133)
+    try:
+        with httpx.Client(base_url=f"http://127.0.0.1:{port}", trust_env=False, timeout=10) as http:
+            deadline = time.monotonic() + 120
+            while True:
+                assert server.poll() is None, server.stderr.read() if server.stderr else ""
+                assert time.monotonic() < deadline, "MLflow did not answer /health"
+                try:
+                    if http.get("/health").status_code == 200:
+                        break
+                except httpx.TransportError:
+                    pass
+                time.sleep(0.5)
+
+            def asked_from(origin: str | None) -> int:
+                headers = {"Origin": origin} if origin else {}
+                return http.post(
+                    search, json={"experiment_ids": ["0"]}, headers=headers
+                ).status_code
+
+            # The browser through CloudFront: answered (it got 403 in AWS, E-133).
+            assert asked_from(CLOUDFRONT) == 200
+            # Another site in the same browser: still refused, the protection stays (D-238).
+            assert asked_from("https://elsewhere.example") == 403
+            # The worker, the clock and the API send no origin: never concerned.
+            assert asked_from(None) == 200
+    finally:
+        server.terminate()
+        server.wait(timeout=20)
+        if server.stderr is not None:
+            server.stderr.close()

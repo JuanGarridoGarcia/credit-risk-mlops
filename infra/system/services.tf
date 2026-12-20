@@ -88,6 +88,9 @@ locals {
           "localhost", "localhost:*", "mlflow.${local.domain}", "mlflow.${local.domain}:*",
           "10.40.*", aws_cloudfront_distribution.web["mlflow"].domain_name,
         ])
+        # The browser comes through CloudFront: MLflow refuses a change (a POST, such as
+        # the search of runs) from any other origin than localhost and these (E-133, D-238).
+        MLFLOW_SERVER_CORS_ALLOWED_ORIGINS = "https://${aws_cloudfront_distribution.web["mlflow"].domain_name}"
       })
       secrets = local.postgres_password
       health  = ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]

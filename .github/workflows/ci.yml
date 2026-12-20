@@ -159,6 +159,8 @@ jobs:
           cache-from: type=gha,scope=grafana
           cache-to: type=gha,scope=grafana,mode=max
       - run: uv sync --frozen
+      # The browser that opens the dashboards as a person does (T32.8, E-131).
+      - run: uv run --frozen playwright install --with-deps chromium
       # CI uses the development values of .env.example; nothing secret.
       - run: cp .env.example .env
       # Integration tests only; the unit tests ran in the jobs tests and image (D-174).
