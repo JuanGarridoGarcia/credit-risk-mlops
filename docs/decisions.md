@@ -246,6 +246,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-236](#d-236) | 2026-12-20 | F7c | The panels of the API, in real time, have a dashboard of their own; the other four keep the simulated months | Active |
 | [D-237](#d-237) | 2026-12-20 | F7c | A drawn alert threshold always lies inside the axis of its panel | Active |
 | [D-238](#d-238) | 2026-12-20 | F7c | MLflow in AWS takes changes from the browser only through its own CloudFront address | Active |
+| [D-239](#d-239) | 2026-12-20 | F8 | During the freeze, the base image still takes the official patches of Debian, checked against the photo | Active |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -2853,6 +2854,17 @@ Date: 2026-12-20 · Step: F7c (found in the demo session in AWS) · Status: Acti
 - **Alternatives considered**: (B) allow any origin (`*`): one line, but it turns the protection off.
 - **Why**: chosen by Juan. Only what is needed is opened; the protection stays for any other site.
 - **Consequences**: a custom domain later (F8) must be added to the list. T42.15 checks the value in Terraform and T42.16 that our version of MLflow reads it.
+
+<a id="d-239"></a>
+### D-239 During the freeze, the base image still takes the official patches of Debian, checked against the photo
+
+Date: 2026-12-20 · Step: F8 (E-134) · Status: Active (amends D-235, applies D-038)
+
+- **Context**: the gate of `publish` (D-135) blocked the images of main after #90 and #91 on new findings of Trivy (E-134). The project is frozen (D-235), but the gate still has to let a merged change through, and the official `python:3.12.16-slim-trixie` had been rebuilt with three of the fixes.
+- **Decision**: (A) the base image moves to its newest digest, the same tag: the same Python and, through `uv.lock`, the same libraries; only the packages of Debian change. Every finding with no fix available goes to `.trivyignore.yaml` with its reason and a new expiry (2027-01-31). The move is accepted only if, locally, the old and new images give the same scores bit for bit with every model of the photo, and train to the same predictions bit for bit.
+- **Alternatives considered**: (B) list all the findings as exceptions and keep the old digest: the freeze untouched, but images published knowing that three findings had a fix; (C) make the gate report only, like the weekly scan: it never blocks again, but nothing would be checked before publishing.
+- **Why**: chosen by Juan. Patch what has a patch and justify the rest; the check bit for bit shows the photo built with 124aad5 is still served and retrained exactly as before.
+- **Consequences**: the freeze of D-235 now means frozen libraries, not a frozen operating system. The exceptions expire on 2027-01-31, when they are reviewed again.
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle
