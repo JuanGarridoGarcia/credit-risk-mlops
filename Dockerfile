@@ -117,12 +117,12 @@ COPY docs/validation_rules.md docs/tests.md ./docs/
 COPY docs/features.md ./docs/features.md
 # The summary of the study of the thresholds, read by T33.3 (E-063); never shipped.
 COPY reports/thresholds/summary.json ./reports/thresholds/summary.json
-# The delivery tooling and the workflows, read by T22.1 and T22.2 (E-049); never shipped.
+# The delivery tooling and the workflows, read by T22.1, T22.2 and T38.6 (E-049); never shipped.
 COPY ci ./ci
 COPY .github/workflows ./.github/workflows
 # Compose, read by T22.6 (E-056); never shipped.
 COPY docker-compose.yml ./
-# The Makefile, read by T37.1 (E-071); never shipped.
+# The Makefile, read by T37.1 and T38.6 (E-071); never shipped.
 COPY Makefile ./
 # Read by a unit test (T38.4) in the test stage only (E-073).
 COPY README.md ./

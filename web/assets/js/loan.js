@@ -89,6 +89,7 @@ site.start("The loans", ({ demo, byId, about }) => {
   return [head, journey,
     h("section", { class: "grid2", "data-reveal": "" }, sysCol, gradeCol),
     champion,
-    h("div", { class: "row" }, h("a", { class: "button dark", href: `try.html?id=${x.id}` }, "Try it yourself: change the income, the credit score or the amount"), h("a", { href: "loans.html" }, "Back to all loans")),
-    site.cta(about)];
+    h("div", { class: "row" }, h("a", { href: "loans.html" }, "Back to all loans")),
+    site.cta(about),
+    site.next(about, 3, x.id)];
 });

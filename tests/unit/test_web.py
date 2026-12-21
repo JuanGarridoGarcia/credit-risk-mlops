@@ -32,7 +32,20 @@ FILES = frozenset(
     }
 )  # fmt: skip
 #: The keys of the facts of the site that are not results.
-SITE_KEYS = {"contact", "example", "counts", "loans_file"}
+SITE_KEYS = {"contact", "example", "loans_file"}
+#: The only words in the first person: the band the author signs on the first page (D-256).
+#: Any change to them is a change to this list, on purpose.
+AUTHOR = frozenset(
+    {
+        "I made the decisions. AI agents wrote the code. Nothing taken on trust.",
+        "I designed this system and made every call, from what to measure to which test proves"
+        " it, and wrote each one down with its reason. AI agents wrote the code under my rules:"
+        " no test without my approval, no change without my review. Every bug found became a"
+        " test, so it cannot come back. Rebuilt from scratch, the system gives the same"
+        " numbers, to the last digit.",
+        "I decide",
+    }
+)
 
 
 def _published() -> set[str]:
@@ -101,30 +114,21 @@ def test_the_words_of_the_site_follow_its_rules() -> None:
             f"{name}: an id of the repository in {words!r}"
         )
         assert "\u2014" not in words, f"{name}: a long dash in {words!r}"
-        # The system tells its story: nobody says "I" or "we"; only the call to contact says "me".
+        if name == "home.js" and words in AUTHOR:
+            continue
+        # The system tells its story: nobody says "I" or "we"; only the call to contact says
+        # "me", and the author speaks only in the band he signs (AUTHOR).
         assert not re.search(r"\bI\b|\bI'(m|ve|d|ll)\b", words), f"{name}: {words!r}"
         assert not re.search(r"\b(my|mine|we|our|ours)\b", words, flags=re.IGNORECASE), (
             f"{name}: {words!r}"
         )
         assert not re.search(r"\bme\b", words.replace("Contact me", "")), f"{name}: {words!r}"
+    # Every sentence of the signed band is still on the first page, word for word.
+    home = _words(WEB / "assets" / "js" / "home.js")
+    assert set(home) >= AUTHOR
     for path in WEB.rglob("*"):
         if path.suffix in {".html", ".js", ".css", ".json"}:
             assert "\u2014" not in path.read_text(), path
-    # The counts on the first page are those of the documents.
-    counts = _site()["counts"]
-    total = re.search(
-        r"^\| \*\*Total\*\* \| \| \*\*(\d+)\*\* \|",
-        (DOCS / "tests.md").read_text(),
-        flags=re.MULTILINE,
-    )
-    assert total
-    assert counts["tests"] == int(total.group(1))
-    assert counts["decisions"] == len(
-        re.findall(r"^### D-\d+ ", (DOCS / "decisions.md").read_text(), flags=re.MULTILINE)
-    )
-    assert counts["errors"] == len(
-        re.findall(r"^### E-\d+ ", (DOCS / "errors.md").read_text(), flags=re.MULTILINE)
-    )
 
 
 # T70.11

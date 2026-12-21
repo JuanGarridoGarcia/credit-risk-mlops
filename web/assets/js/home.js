@@ -1,7 +1,7 @@
 // Home: the question, the result of the clean test and what happened to every loan.
 "use strict";
 
-site.start(null, ({ demo, result, about }) => {
+site.start("Home", ({ demo, result, about }) => {
   const { h, pct, dollars, count, month } = site;
   const sys = result.investors.model;
   const grade = result.investors.grade;
@@ -46,11 +46,14 @@ site.start(null, ({ demo, result, about }) => {
   const loop = h("section", { class: "stack", "data-reveal": "" },
     h("h2", {}, "It learns, competes and replaces its own models. Then it beats the grade."),
     h("div", { class: "grid5" }, steps.map(([t, s], i) => h("div", { class: "step" }, h("div", { class: "n" }, i + 1), h("b", {}, t), h("span", { class: "small muted" }, s)))),
-    h("div", { class: "row", style: { justifyContent: "flex-end", gap: "10px" } },
-      h("svg", { width: "120", height: "40", viewBox: "0 0 120 40", "aria-hidden": "true" },
-        h("path", { d: "M115,8 C90,38 40,36 8,18", fill: "none", stroke: "var(--red)", "stroke-width": "3", "data-draw": "" }),
-        h("path", { d: "M8,18 L20,14 M8,18 L16,28", fill: "none", stroke: "var(--red)", "stroke-width": "3" })),
-      h("span", { class: "hand", style: { fontSize: "40px" } }, "and back to step 1, every month!")));
+    // The hand-drawn way back: from under step 5 to step 1 (on a phone the steps stack, and a
+    // short arrow points up to them instead).
+    h("div", { class: "loop-back" },
+      h("svg", { class: "wide", viewBox: "0 0 1000 104", preserveAspectRatio: "none", "aria-hidden": "true" },
+        h("path", { d: "M900 2 C 906 82, 850 88, 500 88 S 94 82, 100 8", fill: "none", stroke: "var(--red)", "stroke-width": "4", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke", "data-draw": "" })),
+      h("svg", { class: "head", viewBox: "0 0 32 24", "aria-hidden": "true" },
+        h("path", { d: "M2 22 L16 4 L30 22", fill: "none", stroke: "var(--red)", "stroke-width": "4", "stroke-linecap": "round", "stroke-linejoin": "round" })),
+      h("span", { class: "hand" }, "and back to step 1, every month!")));
 
   const widest = Math.max(sys.annual_return, grade.annual_return);
   const bar = (who, v, colour, label, ink = "#ffffff") => h("div", { class: "stack", style: { gap: "4px" } },
@@ -61,7 +64,12 @@ site.start(null, ({ demo, result, about }) => {
       h("div", { class: "card versus" },
         bar("The system's picks", sys.annual_return, "var(--green)", "a year"),
         bar("Buying by Lending Club grade", grade.annual_return, "var(--sage)", "a year", "var(--ink)"),
-        h("div", { class: "hand", style: { fontSize: "32px" } }, `+${dollars(head.dollars)} a year on ${dollars(head.reference)}, and it won ${head.months_won === head.months ? "all" : head.months_won + " of"} ${head.months} months`)),
+        // The note points at the gap between the ends of the two bars: the system's lead.
+        h("div", { class: "gap-note" },
+          h("div", { class: "hand" }, `+${dollars(head.dollars)} a year on ${dollars(head.reference)}, and it won ${head.months_won === head.months ? "all" : head.months_won + " of"} ${head.months} months`),
+          h("svg", { width: "110", height: "84", viewBox: "0 0 110 84", "aria-hidden": "true", style: { marginRight: `calc(${(1 - (sys.annual_return + grade.annual_return) / 2 / widest) * 100}% - 14px)` } },
+            h("path", { d: "M6 74 C 50 76, 86 52, 96 12", fill: "none", stroke: "var(--red)", "stroke-width": "2.5", "stroke-linecap": "round", "data-draw": "" }),
+            h("path", { d: "M86 22 L96 10 L104 24", fill: "none", stroke: "var(--red)", "stroke-width": "2.5", "stroke-linecap": "round", "stroke-linejoin": "round" })))),
       h("figcaption", {}, h("b", {}, "Fig. 1. "), `Yearly return on the same money and the same number of loans, ${month(from).slice(0, 3)} to ${month(to)}. The system's lead is ${(head.difference * 100).toFixed(2)} points, with a 95% interval of ${(head.low * 100).toFixed(2)} to ${(head.high * 100).toFixed(2)}.`)),
     h("div", { class: "stack" },
       h("div", {}, h("div", { class: "hand dark", style: { fontSize: "34px" } }, "Why only once?"),
@@ -78,15 +86,17 @@ site.start(null, ({ demo, result, about }) => {
     h("div", {}, h("div", { class: "hand dark", style: { fontSize: "34px" } }, `${pct(shares.missed_opportunity, 0)} missed is not a failure`),
       h("p", { class: "small muted" }, `The budget buys about 1 loan in ${Math.round(1 / bought)}. Most good loans are left on the table by design; what matters is what it picks.`)));
 
-  const counts = about.counts;
-  const written = h("section", { class: "band stack", "data-reveal": "" },
-    h("h2", {}, `${counts.decisions} decisions, ${counts.errors} errors, ${counts.tests} tests. All written down.`),
-    h("p", { style: { color: "var(--soft)" } }, "Every choice is recorded with its reason, and every bug with how it was found and fixed. Two of them:"),
-    h("div", { class: "grid2" },
-      h("div", {}, h("div", { class: "hand light", style: { fontSize: "32px" } }, "A decision"),
-        h("p", {}, "Higher income can never raise the risk, and neither can a higher credit score. Every model it trains is forced to respect that, so nobody is penalised for earning more.")),
-      h("div", {}, h("div", { class: "hand light", style: { fontSize: "32px" } }, "An error"),
-        h("p", {}, "The file behind this page refused to be written on its first real run: the list of allowed fields had forgotten one. A guard test caught it before anything was published."))));
+  // The one place where the author speaks, signed with his name.
+  const pillars = [
+    ["I decide", "Every design choice, every test and every merge."],
+    ["AI agents build", "They write the code, under review at every step."],
+    ["Tests guard", "Every bug found becomes a test, so it cannot come back."],
+  ];
+  const signed = h("section", { class: "band stack signed", "data-author": "", "data-reveal": "" },
+    h("h2", {}, "I made the decisions. AI agents wrote the code. Nothing taken on trust."),
+    h("p", { style: { color: "var(--soft)" } }, "I designed this system and made every call, from what to measure to which test proves it, and wrote each one down with its reason. AI agents wrote the code under my rules: no test without my approval, no change without my review. Every bug found became a test, so it cannot come back. Rebuilt from scratch, the system gives the same numbers, to the last digit."),
+    h("div", { class: "grid3" }, pillars.map(([t, s]) => h("div", {}, h("div", { class: "hand light", style: { fontSize: "32px" } }, t), h("p", {}, s)))),
+    h("div", { class: "hand light sign-off" }, "Juan Garrido García"));
 
-  return [hero, timeline, loop, fig1, fig2, written, site.cta(about)];
+  return [hero, timeline, loop, fig1, fig2, signed, site.cta(about), site.next(about, 1)];
 });

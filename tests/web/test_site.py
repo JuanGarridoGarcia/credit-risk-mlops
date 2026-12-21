@@ -23,6 +23,8 @@ LABELS = {
     "good_skip": ("Good skip", "Good skip: skipped, and it defaulted"),
     "missed_opportunity": ("Missed", "Missed: skipped, and it was repaid"),
 }
+#: The ring of the loans where the system and the grade disagreed, as the browser computes it.
+GOLD = "rgb(184, 134, 11)"
 WHY = {
     "bought": "above its bar, with money left",
     "below_bar": "below its bar",
@@ -123,12 +125,18 @@ def test_the_map_and_the_cards_show_every_loan_as_the_file_says(
         "as => as.map(a => { const c = a.querySelector('circle');"
         " return [a.dataset.loan, a.dataset.label, c.getAttribute('fill'),"
         " Number(c.getAttribute('r')), a.getAttribute('href'),"
-        " c.getBoundingClientRect().width > 0] })",
+        " c.getBoundingClientRect().width > 0, a.hasAttribute('data-apart'),"
+        " getComputedStyle(c).stroke] })",
     )
     assert sorted(d[0] for d in dots) == sorted(loans), "one dot per loan of the file"
     colours: dict[str, set[str]] = {}
-    for loan, label, fill, radius, href, drawn in dots:
+    apart = {loan for loan, x in loans.items() if x["decision"]["versus_grade"] != "same"}
+    assert apart, "the sample holds loans where the system and the grade disagreed"
+    for loan, label, fill, radius, href, drawn, ringed, stroke in dots:
         x = loans[loan]
+        # A gold ring on exactly the loans where the system and the grade disagreed.
+        assert ringed == (loan in apart), loan
+        assert (stroke == GOLD) == (loan in apart), (loan, stroke)
         assert label == x["decision"]["label"]
         assert drawn
         assert href == f"loan.html?id={loan}"
@@ -142,13 +150,18 @@ def test_the_map_and_the_cards_show_every_loan_as_the_file_says(
     cards = page.eval_on_selector_all(
         "a.loan-card",
         "as => as.map(a => [a.dataset.loan, a.dataset.label,"
-        " a.querySelector('.chip').textContent, a.getAttribute('href')])",
+        " a.querySelector('.chip').textContent, a.getAttribute('href'),"
+        " getComputedStyle(a).borderTopColor])",
     )
     assert sorted(c[0] for c in cards) == sorted(loans), "one card per loan of the file"
-    for loan, label, chip, href in cards:
+    for loan, label, chip, href, border in cards:
+        assert (border == GOLD) == (loan in apart), (loan, border)
         assert label == loans[loan]["decision"]["label"]
         assert chip == LABELS[label][0]
         assert href == f"loan.html?id={loan}"
+    page_text = _text(visit)
+    assert "the system and the grade disagreed" in page_text
+    assert f"{len(apart)} loans have a gold ring" in page_text
     # The filters: each label shows exactly its loans, 24 at a time; "Show more" reaches them all.
     for key in ("all", *LABELS):
         page.click(f"button[data-filter='{key}']")
@@ -501,3 +514,66 @@ def test_every_link_leads_somewhere_and_the_contact_is_one(
         if p.is_file() and about["contact"].encode() in p.read_bytes()
     ]
     assert holders == ["data/site.json"]
+
+
+#: The visit, in order: the page, its name in the menu and where its band "Next" leads.
+STEPS = (
+    ("index.html", "Home", "how.html"),
+    ("how.html", "How it works", "loans.html"),
+    ("loans.html", "The loans", "try.html?id={example}"),
+    ("try.html?id={example}", "Try it yourself", None),
+)
+
+
+# T70.13
+def test_the_visitor_is_led_through_the_four_steps_in_order(
+    visit: Visit, demo: dict[str, Any], about: dict[str, Any]
+) -> None:
+    example = about["example"]
+    menu = [
+        (f"{i}{name}", path.format(example=example)) for i, (path, name, _) in enumerate(STEPS, 1)
+    ]
+    for i, (path, _, after) in enumerate(STEPS, 1):
+        page = visit.open(path.format(example=example))
+        shown = page.eval_on_selector_all(
+            "nav a[data-step]",
+            "as => as.map(a => [a.textContent.replace(/\\s+/g, ''), a.getAttribute('href'),"
+            " a.getAttribute('aria-current')])",
+        )
+        assert [(t, h) for t, h, _ in shown] == [(t.replace(" ", ""), h) for t, h in menu]
+        assert [c for _, _, c in shown] == ["page" if j == i else None for j in range(1, 5)]
+        nexts = page.eval_on_selector_all(
+            "main a[data-next]", "as => as.map(a => [a.getAttribute('href'), a.dataset.next])"
+        )
+        if after is None:
+            assert nexts == [], f"{path}: the last step leads nowhere"
+            continue
+        # The band "Next" is the last thing on the page, and leads to the next step.
+        assert nexts == [[after.format(example=example), str(i + 1)]], path
+        assert page.evaluate(
+            "document.querySelector('main').lastElementChild.matches('[data-next]')"
+        )
+    # From the page of a loan, the next step is to try that same loan.
+    for x in demo["loans"][:3]:
+        page = visit.open(f"loan.html?id={x['id']}")
+        assert page.eval_on_selector_all(
+            "main a[data-next]", "as => as.map(a => a.getAttribute('href'))"
+        ) == [f"try.html?id={x['id']}"]
+        assert page.get_attribute("nav a[data-step='3']", "aria-current") == "page"
+    # What a visitor reads: the first person only in the band the author signs with his name.
+    for path in (*(p.format(example=example) for p, _, _ in STEPS), f"loan.html?id={example}"):
+        page = visit.open(path)
+        outside = page.evaluate(
+            "() => { const m = document.querySelector('main').cloneNode(true);"
+            " m.querySelectorAll('[data-author]').forEach(e => e.remove()); return m.innerText }"
+        )
+        assert not re.search(r"\bI\b|\b(my|mine|we|our|ours)\b", outside), path
+        assert not re.search(r"\bme\b", outside.replace("Contact me", "")), path
+        signed = page.eval_on_selector_all("[data-author]", "es => es.map(e => e.innerText)")
+        if path == "index.html":
+            assert len(signed) == 1
+            assert signed[0].rstrip().endswith("Juan Garrido García")
+            assert re.search(r"\bI\b", signed[0])
+        else:
+            assert signed == [], path
+    assert visit.problems == []

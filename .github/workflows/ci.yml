@@ -224,6 +224,49 @@ jobs:
       - if: always()
         run: docker compose down -v
 
+  reproducibility:
+    # Step 7.1 (D-176, D-254): the README's block marked repro on the real file up to T0, on
+    # every pull request and before publishing, so that a change to what the system trains or
+    # logs fails here and not in the weekly run days later (E-143). The 1.6 GB file comes from
+    # the cache of Actions, keyed by the hash the code checks it with; Kaggle is only asked on a
+    # miss. Pull requests from forks have no Kaggle secret: the job does not run for them.
+    name: reproducibility (the README on the real file up to T0)
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      # Fail fast and say why when the secret is missing (E-023).
+      - name: Check the Kaggle secret is set
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+        run: |
+          if [ -z "$KAGGLE_API_TOKEN" ]; then
+            echo "::error::Secret KAGGLE_API_TOKEN is not set: Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      # The key is the hash of credit_risk.simulator.io.SOURCE_SHA256, the path the Makefile's
+      # SOURCE (T38.6); `make data` downloads only when the file is missing, and the file is
+      # checked against that hash when it is read, so a wrong cache fails the test.
+      - name: The real file from the cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: data/raw/accepted_2007_to_2018Q4.csv.gz
+          key: lending-club-55c16f75120f897683f02e7aabcf080d0e4a20c4832feb1d592cfa941bd62a2d
+      # Only to start pytest; the README's own `make install` runs inside the test.
+      - run: uv sync --frozen
+      - run: uv run --frozen pytest -m reproducibility -s
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+      - name: Logs of the services on failure
+        if: failure()
+        run: docker compose logs --tail 200
+      - if: always()
+        run: docker compose down -v
+
   coverage:
     # The ruleset on main requires this job by its name: rename both or neither (E-025).
     # Joins the coverage of the unit and the integration tests, each measured once in its
@@ -265,9 +308,10 @@ jobs:
 
   publish:
     # Continuous delivery (step 5.2): only on main and on release tags, never on a pull
-    # request, and only once the six jobs pass (D-133, D-174). See ci/publish.py for the steps.
+    # request, and only once the eight jobs pass (D-133, D-174, D-176, D-254). See
+    # ci/publish.py for the steps.
     name: publish (GHCR)
-    needs: [quality, tests, secrets, image, integration, coverage, e2e]
+    needs: [quality, tests, secrets, image, integration, coverage, e2e, reproducibility]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
