@@ -16,7 +16,7 @@ site.start("The loans", ({ demo, byId, about }) => {
       h("h1", {}, `Loan ${x.id}`),
       h("div", { class: "muted", style: { marginTop: "6px" } }, `${dollars(L.loan_amnt)} at ${L.int_rate.toFixed(2)}% · ${L.term} months · ${PURPOSE[L.purpose] || L.purpose.replace(/_/g, " ")}`),
       h("span", { class: `pill chip ${d.label}`, "data-field": "label", style: { marginTop: "12px", fontSize: "15px", padding: "6px 14px" } }, LABELS[d.label].long)),
-    h("div", { class: "grade-chip", "data-field": "grade" }, h("div", { class: "letter" }, L.sub_grade), h("div", { class: "what" }, h("b", {}, "Lending Club grade"), h("br"), "the rival to beat")));
+    h("div", { class: `grade-chip${d.versus_grade !== "same" ? " apart" : ""}`, "data-field": "grade", "data-apart": d.versus_grade !== "same" ? "" : null }, h("div", { class: "letter" }, L.sub_grade), h("div", { class: "what" }, h("b", {}, "Lending Club grade"), h("br"), "the rival to beat")));
 
   // White only on the system's green: on the grade's sage, dark ink reads better.
   const ink = (bought, mine) => (bought && mine ? "#ffffff" : "var(--ink)");

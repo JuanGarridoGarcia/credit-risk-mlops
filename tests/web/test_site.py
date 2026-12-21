@@ -24,7 +24,7 @@ LABELS = {
     "missed_opportunity": ("Missed", "Missed: skipped, and it was repaid"),
 }
 #: The ring of the loans where the system and the grade disagreed, as the browser computes it.
-GOLD = "rgb(184, 134, 11)"
+BLUE = "rgb(31, 95, 214)"
 WHY = {
     "bought": "above its bar, with money left",
     "below_bar": "below its bar",
@@ -126,17 +126,21 @@ def test_the_map_and_the_cards_show_every_loan_as_the_file_says(
         " return [a.dataset.loan, a.dataset.label, c.getAttribute('fill'),"
         " Number(c.getAttribute('r')), a.getAttribute('href'),"
         " c.getBoundingClientRect().width > 0, a.hasAttribute('data-apart'),"
+        " [...a.querySelectorAll('circle.ring')].map(r => [getComputedStyle(r).stroke,"
+        " Number(r.getAttribute('r')) - Number(c.getAttribute('r')), r.getAttribute('fill')]),"
         " getComputedStyle(c).stroke] })",
     )
     assert sorted(d[0] for d in dots) == sorted(loans), "one dot per loan of the file"
     colours: dict[str, set[str]] = {}
     apart = {loan for loan, x in loans.items() if x["decision"]["versus_grade"] != "same"}
     assert apart, "the sample holds loans where the system and the grade disagreed"
-    for loan, label, fill, radius, href, drawn, ringed, stroke in dots:
+    for loan, label, fill, radius, href, drawn, ringed, rings, stroke in dots:
         x = loans[loan]
-        # A gold ring on exactly the loans where the system and the grade disagreed.
+        # A blue ring, outside the dot and apart from it by its white line, on exactly the
+        # loans where the system and the grade disagreed.
         assert ringed == (loan in apart), loan
-        assert (stroke == GOLD) == (loan in apart), (loan, stroke)
+        assert rings == ([[BLUE, 2.75, "none"]] if loan in apart else []), (loan, rings)
+        assert stroke == "rgb(255, 255, 255)", (loan, stroke)
         assert label == x["decision"]["label"]
         assert drawn
         assert href == f"loan.html?id={loan}"
@@ -155,14 +159,24 @@ def test_the_map_and_the_cards_show_every_loan_as_the_file_says(
     )
     assert sorted(c[0] for c in cards) == sorted(loans), "one card per loan of the file"
     for loan, label, chip, href, border in cards:
-        assert (border == GOLD) == (loan in apart), (loan, border)
+        assert (border == BLUE) == (loan in apart), (loan, border)
         assert label == loans[loan]["decision"]["label"]
         assert chip == LABELS[label][0]
         assert href == f"loan.html?id={loan}"
     page_text = _text(visit)
-    assert "the system and the grade disagreed" in page_text
-    assert f"{len(apart)} loans have a gold ring" in page_text
+    assert "Disagreed\nthe system and the grade made different calls" in page_text
+    assert f"{len(apart)} loans have a blue ring" in page_text
     # The filters: each label shows exactly its loans, 24 at a time; "Show more" reaches them all.
+    # "Disagreed" cuts across the labels: exactly the loans with a ring, whatever their label.
+    page.click("button[data-filter='apart']")
+    while page.locator("text=Show more loans").is_visible():
+        page.click("text=Show more loans")
+    assert sorted(
+        page.eval_on_selector_all(
+            "a.loan-card", "as => as.filter(a => a.offsetParent !== null).map(a => a.dataset.loan)"
+        )
+    ) == sorted(apart)
+    assert f"Showing {len(apart)} of {len(apart)} loans." in _text(visit)
     for key in ("all", *LABELS):
         page.click(f"button[data-filter='{key}']")
         while page.locator("text=Show more loans").is_visible():
@@ -215,6 +229,9 @@ def _versus(decision: dict[str, Any]) -> str:
 def test_the_page_of_every_loan_says_what_the_file_says(visit: Visit, demo: dict[str, Any]) -> None:
     for x in demo["loans"]:
         page = visit.open(f"loan.html?id={x['id']}")
+        # The grade's box has the blue frame of "Disagreed" exactly when they disagreed.
+        frame = page.eval_on_selector(".grade-chip", "e => getComputedStyle(e).borderTopColor")
+        assert (frame == BLUE) == (x["decision"]["versus_grade"] != "same"), x["id"]
         shown = dict(
             page.eval_on_selector_all(
                 "[data-field]", "es => es.map(e => [e.dataset.field, e.innerText.trim()])"
@@ -316,6 +333,8 @@ def test_every_step_of_every_slider_shows_the_answer_of_the_system(
     answers = 0
     for x in demo["loans"]:
         page = visit.open(f"try.html?id={x['id']}")
+        frame = page.eval_on_selector(".grade-chip", "e => getComputedStyle(e).borderTopColor")
+        assert (frame == BLUE) == (x["decision"]["versus_grade"] != "same"), x["id"]
         sweep = page.evaluate(_SWEEP)
         bar = x["rivals"]["model"]["bar"]
         assert list(sweep) == [v["name"] for v in demo["variables"]]
@@ -560,9 +579,13 @@ def test_the_visitor_is_led_through_the_four_steps_in_order(
             "main a[data-next]", "as => as.map(a => a.getAttribute('href'))"
         ) == [f"try.html?id={x['id']}"]
         assert page.get_attribute("nav a[data-step='3']", "aria-current") == "page"
-    # What a visitor reads: the first person only in the band the author signs with his name.
+    # What a visitor reads: the first person only in the band of the author. A small line
+    # above a title is there only to lead back.
     for path in (*(p.format(example=example) for p, _, _ in STEPS), f"loan.html?id={example}"):
         page = visit.open(path)
+        crumbs = page.eval_on_selector_all(".crumb", "es => es.map(e => !!e.querySelector('a'))")
+        assert all(crumbs), path
+        assert bool(crumbs) == path.startswith(("loan.html", "try.html")), path
         outside = page.evaluate(
             "() => { const m = document.querySelector('main').cloneNode(true);"
             " m.querySelectorAll('[data-author]').forEach(e => e.remove()); return m.innerText }"
@@ -572,7 +595,6 @@ def test_the_visitor_is_led_through_the_four_steps_in_order(
         signed = page.eval_on_selector_all("[data-author]", "es => es.map(e => e.innerText)")
         if path == "index.html":
             assert len(signed) == 1
-            assert signed[0].rstrip().endswith("Juan Garrido García")
             assert re.search(r"\bI\b", signed[0])
         else:
             assert signed == [], path

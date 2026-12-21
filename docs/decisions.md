@@ -264,7 +264,8 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-254](#d-254) | 2026-12-21 | F8 | The real path up to T0 runs on every pull request too, with the real file from the cache of Actions | Active (amends D-176) |
 | [D-255](#d-255) | 2026-12-21 | F8 | The site leads the visitor through four numbered steps, each page ending with a band to the next | Active |
 | [D-256](#d-256) | 2026-12-21 | F8 | One band of the first page is in the author's voice and signed; the counts of decisions, errors and tests leave the site | Active (amends D-249) |
-| [D-257](#d-257) | 2026-12-21 | F8 | The loans where the system and the grade disagreed carry a gold ring, on the map and on the cards | Active |
+| [D-257](#d-257) | 2026-12-21 | F8 | The loans where the system and the grade disagreed carry a gold ring, on the map and on the cards | Superseded in part by D-258 (blue, not gold) |
+| [D-258](#d-258) | 2026-12-21 | F8 | Second review of the live site: a blue ring named "Disagreed" with its own filter, the band without signature, fewer small titles, no buttons in the hero | Active (amends D-256, D-257) |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -3067,7 +3068,7 @@ Date: 2026-12-21 · Step: F8 (review of the live site) · Status: Active
 <a id="d-256"></a>
 ### D-256 One band of the first page is in the author's voice and signed; the counts of decisions, errors and tests leave the site
 
-Date: 2026-12-21 · Step: F8 (review of the live site) · Status: Active (amends D-249)
+Date: 2026-12-21 · Step: F8 (review of the live site) · Status: Active (amends D-249; amended by D-258)
 
 - **Context**: the first page had a band with the counts of decisions, errors and tests, and one example of each. Juan found that the counts change with time and that the example of an error (a field missing from the list of the demo file) adds nothing; the band should sell the method and his control over the project. A first draft in the narrated voice read as impersonal ("by a person").
 - **Decision**: the band is rewritten in the first person and signed "Juan Garrido García": "I made the decisions. AI agents wrote the code. Nothing taken on trust.", a paragraph on how the work was done, and three short pillars (I decide, AI agents build, Tests guard). It is the only place of the site in the first person; everywhere else the system tells its story. `site.json` no longer holds counts.
@@ -3078,13 +3079,29 @@ Date: 2026-12-21 · Step: F8 (review of the live site) · Status: Active (amends
 <a id="d-257"></a>
 ### D-257 The loans where the system and the grade disagreed carry a gold ring, on the map and on the cards
 
-Date: 2026-12-21 · Step: F8 (review of the live site) · Status: Active
+Date: 2026-12-21 · Step: F8 (review of the live site) · Status: Superseded in part by D-258 (blue, not gold)
 
 - **Context**: the loans where the system and the grade made different calls are the ones that show the difference between them, but a visitor had to open loan after loan to find them. In the sample of 300 there are 82: the system was right in 42 and the grade in 40, close by chance and by the stratified sample (31% of defaults against 15% in reality).
 - **Decision**: the page keeps its layout; those 82 loans get a gold ring on their dot of the map, drawn on top, and a gold border on their card, and the legend says what the ring means, how many there are, and that each side wins some of them while the clean test on every loan of the period says who wins overall.
 - **Alternatives considered**: a section of its own with both sides (more to read, the page changes); a filter on at the start (the grade's wins hidden behind a click); a few chosen stories (looks selective).
 - **Why**: Juan's own design: the important loans stand out without hiding any of them.
 - **Consequences**: T70.3 checks that exactly those loans have the ring, on the dot and on the card, and that the legend gives their number.
+
+<a id="d-258"></a>
+### D-258 Second review of the live site: a blue ring named "Disagreed" with its own filter, the band without signature, fewer small titles, no buttons in the hero
+
+Date: 2026-12-21 · Step: F8 (second review of the live site) · Status: Active (amends D-256, D-257)
+
+- **Context**: Juan went through the published site again after D-255 to D-257.
+- **Decision**:
+  - The ring of the loans where the system and the grade disagreed is blue, not gold, with a white line between it and the dot: gold looked bad on the red dots of the defaults. It has a name in the legend like the four verdicts, "Disagreed", with its text to the right, and its own button among the filters, which shows those loans whatever their verdict. Wherever one loan is shown alone (its page, its Try it yourself), the box of its grade has the same blue frame when it is one of them.
+  - The band of the author keeps its text but loses the handwritten signature, and one sentence of its paragraph, which repeated the third pillar, now says that every error was written down with its cause and its fix.
+  - The small line above a title stays only where it leads back (the page of a loan to all loans, Try it yourself to its loan); on How it works and The loans it repeated the title.
+  - The hero of the first page loses its two buttons, which the numbered steps and the band "Next" made redundant; the byline stays.
+  - The note "74% missed is not a failure" is in the red of the other hand notes, and the arrow of the loop is drawn whole also when the page animates it.
+  - Versioned addresses for the files of the site, against browsers that keep an old script for up to ten minutes after a publication, were considered and left out: the site changes rarely and has few visitors at once.
+- **Why**: chosen by Juan, one point at a time.
+- **Consequences**: T70.3 checks the blue ring, the legend and the filter; T70.4 and T70.5 the frame of the grade on the 300 pages of each kind; T70.7 holds the new sentence; T70.13 no longer looks for the signature and allows a small line above a title only with a link back.
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle
