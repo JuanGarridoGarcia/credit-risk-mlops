@@ -1108,6 +1108,8 @@ def _demo_file(story: Story, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 # T69.10
 # T69.11
 # T69.12
+# T69.16
+# T69.17
 def test_the_demo_file_is_made_by_the_system_with_the_labels_of_the_measurement(
     story: Story, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1193,6 +1195,56 @@ def test_the_demo_file_is_made_by_the_system_with_the_labels_of_the_measurement(
         versions = loans[0]["champion"]["versions"]
         learnt = min(seen.ids(models.training_set("pd", versions["pd"])))
         assert seen(learnt, versions)["pd"] is True
+    # T69.16: the system and the grade of each loan, as the measurement decided them: the
+    # score it rounded, the bar of the month and a reason that agrees with the purchase.
+    raw = {int(r["id"]): r for r in found.loans.iter_rows(named=True)}
+    near = {int(r["id"]): r for r in business_value.rounded(found.loans).iter_rows(named=True)}
+    reasons = set()
+    for loan in loans:
+        listed = date.fromisoformat(loan["listed"])
+        for name, buys in (("model", "model_buys"), ("grade", "grade_buys")):
+            rival = loan["rivals"][name]
+            assert rival["expected_return"] == near[loan["id"]][name]
+            assert rival["bar"] == found.cut[name][listed]
+            assert (rival["reason"] == "bought") is loan["decision"][buys]
+            if rival["reason"] == "below_bar":
+                assert rival["expected_return"] < rival["bar"]
+            if rival["reason"] == "budget_spent":
+                assert rival["expected_return"] >= rival["bar"]
+            reasons.add(rival["reason"])
+        # The system's score is the expected return the API answers for the loan.
+        assert abs(loan["at_the_time"]["expected_return"] - raw[loan["id"]]["model"]) <= (
+            demo_file.TOLERANCE
+        )
+    assert "bought" in reasons
+    assert len(reasons) > 1, "the story shows more than one reason"
+    # Reasons that are not the purchases of the measurement stop the export.
+    fewer = replace(four, decided={**four.decided, "model": four.decided["model"][1:]})
+    with pytest.raises(demo_file.ExportError, match="not the purchases of the measurement"):
+        demo_file.rivals(found, fewer)
+    # T69.17: the grade's chance of default and loss come from the grade baseline of the
+    # month's rule, on the listing as delivered, and give back the grade's stored score.
+    letters: dict[tuple[str, str, int], set[float]] = {}
+    with psycopg.connect(story.conninfo) as conn:
+        for loan in loans:
+            version = loan["at_the_time"]["versions"]["buy_rule"]
+            rule = buy_rule.load(f"{story.prefix}{buy_rule.NAME}", version)
+            expected = demo_file.graded(rule, demo_file.delivered(conn, loan["id"]))
+            grade = loan["rivals"]["grade"]
+            assert (grade["pd"], grade["lgd"]) == (expected["pd"], expected["lgd"])
+            stored = raw[loan["id"]]["grade"]
+            assert abs(expected["expected_return"] - stored) <= demo_file.TOLERANCE
+            key = (version, loan["loan"]["grade"], loan["loan"]["term"])
+            letters.setdefault(key, set()).add(grade["pd"])
+        # Only the letter (and the term) moves the grade's chance of default.
+        assert all(len(pds) == 1 for pds in letters.values())
+        # A stored score off the API, or off the grade baseline, stops the export.
+        first = loans[0]
+        off = dict(raw[first["id"]])
+        for name, match in (("model", "API's expected return"), ("grade", "grade baseline")):
+            wrong = {**off, name: off[name] + 1e-6}
+            with pytest.raises(demo_file.ExportError, match=match):
+                demo_file.judged(conn, models, first, first["rivals"], wrong)
     # T69.11 on the story: the file read back from disk is the live API, bit for bit.
     path = demo_file.write(made, tmp_path / "loans.json")
     compared = demo_file.same_as_the_api(path, demo_file.Api(os.environ["API_URL"]))
