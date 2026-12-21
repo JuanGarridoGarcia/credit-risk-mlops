@@ -12,10 +12,13 @@ repos:
       - id: check-toml
       - id: check-added-large-files
         args: [--maxkb=1024]
+        # The official file of the demo site (about 3 MB, under 5 MB by T69.14, D-251).
+        exclude: ^web/data/loans\.json$
+      # The data of the site are copies byte for byte, checked by their hash (T70.11).
       - id: end-of-file-fixer
-        exclude: ^reports/
+        exclude: ^(reports/|web/data/)
       - id: trailing-whitespace
-        exclude: ^reports/
+        exclude: ^(reports/|web/data/)
       - id: no-commit-to-branch
         args: [--branch, main]
 

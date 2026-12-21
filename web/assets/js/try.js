@@ -1,0 +1,115 @@
+// What if: move one thing about a real loan and read what the models of that month answered.
+// The answers are the ones the real system gave for each step of each slider (in the data file).
+"use strict";
+
+site.start("Try it yourself", ({ demo, byId, about }) => {
+  const { h, pct, dollars, month } = site;
+  const x = byId.get(site.param("id") || String(about.example));
+  if (!x) return [h("div", { class: "card stack" }, h("h1", {}, "This loan is not in the demo"), h("a", { href: "loans.html" }, "See the 300 loans"))];
+  const BAR = x.rivals.model.bar;
+  const NAME = { annual_inc: "Yearly income", dti: "Debt payments as % of income", fico: "Credit score", inq_last_6mths: "Credit applications, last 6 months", loan_amnt: "Loan amount" };
+  const EXPLAIN = {
+    annual_inc: "What the borrower earns in a year, as declared.",
+    dti: "Share of monthly income already spent on other debts.",
+    fico: "A number from 300 to 850 that sums up how a person has paid past debts.",
+    inq_last_6mths: "How many times lenders checked the borrower's credit, usually because they asked for credit.",
+    loan_amnt: "How much the borrower asks for.",
+  };
+  const RULE = {
+    annual_inc: "Less income never lowers the risk", fico: "A higher score never raises the risk",
+    inq_last_6mths: "More applications never lower the risk", dti: "More debt never lowers the risk",
+    loan_amnt: "No promised direction: shown as the model sees it",
+  };
+  const fmt = (k, v) => ({ annual_inc: dollars(v), loan_amnt: dollars(v), fico: String(Math.round(v)), inq_last_6mths: String(Math.round(v)), dti: `${v.toFixed(1)}%` }[k]);
+  const short = (k, v) => (k === "annual_inc" || k === "loan_amnt" ? `${Math.round(v / 1000)}k` : k === "dti" ? `${Number(v.toFixed(1))}%` : String(Math.round(v)));
+  const TAG = {
+    inq_last_6mths: (v) => `${Math.round(v)} applications`, annual_inc: (v) => `${Math.round(v / 1000)}k income`,
+    fico: (v) => `score ${Math.round(v)}`, dti: (v) => `${Math.round(v)}% to debts`, loan_amnt: (v) => `${Math.round(v / 1000)}k asked`,
+  };
+  const guaranteed = new Map(demo.variables.map((v) => [v.name, v.direction !== 0]));
+  const verdict = (er) => h("span", { class: `pill ${er >= BAR ? "yes" : "no"}`, "data-verdict": er >= BAR ? "clears" : "below" }, er >= BAR ? "Clears the month's bar" : "Below the month's bar");
+  const real = (k) => x.what_if[k].find((q) => q.value === x.inputs[k]);
+
+  const r0 = real("annual_inc");
+  const top = h("div", { class: "band row", style: { gap: "24px", padding: "18px 24px" } },
+    h("span", { style: { color: "var(--soft)" } }, "The real loan:"),
+    h("span", { class: "big", style: { fontSize: "26px" } }, pct(r0.pd), h("span", { class: "small", style: { color: "var(--soft)", fontFamily: "var(--sans)", fontWeight: 400 } }, " PD")),
+    h("span", { class: "big", style: { fontSize: "26px" } }, pct(r0.lgd, 0), h("span", { class: "small", style: { color: "var(--soft)", fontFamily: "var(--sans)", fontWeight: 400 } }, " LGD")),
+    h("span", { class: "big", style: { fontSize: "26px" } }, pct(r0.expected_return), h("span", { class: "small", style: { color: "var(--soft)", fontFamily: "var(--sans)", fontWeight: 400 } }, " expected return")),
+    verdict(r0.expected_return), h("span", { style: { color: "var(--soft)" } }, `bar ${pct(BAR)}`));
+
+  const rows = [];
+  const readout = (label, key) => {
+    const now = h("div", { class: "big", "data-now": key });
+    const was = h("div", { class: "was", "data-was": key });
+    return { el: h("div", {}, h("div", { class: "label" }, label), now, was), now, was };
+  };
+  const row = (k) => {
+    const steps = x.what_if[k];
+    const own = steps.findIndex((q) => q.value === x.inputs[k]);
+    const n = steps.length - 1;
+    const input = h("input", { type: "range", min: 0, max: n, step: 1, value: own, "aria-label": NAME[k], "data-var": k });
+    const done = h("div", { class: "done" });
+    const knob = h("div", { class: "knob" });
+    const bubble = h("div", { class: "bubble" });
+    const ticks = steps.map((q, i) => h("div", { class: `tick ${i === own ? "real" : ""} ${i === 0 || i === n ? "end" : ""}`, style: { left: `${(i / n) * 100}%` } }, h("span", {}, short(k, q.value))));
+    const slider = h("div", { class: "slider" }, input, h("div", { class: "rail" }), done, ...ticks, bubble, knob);
+    const outs = [readout("Chance of default (PD)", "pd"), readout("Loss if it defaults (LGD)", "lgd"), readout("Expected loss", "expected_loss"), readout("Expected return", "expected_return")];
+    const decision = h("div", { class: "row", style: { gap: "12px" } });
+    const note = h("div", { class: "hand", style: { fontSize: "30px" }, "data-note": "" });
+    const sure = guaranteed.get(k);
+    const el = h("div", { class: "wi-row", "data-row": k },
+      h("div", { class: "stack", style: { gap: "10px" } }, h("div", { class: "wi-name" }, NAME[k]), h("div", { class: `wi-rule ${sure ? "" : "plain"}` }, RULE[k]),
+        h("div", { class: "small muted" }, EXPLAIN[k]), h("span", { class: `tag ${sure ? "" : "plain"}`, style: { alignSelf: "flex-start" } }, sure ? "guaranteed for the chance of default" : "no promise")),
+      h("div", { class: "stack", style: { gap: "18px" } }, slider, h("div", { class: "readouts" }, outs.map((o) => o.el)), decision, note));
+    const show = (i) => {
+      const q = steps[i], r = steps[own], moved = i !== own;
+      const at = `${(i / n) * 100}%`;
+      knob.style.left = at; bubble.style.left = at; done.style.width = at;
+      bubble.textContent = fmt(k, q.value);
+      slider.classList.toggle("moved", moved);
+      el.classList.toggle("moved", moved);
+      const text = { pd: (v) => pct(v), lgd: (v) => pct(v, 0), expected_loss: dollars, expected_return: (v) => pct(v) };
+      const worse = { pd: q.pd > r.pd, lgd: q.lgd > r.lgd, expected_loss: q.expected_loss > r.expected_loss, expected_return: q.expected_return < r.expected_return };
+      for (const o of outs) {
+        const key = o.now.dataset.now;
+        o.now.textContent = text[key](q[key]);
+        o.now.className = `big ${moved && text[key](q[key]) !== text[key](r[key]) ? (worse[key] ? "worse" : "better") : ""}`;
+        o.was.textContent = moved && text[key](q[key]) !== text[key](r[key]) ? `was ${text[key](r[key])}` : "";
+        o.was.className = `was ${worse[key] ? "worse" : "better"}`;
+      }
+      decision.replaceChildren(verdict(q.expected_return), h("span", { class: "against" }, "against the month's bar of ", h("b", {}, pct(BAR))));
+      if (moved) {
+        const was = r.expected_return >= BAR, now = q.expected_return >= BAR;
+        const end = was && !now ? "the system walks away" : now && !was ? "now the system buys" : "same decision";
+        note.textContent = `${TAG[k](q.value)}: default ${pct(r.pd)} to ${pct(q.pd)}, ${end}`;
+      } else note.textContent = "";
+      input.setAttribute("aria-valuetext", fmt(k, q.value));
+    };
+    // One change at a time: moving a slider puts the others back on the real loan.
+    input.addEventListener("input", () => {
+      rows.forEach((o) => { if (o.k !== k) o.reset(); });
+      show(Number(input.value));
+    });
+    show(own);
+    return { k, el, reset: () => { input.value = own; show(own); } };
+  };
+  demo.variables.forEach((v) => rows.push(row(v.name)));
+
+  const key = h("div", { class: "grid3 small muted", style: { padding: "18px 0" } },
+    h("div", {}, h("b", { style: { color: "var(--ink)" } }, "Move a slider: "), `the models of ${month(x.listed)} answer again. Chance of default, loss if it defaults, expected loss in dollars and expected return update, and the decision with them.`),
+    h("div", {}, h("b", { style: { color: "var(--ink)" } }, "The bar: "), "the lowest expected return the system would buy that month. Above it the loan is a candidate, below it the system lets it go."),
+    h("div", {}, h("b", { style: { color: "var(--ink)" } }, "The green line under each name: "), "the direction the model of the chance of default is built to respect. Try it: that number always moves that way."));
+
+  return [
+    h("div", { class: "row", style: { justifyContent: "space-between", alignItems: "flex-end", gap: "24px" } },
+      h("div", {}, h("div", { class: "crumb" }, h("a", { href: `loan.html?id=${x.id}` }, `Loan ${x.id}`), " / Try it yourself"),
+        h("h1", {}, "What if the borrower were different?"),
+        h("p", { class: "sub" }, `Change one thing about this real loan and see what the models of ${month(x.listed)} would have said. Nothing else moves.`)),
+      h("div", { class: "grade-chip" }, h("div", { class: "letter" }, x.loan.sub_grade), h("div", { class: "what" }, h("b", {}, `Grade stays ${x.loan.sub_grade}`), h("br"), "the grade rule does not move"))),
+    top,
+    h("div", { class: "card", style: { padding: "8px 28px", overflow: "hidden" } }, key, rows.map((o) => o.el)),
+    h("p", { class: "small muted" }, "The page holds the answers of the real system for each step of each slider: the values in between are not computed. On request, the live system answers any value and several changes at once."),
+    site.cta(about),
+  ];
+});

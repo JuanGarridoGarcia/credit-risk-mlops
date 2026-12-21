@@ -63,7 +63,8 @@ Status of every step of the playbook. Updated in every pull request.
 | | The result | Pending | A small pull request after the golden photo | the workflow `business-value` once, `reports/business_value/result.json` and the README block |
 | F8 Public demo | 8.1 Story, screens, costs and security | Done | (design, outside the repository) | D-246: a layered story, a static page on GitHub Pages at no cost, the full system in AWS on request with a call to action, everything in English, no free text |
 | | 8.2 The API of the demo and its file | Done | #93 | D-241 to D-245; E-135; read-only demo endpoints (`api/demo.py`), the models of each loan's month beside the champion, five values to change; the file of the static demo made by the real system on the photo in the workflow `demo-file` (`simulator/demo_file.py`); tests T69 |
-| | 8.3 The interface: the page of one loan | In review | PR after #93 | D-247: the system against the grade on each loan, with the bar of the month and why each bought or skipped it, from the purchases of the measurement; tests T69.16 to T69.18 |
+| | 8.3 The interface: the page of one loan | Done | #94 | D-247: the system against the grade on each loan, with the bar of the month and why each bought or skipped it, from the purchases of the measurement; tests T69.16 to T69.18 |
+| | 8.3 The demo site | In review | PR after #94 | D-248 to D-252; E-136 to E-142; five pages in `web/` (plain HTML, CSS and JavaScript, no build, nothing from other sites), the official files in `web/data/`; the workflow `site`; tests T70 |
 
 ---
 
@@ -1417,3 +1418,26 @@ Only the file and its log leave the runner. It goes into the repository in a pul
 
 **On the real data, before the pull request.** The export ran locally on the photo of the second rehearsal (commit 44330f7, the data of the official measurement), with its MLflow and the API served as in the workflow: the ladder gave back `result.json` exactly, every curve kept its direction, and the file read back was equal to the live API.
 
+### Step 8.3 The demo site
+
+The public face of the system ([D-248](decisions.md#d-248) to [D-252](decisions.md#d-252)): five static pages in `web/`, which step 8.4 publishes on GitHub Pages as they are.
+
+```
+web/
+  index.html, loans.html, loan.html, try.html, how.html   pages: a shell; the script draws them
+  assets/site.css                                         look of D-249, motion only without "reduced motion"
+  assets/js/common.js                                     data, formats, frame of every page, motion
+  assets/js/<page>.js                                     one script per page
+  assets/fonts/                                           Fraunces, Inter, Caveat (SIL OFL), with licences
+  data/loans.json                                         the file of the workflow demo-file (hash in site.json)
+  data/result.json                                        copy of reports/business_value/result.json
+  data/site.json                                          contact, example loan, counts, hash and run of loans.json
+```
+
+Each page loads the three data files, draws itself and then marks `body[data-ready]`. No number of the result is written in the code (T70.2): the pages format what the files say. "Try it yourself" reads the answers stored for each step of each slider; it computes nothing, and one slider moves at a time because the file holds the answers to single changes.
+
+To see the site locally: `python -m http.server -d web 8000`, then open `http://localhost:8000`.
+
+**Tests.** `make test-web` serves `web/` with a static server of Python and opens it in Chromium (`tests/web/`, marker `web`; locally, `CHROMIUM_EXECUTABLE` can point at a copy of Chromium). The pages of the 300 loans and the 14,884 steps of the sliders are compared with the file one by one (T70.4, T70.5); axe-core checks accessibility (T70.8); every page is checked at 390 and 1280 pixels (T70.9). The guards over the files of the site run with the unit tests (T70.6, T70.7, T70.11). The workflow `site` runs the browser tests when the site, its tests or the dependencies change (about 4 minutes).
+
+**A new export of the data.** When the workflow `demo-file` exports again, its file replaces `web/data/loans.json`, and its hash and run change in `site.json` and in [D-251](decisions.md#d-251); T70.11 fails until all three agree.

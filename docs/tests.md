@@ -156,7 +156,8 @@ Changing what an approved test checks needs Juan's approval again. B6 fails if a
 | T67 The workflow of the single measurement | F7b, pull request 3 | 4 | 2026-12-10 | [decisions.md, D-315](decisions.md#d-315) |
 | T68 The fingerprint of the decisions | F7b, pull request 4 | 4 | 2026-12-12 | [decisions.md, D-316](decisions.md#d-316) |
 | T69 The public demo: its API and its file | F8, step 8.2 (T69.16 to T69.18 from step 8.3) | 18 | 2026-12-20 | [decisions.md, D-241 to D-245, D-247](decisions.md#d-241) |
-| **Total** | | **382** | | |
+| T70 The demo site | F8, step 8.3 | 11 | 2026-12-21 | [decisions.md, D-248 to D-252](decisions.md#d-248) |
+| **Total** | | **393** | | |
 
 ## B Foundations
 
@@ -1004,6 +1005,24 @@ F8, step 8.2 ([D-241](decisions.md#d-241) to [D-245](decisions.md#d-245)). The r
 | T69.17 | The grade's chance of default and loss come from the grade baseline of the month's rule (loaded from MLflow by its version) on the listing as delivered, and with the same formula give back the grade's stored score; within a rule only the letter and the term move them; a stored score off the API or off the baseline stops the export | `tests/integration/test_clock.py::test_the_demo_file_is_made_by_the_system_with_the_labels_of_the_measurement` | Integration and workflow | CI (job `integration`); workflow `demo-file` |
 | T69.18 | Why an investor bought or skipped: on a made-up month with K = 3 and five loans at the bar or above (one exactly at it), the first three in id order are bought and the other two are "budget spent"; below the bar or with no score is "below the bar"; exactly the purchases of `value.buy_by_threshold`, which the reasons call (not a copy); every reason is a field the file may hold | `tests/unit/test_demo_file.py::test_each_investor_says_why_it_bought_or_skipped` | Unit | CI, image |
 
+## T70 The demo site
+
+F8, step 8.3 ([D-248](decisions.md#d-248) to [D-252](decisions.md#d-252)). The five pages of `web/`, served as they will be published, with the official files of `web/data/`, opened in Chromium. The tests compare what a visitor sees with the files, for every loan and every step of every slider. `make test-web` runs the browser tests; the guards T70.6, T70.7 and T70.11 are unit tests.
+
+| ID | What it checks | Functions | Kind | Runs in |
+|---|---|---|---|---|
+| T70.1 | Every page opens and draws itself with no error of JavaScript, no failed request, and no request to any other site (fonts and icon served by the site) | `tests/web/test_site.py::test_every_page_opens_clean_and_asks_only_its_own_site` | Browser | Workflow `site` |
+| T70.2 | The first page and "How it works" show exactly what `result.json` says: the two yearly returns, the dollars on 100,000 $, the months won, the difference and its interval, the window, the loans listed, the notes bought by each and the budget of the first month. Guard: none of these numbers is written in the code of the site, in any form | `tests/web/test_site.py::test_the_headline_numbers_are_read_from_the_result` | Browser | Workflow `site` |
+| T70.3 | The map has one drawn dot per loan of the file (300), with the colour of its verdict (one colour each), bigger exactly when the system bought, linking to its loan; one card per loan, with its verdict; each filter shows exactly its loans, all of them after "Show more"; a card opens its loan; the shares of Fig. 2 are the file's | `tests/web/test_site.py::test_the_map_and_the_cards_show_every_loan_as_the_file_says` | Browser | Workflow `site` |
+| T70.4 | The page of every one of the 300 loans says what the file says: chance of default, loss, expected loss and expected return of the system; the bar, decision, verdict and reason of the system and of the grade; the outcome and the real return. The grade is always on show; today's champion is a note that warns exactly when the loan was in its training data | `tests/web/test_site.py::test_the_page_of_every_loan_says_what_the_file_says` | Browser | Workflow `site` |
+| T70.5 | "Try it yourself" on the 300 loans, the five sliders and every step (14,884 answers): each step shows the stored chance of default, loss, expected loss and expected return, "was" with the real loan's value when it differs, the decision "expected return at the bar or above", the month's bar, and a hand note that ends as it should; moving one slider puts the others back. The real loan's step is the page of the loan's answer, and its decision the measurement's | `tests/web/test_site.py::test_every_step_of_every_slider_shows_the_answer_of_the_system` | Browser | Workflow `site` |
+| T70.6 | Privacy, guard: the site holds exactly a closed list of files; no data file has a field of free text (the list of the export, `demo_file.FREE_TEXT`); the only words of a loan are codes of categorical features; no script reads a field of free text | `tests/unit/test_web.py::test_the_site_publishes_only_its_closed_list_and_never_free_text` | Unit | CI, image |
+| T70.7 | The words, guard: no id of the repository, no long dash and no first person (only "Contact me") in the text of the pages and the strings of the scripts; the counts of decisions, errors and tests on the first page are those of `decisions.md`, `errors.md` and the total of this catalogue | `tests/unit/test_web.py::test_the_words_of_the_site_follow_its_rules` | Unit | CI, image |
+| T70.8 | Accessibility: axe-core finds nothing serious or critical on any page, nor on the pages of one loan of every kind with a slider moved; the sliders move one step with the arrow keys; with "reduced motion" nothing is animated and every part is drawn, and with motion every part has appeared once scrolled | `tests/web/test_site.py::test_every_page_is_accessible`, `tests/web/test_site.py::test_every_kind_of_loan_is_accessible`, `tests/web/test_site.py::test_the_sliders_move_with_the_keyboard`, `tests/web/test_site.py::test_without_motion_nothing_moves_and_with_motion_everything_appears` | Browser | Workflow `site` |
+| T70.9 | On a phone (390 pixels) and a laptop (1280), no page is wider than the screen and no text is cut by its box | `tests/web/test_site.py::test_every_page_fits_a_phone_and_a_laptop` | Browser | Workflow `site` |
+| T70.10 | Every link of every page leads to a file of the site (anchors that exist, loans that are in the demo) and opens; the only link off the site is the contact, in every page, written once in `site.json` | `tests/web/test_site.py::test_every_link_leads_somewhere_and_the_contact_is_one` | Browser | Workflow `site` |
+| T70.11 | The data is the official file: the hash of `loans.json` is the one in `site.json` and in the decisions, with the run of the workflow that made it; `result.json` is byte for byte the one in `reports/`, and the demo file was made with it | `tests/unit/test_web.py::test_the_data_of_the_site_is_the_official_file` | Unit | CI, image |
+
 ## Change history
 
 | Date | Test | Change | Why |
@@ -1128,3 +1147,4 @@ F8, step 8.2 ([D-241](decisions.md#d-241) to [D-245](decisions.md#d-245)). The r
 | 2026-12-20 | T39.3, T67.2 | Changed for the workflow of the demo file (step 8.2): T39.3 lets its job `export` ask for a token for AWS, with `contents: read` and `id-token: write`; T67.2 lets `business-value.yml` and `demo-file.yml` name a role, and checks that both name the read-only one | [D-245](decisions.md#d-245). Approved by Juan |
 | 2026-12-21 | T69.16, T69.17, T69.18 | New: the system against the grade on each loan of the demo, with the bar of the month and a reason. All three fail on the code before the change | Step 8.3, the page of one loan; [D-247](decisions.md#d-247). Approved by Juan |
 | 2026-12-21 | T69.13 | Changed: its made-up loans hold the two rivals, so the closed list of fields is checked with them. What it checks is unchanged | [D-247](decisions.md#d-247). Approved by Juan |
+| 2026-12-21 | T70.1 to T70.11 | Written (step 8.3). They found E-139 to E-142 before the pull request | Approved by Juan |

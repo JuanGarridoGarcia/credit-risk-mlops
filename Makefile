@@ -31,7 +31,7 @@ TFLINT := $(TF_RUN) -e TFLINT_PLUGIN_DIR=/infra/.tflint.d/plugins -e GITHUB_TOKE
 # Loads .env into the environment of a recipe line (the Python settings read it from there).
 LOAD_ENV := set -a && . ./.env && set +a
 
-.PHONY: help install lint format test build test-image up down test-integration test-e2e test-reproducibility infra-check infra-drift aws-check aws-data aws-system-apply aws-system-outputs aws-system-destroy clean audit check data synthetic publish test-data migrate ingest snapshot diff-cover coverage notebooks train advance replay rollback exam exam-level exam-level-report calibrate features business-value scan
+.PHONY: help install lint format test build test-image up down test-integration test-e2e test-web test-reproducibility infra-check infra-drift aws-check aws-data aws-system-apply aws-system-outputs aws-system-destroy clean audit check data synthetic publish test-data migrate ingest snapshot diff-cover coverage notebooks train advance replay rollback exam exam-level exam-level-report calibrate features business-value scan
 
 help: ## List the available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -152,6 +152,9 @@ test-integration: up ## Tests that need Docker (run 'make build' first), destruc
 test-e2e: ## End to end (T38.3): WIPES the compose volumes, then runs the README's block marked e2e on the made-up world and checks what the system left (D-176)
 	docker compose down -v
 	$(UV) pytest -m e2e -s
+
+test-web: ## The demo site (web/) in a real browser, on its official data files (T70, D-252); no Docker
+	$(UV) pytest -m web
 
 infra-check: ## Infrastructure without AWS (T39.1, T39.2, T42, T45.1): format, then in every stack validate, tflint and terraform test with a simulated provider, and Trivy on all (HIGH and CRITICAL block)
 	$(TERRAFORM) fmt -check -recursive -diff /infra
