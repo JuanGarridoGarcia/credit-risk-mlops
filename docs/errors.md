@@ -143,6 +143,13 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-133](#e-133) | 2026-12-20 | F7c | In AWS the pages of runs and models of MLflow failed: MLflow refused the browser's searches from the address of CloudFront | Major |
 | [E-134](#e-134) | 2026-12-20 | F8 | The images of main were not published after #90 and #91: Trivy found new vulnerabilities, and the gate blocked unseen | Major |
 | [E-135](#e-135) | 2026-12-20 | F8 | The first file of the demo on real data was refused by its own closed list of fields: the key `model` was missing | Minor |
+| [E-136](#e-136) | 2026-12-21 | F8 | The map of the loans drew no dots: its links were made as HTML inside the SVG | Minor |
+| [E-137](#e-137) | 2026-12-21 | F8 | The filters of the loans hid nothing: a rule of layout overrode `hidden` | Minor |
+| [E-138](#e-138) | 2026-12-21 | F8 | The key of a figure of "How it works" was missing: lists inside lists were not drawn | Minor |
+| [E-139](#e-139) | 2026-12-21 | F8 | Accessibility: white text on sage and on red had too little contrast, and the map hid its links from screen readers | Minor |
+| [E-140](#e-140) | 2026-12-21 | F8 | On a phone two labels of the time lines went past the screen or were cut | Minor |
+| [E-141](#e-141) | 2026-12-21 | F8 | Every page asked for an icon that did not exist | Minor |
+| [E-142](#e-142) | 2026-12-21 | F8 | The page of a loan could show two expected returns for the system: the API's answer and the measurement's rounded score | Minor |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1507,6 +1514,76 @@ Date: 2026-12-20 · Step: F8 (8.2, before the pull request) · Severity: minor (
 - **Cause**: the closed list of keys of the file (T69.13) was written by hand and lacked `model`, the key of the model investor in the summary of `result.json` that the page shows (it had `grade` only because a loan also has a grade).
 - **Fix**: `model` added to the list. The unit test of a full file (T69.14) builds the same summary, so it would have caught it too; it was written in the same hour.
 - **Prevention**: the check worked as meant: an unexpected key stops the export instead of reaching a public page. The export always runs on real data before its pull request.
+
+<a id="e-136"></a>
+### E-136 The map of the loans drew no dots: its links were made as HTML inside the SVG
+
+Date: 2026-12-21 · Step: F8 (8.3, before the pull request) · Severity: minor (nothing was published)
+
+- **Symptom**: on the first screenshot of the page of the loans, the map had its axes and no dot.
+- **Cause**: each dot is a link to its loan; the helper that builds elements made the link `<a>` in the namespace of HTML, and an SVG does not draw what is inside an HTML element.
+- **Fix**: the helper makes an element of SVG for a tag written `svg:a`.
+- **Prevention**: T70.3 checks that the map has one drawn dot per loan, with its colour, size and link.
+
+<a id="e-137"></a>
+### E-137 The filters of the loans hid nothing: a rule of layout overrode `hidden`
+
+Date: 2026-12-21 · Step: F8 (8.3, before the pull request) · Severity: minor (nothing was published)
+
+- **Symptom**: pressing a filter changed the count shown, but every card stayed on the page.
+- **Cause**: the cards are hidden with the attribute `hidden`, and the rule `display: flex` of a card weighs more than the browser's own rule for `hidden`.
+- **Fix**: one rule of the site, `[hidden] { display: none !important; }`.
+- **Prevention**: T70.3 counts the cards a visitor sees for each filter, after showing them all.
+
+<a id="e-138"></a>
+### E-138 The key of a figure of "How it works" was missing: lists inside lists were not drawn
+
+Date: 2026-12-21 · Step: F8 (8.3, before the pull request) · Severity: minor (nothing was published)
+
+- **Symptom**: on a screenshot, the key of the figure "Buy as they come" was empty.
+- **Cause**: the key was a list of lists of elements; the helper flattened the children only one level, and wrote the inner lists as text.
+- **Fix**: the helper flattens the children at any depth, for every page.
+- **Prevention**: found on the screenshots taken at each page; the change in the helper removes the cause for all pages.
+
+<a id="e-139"></a>
+### E-139 Accessibility: white text on sage and on red had too little contrast, and the map hid its links from screen readers
+
+Date: 2026-12-21 · Step: F8 (8.3, before the pull request) · Severity: minor (nothing was published)
+
+- **Symptom**: the first run of T70.8 (axe-core) found serious faults on three pages: white on the sage of the grade (1.9:1), white on the red of a bad buy (4.0:1), red on the light pink of the table of the fair comparison, and a map of role `img` that held links.
+- **Cause**: the colours were chosen by eye on the design canvas; nothing measured them. A drawing of role `img` tells screen readers it holds nothing to use, but its dots are links.
+- **Fix**: dark ink on sage; the red is #bf4526 (5.1:1 on white); the map is a `group` with a label.
+- **Prevention**: T70.8 runs axe-core on every page and on one loan of every kind (its colours change with the decisions), with a slider moved.
+
+<a id="e-140"></a>
+### E-140 On a phone two labels of the time lines went past the screen or were cut
+
+Date: 2026-12-21 · Step: F8 (8.3, before the pull request) · Severity: minor (nothing was published)
+
+- **Symptom**: at 390 pixels the first page was 429 pixels wide (the label of the clean test), and in "How it works" the label "to 2018" was cut.
+- **Cause**: labels on one line, placed for the width of a laptop.
+- **Fix**: the label of the test ends where the test ends; short labels and less padding on phones.
+- **Prevention**: T70.9 opens every page at 390 and 1280 pixels and fails on a page wider than the screen or a text cut by its box.
+
+<a id="e-141"></a>
+### E-141 Every page asked for an icon that did not exist
+
+Date: 2026-12-21 · Step: F8 (8.3, before the pull request) · Severity: minor (nothing was published)
+
+- **Symptom**: the first run of T70.1 found a request answered 404 on every page.
+- **Cause**: with no icon named, the browser asks for `/favicon.ico`.
+- **Fix**: a small icon of the site, `assets/favicon.svg`, named in every page.
+- **Prevention**: T70.1 fails on any failed request.
+
+<a id="e-142"></a>
+### E-142 The page of a loan could show two expected returns for the system: the API's answer and the measurement's rounded score
+
+Date: 2026-12-21 · Step: F8 (8.3, before the pull request) · Severity: minor (nothing was published)
+
+- **Symptom**: writing T70.4, 2 of the 300 loans showed one expected return in "Judged" and another, one tenth of a point away, beside the system's bar.
+- **Cause**: the first comes from the API, the second from the measurement, which rounds scores to five decimals (E-206); rounding to one decimal for the page can fall on either side.
+- **Fix**: the page shows the API's answer everywhere. No decision changes: the closest loan to its bar is 0.0002 away, and the rounding moves at most 0.000005.
+- **Prevention**: T70.4 compares every number of every loan with the file; T70.5 checks that the decision shown for the real loan is the measurement's.
 
 <a id="e-200"></a>
 ### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it

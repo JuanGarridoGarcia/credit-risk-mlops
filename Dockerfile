@@ -134,6 +134,10 @@ COPY reports/business_value ./reports/business_value
 COPY infra ./infra
 # This file, read by T37.2 to hold the uv image on the one version of uv (E-117).
 COPY Dockerfile ./
+# The demo site and the logs of decisions and errors, read by T70.6, T70.7 and T70.11
+# (D-251); never shipped.
+COPY web ./web
+COPY docs/decisions.md docs/errors.md ./docs/
 # Prefect writes its settings folder at import; the test user has no home (E-041).
 ENV MPLCONFIGDIR=/tmp/matplotlib \
     PREFECT_HOME=/tmp/prefect

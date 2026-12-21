@@ -255,6 +255,11 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-245](#d-245) | 2026-12-20 | F8 | The file of the demo is made by the real system, on the photo, in a workflow of GitHub | Active |
 | [D-246](#d-246) | 2026-12-20 | F8 | The public demo: a layered story, a static page at no cost, the full system on request | Active |
 | [D-247](#d-247) | 2026-12-21 | F8 | Each loan of the demo shows the system against the grade: their expected return, the bar of the month and why each bought or skipped it | Active |
+| [D-248](#d-248) | 2026-12-21 | F8 | The demo site is plain HTML, CSS and JavaScript, with no build step and nothing asked of other sites | Active |
+| [D-249](#d-249) | 2026-12-21 | F8 | The look and the voice of the demo site: a notebook with hand notes, told in the third person | Active |
+| [D-250](#d-250) | 2026-12-21 | F8 | What each page of the demo site shows | Active |
+| [D-251](#d-251) | 2026-12-21 | F8 | The site publishes copies of the official files, checked by their hash, and a closed list of files | Active |
+| [D-252](#d-252) | 2026-12-21 | F8 | The tests of the site in a browser run in a workflow of their own | Active |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -2961,6 +2966,65 @@ Date: 2026-12-21 · Step: F8 (8.3) · Status: Active (extends D-244)
 - **Alternatives considered**: a general section only (the reason of each loan stays unexplained); the numbers only (without the common rules they do not show that the comparison is fair); three columns with the champion (its bar in 2015 would need whole months scored again, and it learnt from the loans).
 - **Why**: chosen by Juan. A reader sees who got each loan right, and every number is tied to the official measurement, so it cannot be tuned in favour of the system.
 - **Consequences**: three new tests (T69.16 to T69.18) and T69.13's fixture holds the new fields; the file is exported again by the workflow `demo-file` (0 $).
+
+<a id="d-248"></a>
+### D-248 The demo site is plain HTML, CSS and JavaScript, with no build step and nothing asked of other sites
+
+Date: 2026-12-21 · Step: F8 (8.3) · Status: Active
+
+- **Context**: the public demo is a static page on GitHub Pages (D-246). It must last years without upkeep, and Juan wanted the story to unfold as the reader scrolls.
+- **Decision**: five pages in `web/` (the first page, the loans, one loan, "Try it yourself", "How it works"), written in plain HTML, CSS and JavaScript, with no framework and no build step. Charts are SVG drawn by the pages' own code. Motion is sober and only decorates: figures appear and hand arrows draw themselves as they enter the screen (IntersectionObserver); with "reduced motion" nothing moves and everything is drawn at once. The fonts (Fraunces, Inter, Caveat, under the SIL Open Font License, licences beside them) are served by the site itself. A page asks nothing of any other site: no CDN, no analytics, no cookies.
+- **Alternatives considered**: React or Svelte with Vite (a build and dependencies to keep up to date); pages generated with Jinja and JavaScript for the sliders (two ways of writing the same page).
+- **Why**: chosen by Juan. Nothing to build or update; no third party learns who visits.
+- **Consequences**: T70.1 fails if a page asks anything of another site; T70.8 checks the pages without motion.
+
+<a id="d-249"></a>
+### D-249 The look and the voice of the demo site: a notebook with hand notes, told in the third person
+
+Date: 2026-12-21 · Step: F8 (8.3) · Status: Active
+
+- **Context**: Juan chose among examples of the same first page in five looks. The first ones "looked made by AI"; the first person ("I built...") read the same way.
+- **Decision**: dark green bands (#0b2b26) alternate with light bands of graph paper (#f4faf7); green and mint for the system, sage for the grade, coral and red for errors and hand notes. Titles and figures in Fraunces, text in Inter, and Caveat only for short hand notes on the figures, as in a notebook (Fig. 1, Fig. 2). The system is the protagonist and the text is narrated: no first person except the call "Contact me", no ids of the repository, no long dashes. The author is named once, with what he did: "Juan Garrido García, data scientist, PhD. Designed the system, made every decision and orchestrated the AI agents that wrote the code." The grade is always on show as the rival to beat. Colours pass the contrast of WCAG AA.
+- **Alternatives considered**: editorial white, all dark, a Swiss "instrument"; mixes of them; the first person.
+- **Why**: chosen by Juan, look by look, on a design canvas.
+- **Consequences**: T70.7 guards the words and T70.8 the contrast; the red became #bf4526 (E-139).
+
+<a id="d-250"></a>
+### D-250 What each page of the demo site shows
+
+Date: 2026-12-21 · Step: F8 (8.3) · Status: Active
+
+- **Context**: each page was chosen among two or three drawn options, with the real data.
+- **Decision**:
+  - **First page**: the question, a time line (seven years learnt, then month by month, the clean test inside), the loop of five steps, Fig. 1 (the system against the grade on the clean test, from `result.json`), Fig. 2 (what happened to all the loans of the test), the counts of decisions, errors and tests, and the call to ask for a live session.
+  - **The loans**: a map of the 300 loans (expected return at the time against real return, coloured by verdict, bigger when the system bought) above cards with filters by verdict.
+  - **One loan**: its journey (listed, judged, decided, outcome), the system against the grade with the bar of the month and why each bought or skipped it (D-247), and today's champion as a note that warns when it trained on the loan.
+  - **Try it yourself**: the five values of D-243 on sliders. Each step shows the answers the system gave (chance of default, loss if it defaults, expected loss, expected return, each with its value on the real loan) and the decision against the month's bar. One change at a time: moving a slider puts the others back, because the file holds the answers to single changes. No curve beside a slider: it would repeat what the slider shows. The four values with a promised direction (D-080) say "guaranteed for the chance of default", because the loss has no such promise.
+  - **How it works**: the monthly loop as a ring; the bar in three pictures (the budget is 10% of last month's loans, the loans of last month ranked by expected return, buying as loans arrive until the money runs out); the table of the fair comparison, where only the estimate of risk differs; why the number can be trusted; what the page is.
+- **Alternatives considered**: a table or cards alone for the loans; a report or a "then and now" for one loan; curves beside the sliders.
+- **Why**: chosen by Juan, page by page.
+
+<a id="d-251"></a>
+### D-251 The site publishes copies of the official files, checked by their hash, and a closed list of files
+
+Date: 2026-12-21 · Step: F8 (8.3) · Status: Active
+
+- **Context**: every number on the site must be the one the system produced, and the site must not publish anything else by mistake.
+- **Decision**: `web/data/` holds three files: `loans.json`, the file of the workflow `demo-file` (run 50773989896, sha256 1801b9dad777d8d81566dcba34b6284b73d2ab6ebae99593d9c29a850ceaab47); `result.json`, a copy of `reports/business_value/result.json`; and `site.json`, the facts that are not results: the contact link (written only there), the loan of the examples, the counts of decisions, errors and tests, and the hash and run of `loans.json`. No result is written in the code of the pages. The site publishes a closed list of files.
+- **Alternatives considered**: fetching the file from the workflow when publishing (a build step, D-248); the numbers written in the pages.
+- **Why**: what a visitor sees can be traced to the system, and an edited file fails a test.
+- **Consequences**: tests T70.2, T70.6, T70.7 and T70.11. A new export changes the file, its hash and run here and in `site.json`. The hooks of pre-commit let `loans.json` pass their limit of 1 MB and never rewrite the data files.
+
+<a id="d-252"></a>
+### D-252 The tests of the site in a browser run in a workflow of their own
+
+Date: 2026-12-21 · Step: F8 (8.3) · Status: Active
+
+- **Context**: the tests T70 open the pages in Chromium, as T32.8 does, but need no Docker.
+- **Decision**: the browser tests live in `tests/web/` (marker `web`, `make test-web`) and run in a workflow of their own, `site.yml`, on every pull request and push to main that changes the site, its tests or the dependencies: the site served by a static server of Python, the official data, Chromium, and axe-core (MPL 2.0, through the development dependency `axe-playwright-python`) for accessibility. The guards that need no browser (T70.6, T70.7, T70.11) are unit tests, run in CI with the others.
+- **Alternatives considered**: a new job of `ci.yml` (it would join the seven checks every pull request waits for, and the images would wait for the site to be published); inside the job `integration` (it waits for Docker and the images).
+- **Why**: a fault of the site is reported on its own and fast, and the images of the system do not depend on it. Step 8.4 publishes the page from the same workflow.
+- **Consequences**: the check is not required by the ruleset of main (a check that runs only when its files change cannot be); T70.6 and T70.11 still stop a change of the data in CI.
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle

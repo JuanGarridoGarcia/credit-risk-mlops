@@ -37,3 +37,7 @@
 !reports/business_value/
 # Read by a unit test (T37.2) in the test stage only (E-117).
 !Dockerfile
+# Read by unit tests (T70.6, T70.7, T70.11) in the test stage only (D-251).
+!web/
+!docs/decisions.md
+!docs/errors.md

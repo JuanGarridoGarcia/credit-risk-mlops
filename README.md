@@ -210,7 +210,7 @@ A demo costs about 0.58 USD an hour from the photo, whose database is larger, an
 | F6 Monitoring | Drift, dashboards, calibrated alerts, triggered retraining | Done |
 | F7 Closing | End to end, AWS with infrastructure as code, the photo of 2014 to 2018, final documentation | Done, but for one check in AWS: a month lived live from the photo, which failed on its first run and is run again after its fixes (E-119) |
 | F7b Business value | Four investors, dollars and annual return, a new buy rule, a single pre-registered measurement | Built; the measurement runs once on the photo |
-| F8 Interface and public demo | A user-facing interface and a public demo | Pending |
+| F8 Interface and public demo | A user-facing interface and a public demo | In progress |
 
 Step by step detail, with the pull requests of each step, in the [tracking sheet](docs/technical.md#1-tracking-sheet).
 

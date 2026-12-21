@@ -36,6 +36,8 @@ dev = [
     "ruff>=0.17",
     # A real browser opens the dashboards (T32.8): only it applies their time as a person sees it (E-131).
     "playwright>=1.66",
+    # axe-core checks each page of the demo site for accessibility problems (T70.8).
+    "axe-playwright-python>=0.1.10",
 ]
 # Exact versions used by notebooks/00_data_audit.ipynb in F0 (decision A6 / D-024).
 # On a conflict: upgrade, re-run the audit and check the numbers do not change.
@@ -125,7 +127,7 @@ disallow_incomplete_defs = false
 # Libraries without type information (F3).
 module = [
     "sklearn.*", "lightgbm.*", "scipy.*", "optuna.*", "mlflow.*", "joblib.*", "shap.*", "yaml.*",
-    "s3fs.*", "boto3.*", "botocore.*", "moto.*",
+    "s3fs.*", "boto3.*", "botocore.*", "moto.*", "axe_playwright_python.*",
 ]
 ignore_missing_imports = true
 
@@ -144,6 +146,7 @@ markers = [
     "data: needs the real Lending Club file in data/raw (not in CI)",
     "e2e: runs the README on an empty system (job e2e, make test-e2e)",
     "reproducibility: runs the README on the real file up to T0 (workflow reproducibility, make test-reproducibility)",
+    "web: opens the demo site (web/) in a real browser (job web, make test-web)",
 ]
 xfail_strict = true
 filterwarnings = [
