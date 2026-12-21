@@ -103,10 +103,10 @@ site.start("Try it yourself", ({ demo, byId, about }) => {
 
   return [
     h("div", { class: "row", style: { justifyContent: "space-between", alignItems: "flex-end", gap: "24px" } },
-      h("div", {}, h("div", { class: "crumb" }, h("a", { href: `loan.html?id=${x.id}` }, `Loan ${x.id}`), " / Try it yourself"),
+      h("div", {},
         h("h1", {}, "What if the borrower were different?"),
         h("p", { class: "sub" }, `Change one thing about this real loan and see what the models of ${month(x.listed)} would have said. Nothing else moves.`)),
-      h("div", { class: "grade-chip" }, h("div", { class: "letter" }, x.loan.sub_grade), h("div", { class: "what" }, h("b", {}, `Grade stays ${x.loan.sub_grade}`), h("br"), "the grade rule does not move"))),
+      h("div", { class: `grade-chip${x.decision.versus_grade !== "same" ? " apart" : ""}`, "data-apart": x.decision.versus_grade !== "same" ? "" : null }, h("div", { class: "letter" }, x.loan.sub_grade), h("div", { class: "what" }, h("b", {}, `Grade stays ${x.loan.sub_grade}`), h("br"), "the grade rule does not move"))),
     top,
     h("div", { class: "card", style: { padding: "8px 28px", overflow: "hidden" } }, key, rows.map((o) => o.el)),
     h("p", { class: "small muted" }, "The page holds the answers of the real system for each step of each slider: the values in between are not computed. On request, the live system answers any value and several changes at once."),

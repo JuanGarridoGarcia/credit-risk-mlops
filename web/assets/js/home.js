@@ -30,8 +30,7 @@ site.start("Home", ({ demo, result, about }) => {
   const hero = h("section", { class: "hero" },
     h("div", { class: "stack", style: { gap: "18px" } },
       h("h1", {}, "A credit system that learned from seven years of loans. ", h("span", { style: { color: "var(--green)" } }, "Then it had to bet on the future.")),
-      h("p", { class: "sub" }, `A credit system that trains, tests and replaces its own models. On its clean test it earned ${pct(sys.annual_return, 2)} a year, against ${pct(grade.annual_return, 2)} for Lending Club's own grades.`),
-      h("div", { class: "row" }, h("a", { class: "button dark", href: "loans.html" }, "See the loans"), h("a", { href: `try.html?id=${about.example}` }, "Try changing a borrower"))),
+      h("p", { class: "sub" }, `A credit system that trains, tests and replaces its own models. On its clean test it earned ${pct(sys.annual_return, 2)} a year, against ${pct(grade.annual_return, 2)} for Lending Club's own grades.`)),
     h("div", { class: "byline card" },
       h("div", { class: "monogram", "aria-hidden": "true" }, "JG"),
       h("div", { class: "small" }, h("b", {}, "Juan Garrido García"), ", data scientist, PhD. Designed the system, made every decision and orchestrated the AI agents that wrote the code.")));
@@ -49,8 +48,9 @@ site.start("Home", ({ demo, result, about }) => {
     // The hand-drawn way back: from under step 5 to step 1 (on a phone the steps stack, and a
     // short arrow points up to them instead).
     h("div", { class: "loop-back" },
-      h("svg", { class: "wide", viewBox: "0 0 1000 104", preserveAspectRatio: "none", "aria-hidden": "true" },
-        h("path", { d: "M900 2 C 906 82, 850 88, 500 88 S 94 82, 100 8", fill: "none", stroke: "var(--red)", "stroke-width": "4", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke", "data-draw": "" })),
+      h("svg", { class: "wide", viewBox: "0 0 1000 104", "aria-hidden": "true" },
+        h("path", { d: "M900 2 C 906 82, 850 88, 500 88 S 94 82, 100 8", fill: "none", stroke: "var(--red)", "stroke-width": "4", "stroke-linecap": "round", "data-draw": "" }),
+        h("path", { d: "M86 26 L100 6 L114 26", fill: "none", stroke: "var(--red)", "stroke-width": "4", "stroke-linecap": "round", "stroke-linejoin": "round" })),
       h("svg", { class: "head", viewBox: "0 0 32 24", "aria-hidden": "true" },
         h("path", { d: "M2 22 L16 4 L30 22", fill: "none", stroke: "var(--red)", "stroke-width": "4", "stroke-linecap": "round", "stroke-linejoin": "round" })),
       h("span", { class: "hand" }, "and back to step 1, every month!")));
@@ -83,7 +83,7 @@ site.start("Home", ({ demo, result, about }) => {
       h("div", { class: "grid4" }, Object.keys(site.LABELS).map((k) => h("div", { class: "share", style: { background: tone[k][0], color: tone[k][1] } },
         h("div", { class: "v" }, pct(shares[k])), h("div", { class: "small" }, `${site.LABELS[k].short.toLowerCase()}: ${site.LABELS[k].key}`)))),
       h("figcaption", {}, h("b", {}, "Fig. 2. "), `What happened to all ${count(demo.sample.population)} loans listed in those ${head.months} months.`)),
-    h("div", {}, h("div", { class: "hand dark", style: { fontSize: "34px" } }, `${pct(shares.missed_opportunity, 0)} missed is not a failure`),
+    h("div", {}, h("div", { class: "hand", style: { fontSize: "34px" } }, `${pct(shares.missed_opportunity, 0)} missed is not a failure`),
       h("p", { class: "small muted" }, `The budget buys about 1 loan in ${Math.round(1 / bought)}. Most good loans are left on the table by design; what matters is what it picks.`)));
 
   // The one place where the author speaks, signed with his name.
@@ -94,9 +94,8 @@ site.start("Home", ({ demo, result, about }) => {
   ];
   const signed = h("section", { class: "band stack signed", "data-author": "", "data-reveal": "" },
     h("h2", {}, "I made the decisions. AI agents wrote the code. Nothing taken on trust."),
-    h("p", { style: { color: "var(--soft)" } }, "I designed this system and made every call, from what to measure to which test proves it, and wrote each one down with its reason. AI agents wrote the code under my rules: no test without my approval, no change without my review. Every bug found became a test, so it cannot come back. Rebuilt from scratch, the system gives the same numbers, to the last digit."),
-    h("div", { class: "grid3" }, pillars.map(([t, s]) => h("div", {}, h("div", { class: "hand light", style: { fontSize: "32px" } }, t), h("p", {}, s)))),
-    h("div", { class: "hand light sign-off" }, "Juan Garrido García"));
+    h("p", { style: { color: "var(--soft)" } }, "I designed this system and made every call, from what to measure to which test proves it, and wrote each one down with its reason. AI agents wrote the code under my rules: no test without my approval, no change without my review. Every error was written down with its cause and its fix. Rebuilt from scratch, the system gives the same numbers, to the last digit."),
+    h("div", { class: "grid3" }, pillars.map(([t, s]) => h("div", {}, h("div", { class: "hand light", style: { fontSize: "32px" } }, t), h("p", {}, s)))));
 
   return [hero, timeline, loop, fig1, fig2, signed, site.cta(about), site.next(about, 1)];
 });

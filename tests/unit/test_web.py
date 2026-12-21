@@ -40,8 +40,8 @@ AUTHOR = frozenset(
         "I made the decisions. AI agents wrote the code. Nothing taken on trust.",
         "I designed this system and made every call, from what to measure to which test proves"
         " it, and wrote each one down with its reason. AI agents wrote the code under my rules:"
-        " no test without my approval, no change without my review. Every bug found became a"
-        " test, so it cannot come back. Rebuilt from scratch, the system gives the same"
+        " no test without my approval, no change without my review. Every error was written"
+        " down with its cause and its fix. Rebuilt from scratch, the system gives the same"
         " numbers, to the last digit.",
         "I decide",
     }

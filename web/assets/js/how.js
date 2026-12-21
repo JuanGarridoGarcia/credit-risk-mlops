@@ -99,7 +99,7 @@ site.start("How it works", ({ demo, result, about }) => {
 
   const card = (q, wide, ...body) => h("section", { class: `card stack ${wide ? "span2" : ""}`, style: { padding: "26px" }, "data-reveal": "" }, h("h2", { class: "q" }, q), ...body);
   return [
-    h("div", {}, h("div", { class: "crumb" }, "How it works"), h("h1", {}, "How it works"), h("p", { class: "sub" }, "The questions a careful reader asks, answered with the numbers of the system.")),
+    h("div", {}, h("h1", {}, "How it works"), h("p", { class: "sub" }, "The questions a careful reader asks, answered with the numbers of the system.")),
     h("div", { class: "grid2" },
       card("What does the system do each month?", true, h("div", { class: "loop" }, loop(),
         h("div", {}, LOOP.map(([t, s], i) => h("div", { class: "loop-step" }, h("span", { class: "n" }, i + 1), h("div", {}, h("div", { style: { fontWeight: 600 } }, t), h("div", { class: "small muted" }, s))))))),
