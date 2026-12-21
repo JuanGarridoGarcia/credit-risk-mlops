@@ -220,6 +220,11 @@ AWS_JOBS = {
     # Read-only role (D-245, T67.2): reads the photo to make the file of the public demo.
     ("demo-file.yml", "export"): {"contents": "read", "id-token": "write"},
 }  # fmt: skip
+#: The only job outside AWS that asks for a token: GitHub Pages takes it to publish the demo
+#: site (D-253). It reaches no role of AWS.
+PAGES_JOBS = {
+    ("site.yml", "deploy"): {"contents": "read", "pages": "write", "id-token": "write"},
+}
 
 
 # T39.3
@@ -230,12 +235,20 @@ def test_only_the_drift_check_and_the_workflows_of_the_system_ask_for_a_token_fo
         assert "id-token" not in workflow.get("permissions", {}), path.name
         for job_name, job in workflow["jobs"].items():
             permissions = job.get("permissions", {})
-            if (path.name, job_name) in AWS_JOBS:
-                assert permissions == AWS_JOBS[(path.name, job_name)], (path.name, job_name)
+            if (path.name, job_name) in AWS_JOBS | PAGES_JOBS:
+                expected = (AWS_JOBS | PAGES_JOBS)[(path.name, job_name)]
+                assert permissions == expected, (path.name, job_name)
                 found.add((path.name, job_name))
             else:
                 assert "id-token" not in permissions, (path.name, job_name)
-    assert found == set(AWS_JOBS)
+    assert found == set(AWS_JOBS) | set(PAGES_JOBS)
+    # The job of Pages: only main, never a pull request, and nothing of AWS in it.
+    for name, job_name in PAGES_JOBS:
+        job = _load(name)["jobs"][job_name]
+        assert job["if"] == "github.event_name != 'pull_request' && github.ref == 'refs/heads/main'"
+        text = yaml.safe_dump(job)
+        for word in ("aws", "AWS_ROLE", "role-to-assume"):
+            assert word not in text, (name, job_name, word)
     # Those of the system never run for a pull request, and only from main.
     for name, job_name in AWS_JOBS:
         if name == "infra-drift.yml":

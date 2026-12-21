@@ -10,6 +10,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from credit_risk.features import CATEGORICAL
 from credit_risk.simulator.demo_file import FREE_TEXT
 
@@ -146,3 +148,34 @@ def test_the_data_of_the_site_is_the_official_file() -> None:
         "investors": {name: result["investors"][name] for name in ("model", "grade")}
     }
     assert demo["window"] == result["window"]
+
+
+#: The actions that publish the site, pinned by commit (D-253).
+PAGES_ACTIONS = ("actions/checkout", "actions/configure-pages", "actions/upload-pages-artifact",
+                 "actions/deploy-pages")  # fmt: skip
+
+
+# T70.12
+def test_the_site_is_published_only_from_main_after_its_browser_tests() -> None:
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "site.yml").read_text())
+    deploy = workflow["jobs"]["deploy"]
+    # Only after the browser tests of the same run, only on main.
+    assert deploy["needs"] == "browser"
+    assert workflow["jobs"]["browser"]["steps"][-1]["run"] == "make test-web"
+    assert deploy["if"] == "github.event_name != 'pull_request' && github.ref == 'refs/heads/main'"
+    assert deploy["environment"]["name"] == "github-pages"
+    # Only the actions of Pages, and what they publish is exactly web/.
+    uses = [step["uses"].split("@")[0] for step in deploy["steps"] if "uses" in step]
+    assert uses == list(PAGES_ACTIONS)
+    upload = next(s for s in deploy["steps"] if s.get("uses", "").startswith(PAGES_ACTIONS[2]))
+    assert upload["with"] == {"path": "web"}
+    # Once published, the live site must serve the official data file.
+    check = deploy["steps"][-1]
+    assert check["env"]["PAGE_URL"] == "${{ steps.deployment.outputs.page_url }}"
+    assert "jq -r .loans_file.sha256 web/data/site.json" in check["run"]
+    assert '/data/loans.json" | sha256sum' in check["run"]
+    assert check["run"].rstrip().endswith("exit 1")
+    # The site is published whenever it changes on main.
+    push = workflow[True]["push"]  # YAML reads the key "on" as true
+    assert "web/**" in push["paths"]
+    assert push["branches"] == ["main"]

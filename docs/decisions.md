@@ -260,6 +260,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-250](#d-250) | 2026-12-21 | F8 | What each page of the demo site shows | Active |
 | [D-251](#d-251) | 2026-12-21 | F8 | The site publishes copies of the official files, checked by their hash, and a closed list of files | Active |
 | [D-252](#d-252) | 2026-12-21 | F8 | The tests of the site in a browser run in a workflow of their own | Active |
+| [D-253](#d-253) | 2026-12-21 | F8 | The demo site is published on GitHub Pages by its own workflow, only after its browser tests | Active |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -3025,6 +3026,17 @@ Date: 2026-12-21 · Step: F8 (8.3) · Status: Active
 - **Alternatives considered**: a new job of `ci.yml` (it would join the seven checks every pull request waits for, and the images would wait for the site to be published); inside the job `integration` (it waits for Docker and the images).
 - **Why**: a fault of the site is reported on its own and fast, and the images of the system do not depend on it. Step 8.4 publishes the page from the same workflow.
 - **Consequences**: the check is not required by the ruleset of main (a check that runs only when its files change cannot be); T70.6 and T70.11 still stop a change of the data in CI.
+
+<a id="d-253"></a>
+### D-253 The demo site is published on GitHub Pages by its own workflow, only after its browser tests
+
+Date: 2026-12-21 · Step: F8 (8.4) · Status: Active
+
+- **Context**: the public demo is a static page at no cost (D-246). On a free account GitHub Pages serves only public repositories; Juan made the repository public. Pages serves a branch only from its root or from `docs/`, not from `web/`.
+- **Decision**: the workflow `site` gains a job `deploy`. On main, once the browser tests of the same run pass, it publishes exactly `web/` with the official actions of Pages (`configure-pages`, `upload-pages-artifact`, `deploy-pages`, pinned by commit), and then downloads `data/loans.json` from the live site and fails unless its hash is the one in `site.json`. The job asks for the token GitHub Pages needs (`pages: write`, `id-token: write`); no role of AWS trusts it. The source of Pages is set once by the owner in the settings of the repository: "GitHub Actions".
+- **Alternatives considered**: a job that pushes the site to a branch `gh-pages` (it needs write access to the repository, and a branch of copies); moving the site to `docs/` (mixed with the documents, and published with no test).
+- **Why**: chosen by Juan. Only a tested site goes live, with the least access, and the live data is checked against the official file.
+- **Consequences**: T39.3 allows this one token outside AWS; T70.12 guards the job. The address is https://juangarridogarcia.github.io/credit-risk-mlops/.
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle

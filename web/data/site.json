@@ -2,9 +2,9 @@
   "contact": "https://www.linkedin.com/in/juan-garrido-garc%C3%ADa-phd/",
   "example": 40198337,
   "counts": {
-    "decisions": 273,
+    "decisions": 274,
     "errors": 150,
-    "tests": 393
+    "tests": 394
   },
   "loans_file": {
     "sha256": "1801b9dad777d8d81566dcba34b6284b73d2ab6ebae99593d9c29a850ceaab47",
