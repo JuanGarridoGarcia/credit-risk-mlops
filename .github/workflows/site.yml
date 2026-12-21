@@ -1,6 +1,8 @@
 # The demo site (step 8.3, D-252): its pages opened in a real browser, on the official data
 # files, whenever the site, its tests or the dependencies change. The guards that need no
 # browser (T70.6, T70.7, T70.11) run with the unit tests in CI.
+# Step 8.4 (D-253): on main, once the browser tests pass, the same run publishes web/ on
+# GitHub Pages and checks that the live site serves the official data file (T70.12).
 # Actions are pinned by commit hash with the version in a comment (decision A12).
 
 name: Site
@@ -27,6 +29,7 @@ on:
 permissions:
   contents: read
 
+# A publication in progress is never cut halfway; pull requests cancel their older runs.
 concurrency:
   group: site-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -45,3 +48,38 @@ jobs:
       - run: uv sync --frozen
       - run: uv run --frozen playwright install --with-deps chromium
       - run: make test-web
+
+  deploy:
+    # Only main, only after the browser tests of this same run (T70.12). The token is the one
+    # GitHub Pages asks for; no role of AWS trusts it (T39.3).
+    name: site (publish on GitHub Pages)
+    needs: browser
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: web
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - name: The live site serves the official data file
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          expected=$(jq -r .loans_file.sha256 web/data/site.json)
+          for attempt in 1 2 3 4 5 6; do
+            live=$(curl -fsSL "${PAGE_URL%/}/data/loans.json" | sha256sum | cut -d' ' -f1) || live=none
+            if [ "$live" = "$expected" ]; then echo "live loans.json is $live"; exit 0; fi
+            echo "attempt $attempt: live $live, expected $expected"; sleep 20
+          done
+          exit 1
