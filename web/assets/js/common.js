@@ -54,12 +54,19 @@ const site = (() => {
     return el;
   }
 
+  // The four steps of the visit, in the order the visitor is led through them.
+  const steps = (about) => [
+    ["index.html", "Home", "The headline: what the system earned against the grade."],
+    ["how.html", "How it works", "The monthly loop, the bar it buys against, and why the comparison is fair."],
+    ["loans.html", "The loans", "Real loans, every decision on show, the good calls and the bad ones."],
+    [`try.html?id=${about.example}`, "Try it yourself", "Move a borrower's numbers and watch the models answer."],
+  ];
+
   function frame(active, about) {
-    const links = [["loans.html", "The loans"], [`try.html?id=${about.example}`, "Try it yourself"], ["how.html", "How it works"]];
     const nav = h("nav", { class: "nav", "aria-label": "Main" },
       h("a", { class: "brand", href: "index.html" }, "Juan Garrido García ", h("span", {}, "· a credit risk notebook")),
       h("div", { class: "links" },
-        ...links.map(([href, t]) => h("a", { href, "aria-current": t === active ? "page" : null }, t)),
+        ...steps(about).map(([href, t], i) => h("a", { href, "data-step": i + 1, "aria-current": t === active ? "page" : null }, h("span", { class: "n" }, i + 1), t)),
         h("a", { class: "button", href: about.contact, "data-contact": "" }, "Ask for a live session")));
     document.body.prepend(nav);
     document.body.append(h("footer", {},
@@ -76,6 +83,17 @@ const site = (() => {
         h("div", { style: { color: "var(--soft)", marginTop: "6px" } },
           "This page is precomputed. The live system answers any change to any loan, and shows the training runs, the model registry, the monitoring dashboards and the alerts. Want to explore it in depth?")),
       h("a", { class: "button", href: about.contact, "data-contact": "" }, "Contact me for a private session"));
+  }
+
+  // The way on: a band at the end of steps 1 to 3 that leads to the next one. From the page
+  // of a loan, the next step is to try that same loan.
+  function next(about, step, loan) {
+    const [href, title, line] = steps(about)[step];
+    return h("a", { class: "next-band", href: loan ? `try.html?id=${loan}` : href, "data-next": step + 1 },
+      h("div", {}, h("div", { class: "small muted" }, `Next, step ${step + 1} of 4`),
+        h("div", { class: "q" }, title),
+        h("div", { class: "muted" }, loan ? `Move the numbers of this borrower and watch the models answer.` : line)),
+      h("span", { class: "go", "aria-hidden": "true" }, "\u2192"));
   }
 
   function motion() {
@@ -110,5 +128,5 @@ const site = (() => {
   }
 
   const param = (name) => new URLSearchParams(location.search).get(name);
-  return { pct, dollars, count, month, longMonth, h, start, cta, param, LABELS, PURPOSE, FEATURES };
+  return { pct, dollars, count, month, longMonth, h, start, cta, next, param, LABELS, PURPOSE, FEATURES };
 })();

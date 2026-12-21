@@ -65,7 +65,8 @@ Status of every step of the playbook. Updated in every pull request.
 | | 8.2 The API of the demo and its file | Done | #93 | D-241 to D-245; E-135; read-only demo endpoints (`api/demo.py`), the models of each loan's month beside the champion, five values to change; the file of the static demo made by the real system on the photo in the workflow `demo-file` (`simulator/demo_file.py`); tests T69 |
 | | 8.3 The interface: the page of one loan | Done | #94 | D-247: the system against the grade on each loan, with the bar of the month and why each bought or skipped it, from the purchases of the measurement; tests T69.16 to T69.18 |
 | | 8.3 The demo site | Done | #95 | D-248 to D-252; E-136 to E-142; five pages in `web/` (plain HTML, CSS and JavaScript, no build, nothing from other sites), the official files in `web/data/`; the workflow `site`; tests T70 |
-| | 8.4 The site on GitHub Pages | In review | PR after #95 | D-253: the job `deploy` of the workflow `site` publishes `web/` on main after the browser tests and checks the live data file; tests T39.3 (changed), T70.12 |
+| | 8.4 The site on GitHub Pages | Done | #96 | D-253: the job `deploy` of the workflow `site` publishes `web/` on main after the browser tests and checks the live data file; tests T39.3 (changed), T70.12 |
+| | 8.4 Review of the live site | In review | PR after #96 | D-254, E-143: the real path up to T0 on every pull request (job `reproducibility` of `ci.yml`, tests T38.5 changed, T38.6, T22.2 changed); D-255 to D-257: the visit in four numbered steps, the signed band of the author, the gold ring of the loans where the system and the grade disagreed; tests T70.3, T70.6, T70.7 changed, T70.13 |
 
 ---
 
@@ -1432,7 +1433,7 @@ web/
   assets/fonts/                                           Fraunces, Inter, Caveat (SIL OFL), with licences
   data/loans.json                                         the file of the workflow demo-file (hash in site.json)
   data/result.json                                        copy of reports/business_value/result.json
-  data/site.json                                          contact, example loan, counts, hash and run of loans.json
+  data/site.json                                          contact, example loan, hash and run of loans.json
 ```
 
 Each page loads the three data files, draws itself and then marks `body[data-ready]`. No number of the result is written in the code (T70.2): the pages format what the files say. "Try it yourself" reads the answers stored for each step of each slider; it computes nothing, and one slider moves at a time because the file holds the answers to single changes.
@@ -1444,3 +1445,5 @@ To see the site locally: `python -m http.server -d web 8000`, then open `http://
 **A new export of the data.** When the workflow `demo-file` exports again, its file replaces `web/data/loans.json`, and its hash and run change in `site.json` and in [D-251](decisions.md#d-251); T70.11 fails until all three agree.
 
 **Publication (step 8.4, [D-253](decisions.md#d-253)).** On main, the job `deploy` of the workflow `site` publishes `web/` on GitHub Pages once the browser tests of the same run pass, then downloads `data/loans.json` from the live site and compares its hash with `site.json`. The site lives at https://juangarridogarcia.github.io/credit-risk-mlops/. The source of Pages ("GitHub Actions") is set once in the settings of the repository.
+
+**The visit (D-255 to D-257).** The menu numbers the four steps (`common.js`, `steps`), and `site.next` draws the band that ends pages 1 to 3 (the page of a loan leads to trying that loan). The band of the author on the first page is marked `data-author`; it is the only text in the first person (T70.7 lists its sentences, T70.13 checks what a visitor reads). On The loans, `data-apart` and a gold ring mark the loans where the system and the grade disagreed.

@@ -183,7 +183,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-173](#d-173) | 2026-11-29 | 6.3 | After the exam, the level correction stays as it was designed and its result is recorded as it came | Active |
 | [D-174](#d-174) | 2026-11-29 | F7 (before 7.1) | The unit tests run once in each place: their coverage is joined with that of the integration tests in a job of its own, and the tests inside the image get a job of their own | Active |
 | [D-175](#d-175) | 2026-11-29 | F7 | Scope of F7: five pull requests, with step 7.2 in two (the base of the account, then the deployed system) | Active (the deployed system in two pull requests, D-193) |
-| [D-176](#d-176) | 2026-11-29 | 7.1 | The end to end test runs on a made-up world in every pull request, and the real file is followed up to T0 every week to reproduce the published results | Active |
+| [D-176](#d-176) | 2026-11-29 | 7.1 | The end to end test runs on a made-up world in every pull request, and the real file is followed up to T0 every week to reproduce the published results | Active (amended by D-254) |
 | [D-177](#d-177) | 2026-11-29 | 7.1 | The simulated world is configuration: source file, its hash and first month by environment variables, the real ones by default; the made-up source moves into the package | Active |
 | [D-178](#d-178) | 2026-12-01 | 7.2 | The system lives in AWS on demand: one command creates it, another destroys it; only the base stays | Active |
 | [D-179](#d-179) | 2026-12-01 | 7.2 | The system runs on managed services: ECS Fargate for the containers, RDS for Postgres, a load balancer and S3 for the artifacts | Active |
@@ -256,11 +256,15 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-246](#d-246) | 2026-12-20 | F8 | The public demo: a layered story, a static page at no cost, the full system on request | Active |
 | [D-247](#d-247) | 2026-12-21 | F8 | Each loan of the demo shows the system against the grade: their expected return, the bar of the month and why each bought or skipped it | Active |
 | [D-248](#d-248) | 2026-12-21 | F8 | The demo site is plain HTML, CSS and JavaScript, with no build step and nothing asked of other sites | Active |
-| [D-249](#d-249) | 2026-12-21 | F8 | The look and the voice of the demo site: a notebook with hand notes, told in the third person | Active |
+| [D-249](#d-249) | 2026-12-21 | F8 | The look and the voice of the demo site: a notebook with hand notes, told in the third person | Active (amended by D-256) |
 | [D-250](#d-250) | 2026-12-21 | F8 | What each page of the demo site shows | Active |
 | [D-251](#d-251) | 2026-12-21 | F8 | The site publishes copies of the official files, checked by their hash, and a closed list of files | Active |
 | [D-252](#d-252) | 2026-12-21 | F8 | The tests of the site in a browser run in a workflow of their own | Active |
 | [D-253](#d-253) | 2026-12-21 | F8 | The demo site is published on GitHub Pages by its own workflow, only after its browser tests | Active |
+| [D-254](#d-254) | 2026-12-21 | F8 | The real path up to T0 runs on every pull request too, with the real file from the cache of Actions | Active (amends D-176) |
+| [D-255](#d-255) | 2026-12-21 | F8 | The site leads the visitor through four numbered steps, each page ending with a band to the next | Active |
+| [D-256](#d-256) | 2026-12-21 | F8 | One band of the first page is in the author's voice and signed; the counts of decisions, errors and tests leave the site | Active (amends D-249) |
+| [D-257](#d-257) | 2026-12-21 | F8 | The loans where the system and the grade disagreed carry a gold ring, on the map and on the cards | Active |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -2179,7 +2183,7 @@ Date: 2026-11-29 · Step: F7 · Status: Active (the deployed system comes in two
 <a id="d-176"></a>
 ### D-176 The end to end test runs on a made-up world in every pull request, and the real file is followed up to T0 every week to reproduce the published results
 
-Date: 2026-11-29 · Step: 7.1 · Status: Active
+Date: 2026-11-29 · Step: 7.1 · Status: Active (amended by D-254)
 
 - **Context**: step 7.1 asks for two things: a test that starts the whole system, ingests, trains, predicts, monitors and queries the API; and a guide with which a clean clone gives the published model with the same metrics by following only the README. The second needs the real file (1.6 GB from Kaggle, with a token). Nothing followed the README from nothing: the story of the clock (T17) lives months on made-up data inside pytest, and T17.9 lives a real year only locally.
 - **Decision**: (B) two levels. In every pull request, a job `e2e` runs on a fresh runner the commands of the README's block marked `e2e`, read from the README itself, on the made-up world (D-177), and checks what the system left (T38.3); a unit test keeps the block to those commands (T38.4). Every Monday and by hand, the workflow `reproducibility.yml` runs on a fresh runner the block marked `repro`, with the real file up to T0, and compares the training set, the champions and every metric of every run, to 4 decimals, with `reports/reproducibility/t0.json` (T38.5). `publish` waits for `e2e` too.
@@ -3037,6 +3041,50 @@ Date: 2026-12-21 · Step: F8 (8.4) · Status: Active
 - **Alternatives considered**: a job that pushes the site to a branch `gh-pages` (it needs write access to the repository, and a branch of copies); moving the site to `docs/` (mixed with the documents, and published with no test).
 - **Why**: chosen by Juan. Only a tested site goes live, with the least access, and the live data is checked against the official file.
 - **Consequences**: T39.3 allows this one token outside AWS; T70.12 guards the job. The address is https://juangarridogarcia.github.io/credit-risk-mlops/.
+
+<a id="d-254"></a>
+### D-254 The real path up to T0 runs on every pull request too, with the real file from the cache of Actions
+
+Date: 2026-12-21 · Step: F8 (after E-143) · Status: Active (amends D-176)
+
+- **Context**: D-176 ran the README's real path up to T0 (T38.5) only weekly, to spare pull requests the 1.6 GB download. E-143 showed the cost: a pull request changed what the buy rule logs, and the stale reference was found by the weekly run five days later, then missed for another week.
+- **Decision**: (A) `ci.yml` gains a job `reproducibility` that runs T38.5 on every pull request of the repository and on main, and `publish` waits for it. The real file is restored from the cache of Actions, keyed by `credit_risk.simulator.io.SOURCE_SHA256`; `make data` downloads it from Kaggle only when it is missing, and the file is checked against that hash when it is read, so a wrong cache fails the test. Pull requests from forks have no Kaggle secret, and the job does not run for them. The weekly workflow stays as it was, with a fresh download and no cache, so a change of the source on Kaggle is seen too. T38.6 guards the wiring.
+- **Alternatives considered**: (A') compare only the names of the metrics on the made-up world of the job `e2e`: cheap, but the names of the runs and some metrics depend on which model wins on those data, so it would fail for no reason; (B) only update the reference: main green again, and the same blind spot left.
+- **Why**: chosen by Juan. It is the only exact guard: the pull request that changes the result is the one that fails.
+- **Consequences**: about 6 more minutes of runner time per pull request, in parallel with `integration` (about 27 minutes), so the wait is the same; the repository is public, so the minutes are free. The file takes 1.6 GB of the 10 GB of cache; a cache unused for 7 days is evicted, and the next run downloads it again. A Kaggle outage on a cache miss turns a pull request red until it is run again.
+
+<a id="d-255"></a>
+### D-255 The site leads the visitor through four numbered steps, each page ending with a band to the next
+
+Date: 2026-12-21 · Step: F8 (review of the live site) · Status: Active
+
+- **Context**: reviewing the live site, Juan saw that each page ended with nothing pointing on: a visitor reached the end of the first page and stayed there. He wants the visitor led, in order, through the first page, How it works, The loans and Try it yourself.
+- **Decision**: (A) the menu numbers the four steps in that order and marks the current one; pages 1 to 3 end with a band "Next, step N of 4" that leads to the next page. The page of a loan belongs to step 3 and its band leads to trying that same loan. The last step has no band.
+- **Alternatives considered**: (B) one long page with the four parts: scrolling is all it takes, but the map and the sliders get cramped and a part cannot be linked; (C) a first page with a preview of each part: more to maintain and no clear order.
+- **Why**: chosen by Juan. A clear path with little change, light pages and direct links that keep working.
+- **Consequences**: T70.13 checks the menu, the bands and their order in a browser.
+
+<a id="d-256"></a>
+### D-256 One band of the first page is in the author's voice and signed; the counts of decisions, errors and tests leave the site
+
+Date: 2026-12-21 · Step: F8 (review of the live site) · Status: Active (amends D-249)
+
+- **Context**: the first page had a band with the counts of decisions, errors and tests, and one example of each. Juan found that the counts change with time and that the example of an error (a field missing from the list of the demo file) adds nothing; the band should sell the method and his control over the project. A first draft in the narrated voice read as impersonal ("by a person").
+- **Decision**: the band is rewritten in the first person and signed "Juan Garrido García": "I made the decisions. AI agents wrote the code. Nothing taken on trust.", a paragraph on how the work was done, and three short pillars (I decide, AI agents build, Tests guard). It is the only place of the site in the first person; everywhere else the system tells its story. `site.json` no longer holds counts.
+- **Alternatives considered**: keeping the counts with an automatic check (they still change, and numbers are not the point); the narrated voice in this band (impersonal and ambiguous, in Juan's words).
+- **Why**: chosen by Juan, text approved word for word.
+- **Consequences**: T70.7 drops the check of the counts and allows the first person only in the exact sentences of the band, listed in the test; T70.13 checks, on what a visitor reads, that the first person appears only inside the signed band; T70.6 has one key fewer in `site.json`.
+
+<a id="d-257"></a>
+### D-257 The loans where the system and the grade disagreed carry a gold ring, on the map and on the cards
+
+Date: 2026-12-21 · Step: F8 (review of the live site) · Status: Active
+
+- **Context**: the loans where the system and the grade made different calls are the ones that show the difference between them, but a visitor had to open loan after loan to find them. In the sample of 300 there are 82: the system was right in 42 and the grade in 40, close by chance and by the stratified sample (31% of defaults against 15% in reality).
+- **Decision**: the page keeps its layout; those 82 loans get a gold ring on their dot of the map, drawn on top, and a gold border on their card, and the legend says what the ring means, how many there are, and that each side wins some of them while the clean test on every loan of the period says who wins overall.
+- **Alternatives considered**: a section of its own with both sides (more to read, the page changes); a filter on at the start (the grade's wins hidden behind a click); a few chosen stories (looks selective).
+- **Why**: Juan's own design: the important loans stand out without hiding any of them.
+- **Consequences**: T70.3 checks that exactly those loans have the ring, on the dot and on the card, and that the legend gives their number.
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle

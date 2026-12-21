@@ -1,7 +1,7 @@
 // The loans: a map of the 300 loans (expected against real return) and one card per loan.
 "use strict";
 
-site.start("The loans", ({ demo }) => {
+site.start("The loans", ({ demo, about }) => {
   const { h, pct, month, LABELS } = site;
   const loans = demo.loans;
   const order = { missed_opportunity: 0, good_skip: 1, good_buy: 2, bad_buy: 3 };
@@ -21,9 +21,11 @@ site.start("The loans", ({ demo }) => {
   for (let v = Y0; v <= Y1 + 1e-9; v += 0.25) grid.push(
     h("line", { x1: l, x2: W - r, y1: sy(v), y2: sy(v), stroke: Math.abs(v) < 1e-9 ? "#9fbdb3" : "#e3efe9" }),
     h("text", { x: l - 10, y: sy(v) + 4, "font-size": 13, "text-anchor": "end", fill: "#3c5a52" }, `${Math.round(v * 100)}%`));
-  const dots = [...loans].sort((a, c) => order[a.decision.label] - order[c.decision.label]).map((x) =>
-    h("svg:a", { href: `loan.html?id=${x.id}`, "aria-label": `Loan ${x.id}, ${LABELS[x.decision.label].short}`, "data-loan": x.id, "data-label": x.decision.label },
-      h("circle", { cx: sx(x.at_the_time.expected_return), cy: sy(x.decision.annual_return), r: x.decision.model_buys ? 6.5 : 4.5, fill: fill[x.decision.label], stroke: "#ffffff", "stroke-width": 1 })));
+  // Where the system and the grade disagreed, the dot has a gold ring and is drawn on top.
+  const apart = (x) => x.decision.versus_grade !== "same";
+  const dots = [...loans].sort((a, c) => apart(a) - apart(c) || order[a.decision.label] - order[c.decision.label]).map((x) =>
+    h("svg:a", { href: `loan.html?id=${x.id}`, "aria-label": `Loan ${x.id}, ${LABELS[x.decision.label].short}${apart(x) ? ", the system and the grade disagreed" : ""}`, "data-loan": x.id, "data-label": x.decision.label, "data-apart": apart(x) ? "" : null },
+      h("circle", { cx: sx(x.at_the_time.expected_return), cy: sy(x.decision.annual_return), r: x.decision.model_buys ? 6.5 : 4.5, fill: fill[x.decision.label], stroke: apart(x) ? "var(--gold)" : "#ffffff", "stroke-width": apart(x) ? 2.5 : 1 })));
   const axes = [
     h("text", { x: (l + W - r) / 2, y: H - 8, "font-size": 14, "text-anchor": "middle", fill: "#0b2b26" }, "What the system expected to earn, a year"),
     h("text", { x: 16, y: (t + H - b) / 2, "font-size": 14, "text-anchor": "middle", fill: "#0b2b26", transform: `rotate(-90 16 ${(t + H - b) / 2})` }, "What the loan really paid, a year"),
@@ -37,12 +39,14 @@ site.start("The loans", ({ demo }) => {
     h("div", { class: "stack", style: { gap: "16px" } },
       h("div", { class: "hand", style: { fontSize: "34px" } }, "Defaults fall to the floor: they lose almost everything"),
       h("div", { class: "hand dark", style: { fontSize: "34px" } }, "The further right, the more it expected to earn"),
-      h("div", { class: "legend" }, legend),
+      h("div", { class: "legend" }, legend,
+        h("div", { class: "row", style: { gap: "10px" } }, h("span", { class: "chip apart" }, "Gold ring"), h("span", { class: "small muted" }, "the system and the grade disagreed"))),
+      h("p", { class: "small muted" }, `${loans.filter(apart).length} loans have a gold ring: there the system and the grade made different calls. Each side wins some of them by chance; the clean test, on every loan of the period, says who wins overall.`),
       h("p", { class: "small muted" }, "Bigger dots were bought by the system. Open any dot or card to see the loan.")));
 
   const card = (x) => {
     const d = x.decision;
-    return h("a", { class: "loan-card", href: `loan.html?id=${x.id}`, "data-loan": x.id, "data-label": d.label },
+    return h("a", { class: `loan-card${apart(x) ? " apart" : ""}`, href: `loan.html?id=${x.id}`, "data-loan": x.id, "data-label": d.label, "data-apart": apart(x) ? "" : null },
       h("div", { class: "top" }, h("span", { class: "big", style: { fontSize: "22px" } }, x.loan.sub_grade), h("span", { class: `chip ${d.label}` }, LABELS[d.label].short)),
       h("div", { class: "small muted" }, `${Math.round(x.loan.loan_amnt).toLocaleString("en-US")} $ at ${x.loan.int_rate.toFixed(2)}% · ${month(x.listed)}`),
       h("div", { class: "small" }, h("b", {}, "System: "), d.model_buys ? "bought" : "skipped", h("span", { class: "muted" }, " · "), h("b", {}, "Grade: "), d.grade_buys ? "bought" : "skipped"),
@@ -77,5 +81,6 @@ site.start("The loans", ({ demo }) => {
       h("p", { class: "sub" }, "Each loan was judged when it was listed, by the models of that month. The good calls and the bad ones are all here, next to what the grade rule would have done.")),
     map,
     h("section", { class: "stack" }, h("div", { class: "row", style: { justifyContent: "space-between" } }, h("h2", {}, "Every loan"), h("div", { class: "filters" }, buttons)), shown, grid4, more),
+    site.next(about, 3),
   ];
 });

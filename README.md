@@ -123,7 +123,7 @@ The clock lives January to April 2012: each month the provider delivers, the dat
 
 ### The real world up to T0, and the published results
 
-With the real file of Kaggle (`make data` downloads it with your token in the environment variable `KAGGLE_API_TOKEN`), these commands build the system from nothing and live the simulation up to T0, January 2014, where the first models are trained. Every Monday a clean GitHub runner follows them exactly as written and checks that the training set of T0 has the same hash, that the champions are the same and that every metric of every run is the same to 4 decimals as the reference in [`reports/reproducibility/t0.json`](reports/reproducibility/t0.json) (T38.5, [D-176](docs/decisions.md#d-176)). It takes the download and a few minutes more.
+With the real file of Kaggle (`make data` downloads it with your token in the environment variable `KAGGLE_API_TOKEN`), these commands build the system from nothing and live the simulation up to T0, January 2014, where the first models are trained. Every pull request and every Monday a clean GitHub runner follows them exactly as written and checks that the training set of T0 has the same hash, that the champions are the same and that every metric of every run is the same to 4 decimals as the reference in [`reports/reproducibility/t0.json`](reports/reproducibility/t0.json) (T38.5, [D-176](docs/decisions.md#d-176)). It takes the download and a few minutes more.
 
 <!-- repro:start -->
 ```bash

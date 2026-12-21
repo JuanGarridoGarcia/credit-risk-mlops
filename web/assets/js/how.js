@@ -118,5 +118,6 @@ site.start("How it works", ({ demo, result, about }) => {
       card("What is this page?", false,
         h("p", { class: "muted", style: { fontSize: "15px" } }, `This page is precomputed. Every number on it was produced by the real system, from its official saved state, and checked against its API. It shows ${demo.loans.length} real loans out of ${count(demo.sample.population)}, picked by a fixed rule so that every kind of outcome appears, good and bad. What borrowers wrote in free text is never shown.`))),
     site.cta(about),
+    site.next(about, 2),
   ];
 });
