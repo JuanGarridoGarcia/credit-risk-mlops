@@ -12,8 +12,9 @@ site.start("The loans", ({ demo, byId, about }) => {
 
   const head = h("section", { class: "row", style: { justifyContent: "space-between", alignItems: "flex-end", gap: "24px" } },
     h("div", {},
+      h("div", { class: "crumb" }, h("a", { href: "loans.html" }, "All loans"), ` / ${month(x.listed)}`),
       h("h1", {}, `Loan ${x.id}`),
-      h("div", { class: "muted", style: { marginTop: "6px" } }, `${dollars(L.loan_amnt)} at ${L.int_rate.toFixed(2)}% · ${L.term} months · ${PURPOSE[L.purpose] || L.purpose.replace(/_/g, " ")} · listed in ${month(x.listed)}`),
+      h("div", { class: "muted", style: { marginTop: "6px" } }, `${dollars(L.loan_amnt)} at ${L.int_rate.toFixed(2)}% · ${L.term} months · ${PURPOSE[L.purpose] || L.purpose.replace(/_/g, " ")}`),
       h("span", { class: `pill chip ${d.label}`, "data-field": "label", style: { marginTop: "12px", fontSize: "15px", padding: "6px 14px" } }, LABELS[d.label].long)),
     h("div", { class: `grade-chip${d.versus_grade !== "same" ? " apart" : ""}`, "data-field": "grade", "data-apart": d.versus_grade !== "same" ? "" : null }, h("div", { class: "letter" }, L.sub_grade), h("div", { class: "what" }, h("b", {}, "Lending Club grade"), h("br"), "the rival to beat")));
 

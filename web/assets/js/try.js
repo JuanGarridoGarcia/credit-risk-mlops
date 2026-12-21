@@ -103,7 +103,7 @@ site.start("Try it yourself", ({ demo, byId, about }) => {
 
   return [
     h("div", { class: "row", style: { justifyContent: "space-between", alignItems: "flex-end", gap: "24px" } },
-      h("div", {},
+      h("div", {}, h("div", { class: "crumb" }, h("a", { href: `loan.html?id=${x.id}` }, `Loan ${x.id}`), " / Try it yourself"),
         h("h1", {}, "What if the borrower were different?"),
         h("p", { class: "sub" }, `Change one thing about this real loan and see what the models of ${month(x.listed)} would have said. Nothing else moves.`)),
       h("div", { class: `grade-chip${x.decision.versus_grade !== "same" ? " apart" : ""}`, "data-apart": x.decision.versus_grade !== "same" ? "" : null }, h("div", { class: "letter" }, x.loan.sub_grade), h("div", { class: "what" }, h("b", {}, `Grade stays ${x.loan.sub_grade}`), h("br"), "the grade rule does not move"))),
