@@ -265,7 +265,8 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-255](#d-255) | 2026-12-21 | F8 | The site leads the visitor through four numbered steps, each page ending with a band to the next | Active |
 | [D-256](#d-256) | 2026-12-21 | F8 | One band of the first page is in the author's voice and signed; the counts of decisions, errors and tests leave the site | Active (amends D-249) |
 | [D-257](#d-257) | 2026-12-21 | F8 | The loans where the system and the grade disagreed carry a gold ring, on the map and on the cards | Superseded in part by D-258 (blue, not gold) |
-| [D-258](#d-258) | 2026-12-21 | F8 | Second review of the live site: a blue ring named "Disagreed" with its own filter, the band without signature, fewer small titles, no buttons in the hero | Active (amends D-256, D-257) |
+| [D-258](#d-258) | 2026-12-21 | F8 | Second review of the live site: a blue ring named "Disagreed" with its own filter, the band without signature, fewer small titles, no buttons in the hero | Active (amends D-256, D-257; amended by D-259) |
+| [D-259](#d-259) | 2026-12-21 | F8 | Review by first readers: the band of the author right after the opening, "the bar" becomes "the minimum return", Lending Club is explained where it first appears | Active (amends D-256, D-258) |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -3090,7 +3091,7 @@ Date: 2026-12-21 · Step: F8 (review of the live site) · Status: Superseded in 
 <a id="d-258"></a>
 ### D-258 Second review of the live site: a blue ring named "Disagreed" with its own filter, the band without signature, fewer small titles, no buttons in the hero
 
-Date: 2026-12-21 · Step: F8 (second review of the live site) · Status: Active (amends D-256, D-257)
+Date: 2026-12-21 · Step: F8 (second review of the live site) · Status: Active (amends D-256, D-257; amended by D-259)
 
 - **Context**: Juan went through the published site again after D-255 to D-257.
 - **Decision**:
@@ -3102,6 +3103,19 @@ Date: 2026-12-21 · Step: F8 (second review of the live site) · Status: Active 
   - Versioned addresses for the files of the site, against browsers that keep an old script for up to ten minutes after a publication, were considered and left out: the site changes rarely and has few visitors at once.
 - **Why**: chosen by Juan, one point at a time.
 - **Consequences**: T70.3 checks the blue ring, the legend and the filter; T70.4 and T70.5 the frame of the grade on the 300 pages of each kind; T70.7 holds the new sentence; T70.13 no longer looks for the signature and allows a small line above a title only with a link back.
+
+<a id="d-259"></a>
+### D-259 Review by first readers: the band of the author right after the opening, "the bar" becomes "the minimum return", Lending Club is explained where it first appears
+
+Date: 2026-12-21 · Step: F8 (review by first readers) · Status: Active (amends D-256, D-258)
+
+- **Context**: Juan sent the live site to friends outside the field, as a first test with a general audience. They understood the project and liked it, and made three points: who is behind the system should be clear from the start, "the bar" was confusing until they reached its explanation, and Lending Club was never explained.
+- **Decision**:
+  - The band of the author moves from the end of the first page to right after the opening and its timeline, before the loop of the system: it is the first thing read after the headline, the result and the byline. Its title says the verb of the role: "I made the decisions. I orchestrated the AI agents that wrote the code. Nothing taken on trust."; the rest of the band is unchanged. The byline keeps its text, with "Data Scientist, PhD" capitalised as a title next to a name; it already says that the author orchestrated the AI agents that wrote the code. Putting the band above the headline was rejected (the reader would meet "I made the decisions" before knowing about what), and merging it into the opening was tried and turned down by Juan.
+  - "The bar" is called "the minimum return" everywhere a visitor reads it: it is exactly what it is (the lowest expected return the system buys that month) and the name of the field inside the system. "Threshold" was rejected as technical and silent on what it bounds. In "Why grade?", "the honest bar" becomes "the honest test". The key `bar` of the data file is not a word a visitor reads and stays.
+  - The sentence under the headline says what Lending Club is, at its first mention: "a US website where anyone could lend money to other people, loan by loan".
+- **Why**: chosen by Juan, one point at a time, from what his first readers said.
+- **Consequences**: T70.4 and T70.5 expect the new words; T70.7 holds the new title of the band; T70.13 checks that the band is the first section after the opening and its timeline and starts within the first screen of a laptop, that the byline begins "Juan Garrido García, Data Scientist, PhD.", and that no page shows the word "bar".
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle

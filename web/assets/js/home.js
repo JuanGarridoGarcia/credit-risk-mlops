@@ -30,10 +30,10 @@ site.start("Home", ({ demo, result, about }) => {
   const hero = h("section", { class: "hero" },
     h("div", { class: "stack", style: { gap: "18px" } },
       h("h1", {}, "A credit system that learned from seven years of loans. ", h("span", { style: { color: "var(--green)" } }, "Then it had to bet on the future.")),
-      h("p", { class: "sub" }, `A credit system that trains, tests and replaces its own models. On its clean test it earned ${pct(sys.annual_return, 2)} a year, against ${pct(grade.annual_return, 2)} for Lending Club's own grades.`)),
+      h("p", { class: "sub" }, "A credit system that trains, tests and replaces its own models. It invested in real loans from ", h("b", { style: { color: "var(--ink)" } }, "Lending Club"), `, a US website where anyone could lend money to other people, loan by loan. On its clean test it earned ${pct(sys.annual_return, 2)} a year, against ${pct(grade.annual_return, 2)} for Lending Club's own grades.`)),
     h("div", { class: "byline card" },
       h("div", { class: "monogram", "aria-hidden": "true" }, "JG"),
-      h("div", { class: "small" }, h("b", {}, "Juan Garrido García"), ", data scientist, PhD. Designed the system, made every decision and orchestrated the AI agents that wrote the code.")));
+      h("div", { class: "small" }, h("b", {}, "Juan Garrido García"), ", Data Scientist, PhD. Designed the system, made every decision and orchestrated the AI agents that wrote the code.")));
 
   const steps = [
     ["Loans arrive", "Every month, new loans are listed for investors."],
@@ -75,7 +75,7 @@ site.start("Home", ({ demo, result, about }) => {
       h("div", {}, h("div", { class: "hand dark", style: { fontSize: "34px" } }, "Why only once?"),
         h("p", { class: "small muted" }, "Every rule was frozen before looking. Measuring twice is how people fool themselves, so the test was fixed in advance and run a single time.")),
       h("div", {}, h("div", { class: "hand dark", style: { fontSize: "34px" } }, "Why grade?"),
-        h("p", { class: "small muted" }, "Lending Club's own grade is what a careful investor would use without any model. Beating it is the honest bar."))));
+        h("p", { class: "small muted" }, "Lending Club's own grade is what a careful investor would use without any model. Beating it is the honest test."))));
 
   const tone = { good_buy: ["var(--green)", "#ffffff"], bad_buy: ["var(--red)", "#ffffff"], good_skip: ["#cdeee0", "#0b5d43"], missed_opportunity: ["#e3ebe7", "var(--muted)"] };
   const fig2 = h("section", { class: "grid3", "data-reveal": "" },
@@ -93,9 +93,9 @@ site.start("Home", ({ demo, result, about }) => {
     ["Tests guard", "Every bug found becomes a test, so it cannot come back."],
   ];
   const signed = h("section", { class: "band stack signed", "data-author": "", "data-reveal": "" },
-    h("h2", {}, "I made the decisions. AI agents wrote the code. Nothing taken on trust."),
+    h("h2", {}, "I made the decisions. I orchestrated the AI agents that wrote the code. Nothing taken on trust."),
     h("p", { style: { color: "var(--soft)" } }, "I designed this system and made every call, from what to measure to which test proves it, and wrote each one down with its reason. AI agents wrote the code under my rules: no test without my approval, no change without my review. Every error was written down with its cause and its fix. Rebuilt from scratch, the system gives the same numbers, to the last digit."),
     h("div", { class: "grid3" }, pillars.map(([t, s]) => h("div", {}, h("div", { class: "hand light", style: { fontSize: "32px" } }, t), h("p", {}, s)))));
 
-  return [hero, timeline, loop, fig1, fig2, signed, site.cta(about), site.next(about, 1)];
+  return [hero, timeline, signed, loop, fig1, fig2, site.cta(about), site.next(about, 1)];
 });

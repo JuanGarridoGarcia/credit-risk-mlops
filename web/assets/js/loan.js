@@ -8,7 +8,7 @@ site.start("The loans", ({ demo, byId, about }) => {
   const a = x.at_the_time, d = x.decision, R = x.rivals, L = x.loan;
   const repaid = d.outcome === "paid";
   const big = (v, label, colour, size, field) => h("div", {}, h("div", { class: "big", "data-field": field || null, style: { color: colour || null, fontSize: size ? `${size}px` : null } }, v), h("div", { class: "label" }, label));
-  const WHY = { bought: "above its bar, with money left", below_bar: "below its bar", budget_spent: "above its bar, but the month's money was spent" };
+  const WHY = { bought: "above its minimum return, with money left", below_bar: "below its minimum return", budget_spent: "above its minimum return, but the month's money was spent" };
 
   const head = h("section", { class: "row", style: { justifyContent: "space-between", alignItems: "flex-end", gap: "24px" } },
     h("div", {},
@@ -36,7 +36,7 @@ site.start("The loans", ({ demo, byId, about }) => {
       big(dollars(a.expected_loss), "expected loss", null, 26, "expected-loss"), big(pct(a.expected_return), "expected return", null, 26, "expected-return"))],
     ["Decided", "system against grade", h("div", { class: "stack", style: { gap: "8px" } },
       side("The system", d.model_buys, true), side("The grade", d.grade_buys, false),
-      h("div", { class: "label" }, "each judged against its own bar of the month, with the same money"))],
+      h("div", { class: "label" }, "each judged against its own minimum return of the month, with the same money"))],
     ["Outcome", `when the ${L.term} months were over`, h("div", { class: "stack", style: { gap: "8px" } },
       big(repaid ? "Repaid" : "Defaulted", repaid ? "every payment made" : "payments stopped", repaid ? null : "var(--red)", null, "outcome"),
       big(pct(d.annual_return), "real return a year", d.annual_return >= 0 ? "var(--green)" : "var(--red)", null, "real-return"),
@@ -51,7 +51,7 @@ site.start("The loans", ({ demo, byId, about }) => {
   const scale = Math.max(0.2, a.expected_return, R.grade.expected_return, R.model.bar, R.grade.bar) * 1.05;
   const gauge = (er, bar, colour) => h("div", { class: "stack", style: { gap: "6px" } },
     h("div", { class: "gauge" }, h("div", { class: "fill", style: { width: `${Math.max(0, er / scale) * 100}%`, background: colour } }), h("div", { class: "mark", style: { left: `${(bar / scale) * 100}%` } })),
-    h("div", { class: "row label", style: { justifyContent: "space-between" } }, h("span", {}, "expected return"), h("span", {}, "black line: the month's bar")));
+    h("div", { class: "row label", style: { justifyContent: "space-between" } }, h("span", {}, "expected return"), h("span", {}, "black line: the month's minimum return")));
   const right = (bought) => {
     if (bought) return repaid ? `right: repaid, ${pct(d.annual_return)} a year` : `wrong: it defaulted, ${pct(d.annual_return)} a year`;
     return repaid ? `missed: it paid ${pct(d.annual_return)} a year` : "right: it defaulted";
@@ -72,10 +72,10 @@ site.start("The loans", ({ demo, byId, about }) => {
     h("div", { class: "grid3", style: { gap: "14px" } }, numbers), g, v, h("div", { class: "small muted", "data-field": `${system ? "system" : "grade"}-why` }, `Why: ${why}.`),
     h("div", { class: "stack", style: { gap: "8px" } }, h("div", { class: "caps" }, "What it looked at"), looked));
   const sysCol = col("The system", `its models of ${month(x.listed)}, which had never seen this loan`, true,
-    [big(pct(a.pd), "chance of default", null, null, "system-pd"), big(pct(a.expected_return), "expected return", null, null, "system-return"), big(pct(R.model.bar), "the month's bar", null, null, "system-bar")],
+    [big(pct(a.pd), "chance of default", null, null, "system-pd"), big(pct(a.expected_return), "expected return", null, null, "system-return"), big(pct(R.model.bar), "the month's minimum return", null, null, "system-bar")],
     gauge(a.expected_return, R.model.bar, "var(--green)"), verdict(d.model_buys, true), weighed, WHY[R.model.reason]);
   const gradeCol = col("The grade rule", `the default rate and losses of grade ${L.grade} loans, same training data`, false,
-    [big(pct(R.grade.pd), `chance of default for a ${L.grade}`, "var(--muted)", null, "grade-pd"), big(pct(R.grade.expected_return), "expected return", "var(--muted)", null, "grade-return"), big(pct(R.grade.bar), "the month's bar", "var(--muted)", null, "grade-bar")],
+    [big(pct(R.grade.pd), `chance of default for a ${L.grade}`, "var(--muted)", null, "grade-pd"), big(pct(R.grade.expected_return), "expected return", "var(--muted)", null, "grade-return"), big(pct(R.grade.bar), "the month's minimum return", "var(--muted)", null, "grade-bar")],
     gauge(R.grade.expected_return, R.grade.bar, "var(--sage)"), verdict(d.grade_buys, false),
     h("div", { class: "small" }, "Only the letter: ", h("b", {}, L.grade), ". Everything else about the borrower is ignored."), WHY[R.grade.reason]);
 

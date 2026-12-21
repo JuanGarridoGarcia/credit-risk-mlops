@@ -57,7 +57,7 @@ const site = (() => {
   // The four steps of the visit, in the order the visitor is led through them.
   const steps = (about) => [
     ["index.html", "Home", "The headline: what the system earned against the grade."],
-    ["how.html", "How it works", "The monthly loop, the bar it buys against, and why the comparison is fair."],
+    ["how.html", "How it works", "The monthly loop, the minimum return it buys at, and why the comparison is fair."],
     ["loans.html", "The loans", "Real loans, every decision on show, the good calls and the bad ones."],
     [`try.html?id=${about.example}`, "Try it yourself", "Move a borrower's numbers and watch the models answer."],
   ];
@@ -72,7 +72,7 @@ const site = (() => {
     document.body.append(h("footer", {},
       h("div", { class: "inner" },
         h("div", {}, h("div", { class: "sign" }, "Juan Garrido García"),
-          h("div", { class: "small" }, "Data scientist, PhD. Designed the system, made every decision and orchestrated the AI agents that wrote the code.")),
+          h("div", { class: "small" }, "Data Scientist, PhD. Designed the system, made every decision and orchestrated the AI agents that wrote the code.")),
         h("a", { class: "button", href: about.contact, "data-contact": "" }, "Contact me"))));
   }
 

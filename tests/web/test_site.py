@@ -26,9 +26,9 @@ LABELS = {
 #: The ring of the loans where the system and the grade disagreed, as the browser computes it.
 BLUE = "rgb(31, 95, 214)"
 WHY = {
-    "bought": "above its bar, with money left",
-    "below_bar": "below its bar",
-    "budget_spent": "above its bar, but the month's money was spent",
+    "bought": "above its minimum return, with money left",
+    "below_bar": "below its minimum return",
+    "budget_spent": "above its minimum return, but the month's money was spent",
 }
 
 
@@ -361,7 +361,7 @@ def test_every_step_of_every_slider_shows_the_answer_of_the_system(
                     assert seen["was"][key] == ("" if now == was else f"was {was}"), where
                 clears, cleared = step["expected_return"] >= bar, real["expected_return"] >= bar
                 assert seen["verdict"] == ("clears" if clears else "below"), where
-                assert seen["against"] == f"against the month's bar of {pct(bar)}", where
+                assert seen["against"] == f"against the month's minimum return of {pct(bar)}", where
                 if i == row["own"]:
                     assert seen["note"] == "", where
                 else:
@@ -598,4 +598,20 @@ def test_the_visitor_is_led_through_the_four_steps_in_order(
             assert re.search(r"\bI\b", signed[0])
         else:
             assert signed == [], path
+        # The old name of the minimum return is gone from what a visitor reads (D-259).
+        assert not re.search(r"\bbars?\b", page.inner_text("body"), re.IGNORECASE), path
+    # The author comes first: his band is the first section after the opening and its timeline,
+    # before the loop of the system, and starts within the first screen of a laptop. The
+    # byline of the opening carries his name and title (D-259).
+    page = visit.open("index.html")
+    place = page.evaluate(
+        "[...document.querySelector('main').children].findIndex(e => e.matches('[data-author]'))"
+    )
+    assert place == 2
+    byline = page.inner_text(".hero .byline .small")
+    assert byline.startswith("Juan Garrido García, Data Scientist, PhD.")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.evaluate("window.scrollTo(0, 0)")
+    top = page.evaluate("document.querySelector('[data-author]').getBoundingClientRect().top")
+    assert 0 < top < 800, top
     assert visit.problems == []
