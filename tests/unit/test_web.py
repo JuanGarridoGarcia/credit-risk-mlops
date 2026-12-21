@@ -37,7 +37,8 @@ SITE_KEYS = {"contact", "example", "loans_file"}
 #: Any change to them is a change to this list, on purpose.
 AUTHOR = frozenset(
     {
-        "I made the decisions. AI agents wrote the code. Nothing taken on trust.",
+        "I made the decisions. I orchestrated the AI agents that wrote the code. Nothing taken"
+        " on trust.",
         "I designed this system and made every call, from what to measure to which test proves"
         " it, and wrote each one down with its reason. AI agents wrote the code under my rules:"
         " no test without my approval, no change without my review. Every error was written"

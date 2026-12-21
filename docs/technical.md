@@ -67,7 +67,8 @@ Status of every step of the playbook. Updated in every pull request.
 | | 8.3 The demo site | Done | #95 | D-248 to D-252; E-136 to E-142; five pages in `web/` (plain HTML, CSS and JavaScript, no build, nothing from other sites), the official files in `web/data/`; the workflow `site`; tests T70 |
 | | 8.4 The site on GitHub Pages | Done | #96 | D-253: the job `deploy` of the workflow `site` publishes `web/` on main after the browser tests and checks the live data file; tests T39.3 (changed), T70.12 |
 | | 8.4 Review of the live site | Done | #97 | D-254, E-143: the real path up to T0 on every pull request (job `reproducibility` of `ci.yml`, tests T38.5 changed, T38.6, T22.2 changed); D-255 to D-257: the visit in four numbered steps, the signed band of the author, the gold ring of the loans where the system and the grade disagreed; tests T70.3, T70.6, T70.7 changed, T70.13 |
-| | 8.4 Second review of the live site | In review | PR after #97 | D-258: the blue ring "Disagreed" with its filter and the frame of the grade on single loans, the band without signature, small titles only where they lead back, no buttons in the hero; tests T70.3, T70.4, T70.5, T70.7, T70.13 changed |
+| | 8.4 Second review of the live site | Done | #98 | D-258: the blue ring "Disagreed" with its filter and the frame of the grade on single loans, the band without signature, small titles only where they lead back, no buttons in the hero; tests T70.3, T70.4, T70.5, T70.7, T70.13 changed |
+| | 8.4 Review by first readers | In review | PR after #98 | D-259: the band of the author right after the opening of the first page, with "orchestrated" in its title, "Data Scientist, PhD"; "the minimum return" instead of "the bar"; Lending Club explained at its first mention; tests T70.4, T70.5, T70.7, T70.13 changed |
 
 ---
 

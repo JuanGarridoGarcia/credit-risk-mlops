@@ -27,7 +27,7 @@ site.start("Try it yourself", ({ demo, byId, about }) => {
     fico: (v) => `score ${Math.round(v)}`, dti: (v) => `${Math.round(v)}% to debts`, loan_amnt: (v) => `${Math.round(v / 1000)}k asked`,
   };
   const guaranteed = new Map(demo.variables.map((v) => [v.name, v.direction !== 0]));
-  const verdict = (er) => h("span", { class: `pill ${er >= BAR ? "yes" : "no"}`, "data-verdict": er >= BAR ? "clears" : "below" }, er >= BAR ? "Clears the month's bar" : "Below the month's bar");
+  const verdict = (er) => h("span", { class: `pill ${er >= BAR ? "yes" : "no"}`, "data-verdict": er >= BAR ? "clears" : "below" }, er >= BAR ? "Clears the month's minimum return" : "Below the month's minimum return");
   const real = (k) => x.what_if[k].find((q) => q.value === x.inputs[k]);
 
   const r0 = real("annual_inc");
@@ -36,7 +36,7 @@ site.start("Try it yourself", ({ demo, byId, about }) => {
     h("span", { class: "big", style: { fontSize: "26px" } }, pct(r0.pd), h("span", { class: "small", style: { color: "var(--soft)", fontFamily: "var(--sans)", fontWeight: 400 } }, " PD")),
     h("span", { class: "big", style: { fontSize: "26px" } }, pct(r0.lgd, 0), h("span", { class: "small", style: { color: "var(--soft)", fontFamily: "var(--sans)", fontWeight: 400 } }, " LGD")),
     h("span", { class: "big", style: { fontSize: "26px" } }, pct(r0.expected_return), h("span", { class: "small", style: { color: "var(--soft)", fontFamily: "var(--sans)", fontWeight: 400 } }, " expected return")),
-    verdict(r0.expected_return), h("span", { style: { color: "var(--soft)" } }, `bar ${pct(BAR)}`));
+    verdict(r0.expected_return), h("span", { style: { color: "var(--soft)" } }, `minimum return ${pct(BAR)}`));
 
   const rows = [];
   const readout = (label, key) => {
@@ -78,7 +78,7 @@ site.start("Try it yourself", ({ demo, byId, about }) => {
         o.was.textContent = moved && text[key](q[key]) !== text[key](r[key]) ? `was ${text[key](r[key])}` : "";
         o.was.className = `was ${worse[key] ? "worse" : "better"}`;
       }
-      decision.replaceChildren(verdict(q.expected_return), h("span", { class: "against" }, "against the month's bar of ", h("b", {}, pct(BAR))));
+      decision.replaceChildren(verdict(q.expected_return), h("span", { class: "against" }, "against the month's minimum return of ", h("b", {}, pct(BAR))));
       if (moved) {
         const was = r.expected_return >= BAR, now = q.expected_return >= BAR;
         const end = was && !now ? "the system walks away" : now && !was ? "now the system buys" : "same decision";
@@ -98,7 +98,7 @@ site.start("Try it yourself", ({ demo, byId, about }) => {
 
   const key = h("div", { class: "grid3 small muted", style: { padding: "18px 0" } },
     h("div", {}, h("b", { style: { color: "var(--ink)" } }, "Move a slider: "), `the models of ${month(x.listed)} answer again. Chance of default, loss if it defaults, expected loss in dollars and expected return update, and the decision with them.`),
-    h("div", {}, h("b", { style: { color: "var(--ink)" } }, "The bar: "), "the lowest expected return the system would buy that month. Above it the loan is a candidate, below it the system lets it go."),
+    h("div", {}, h("b", { style: { color: "var(--ink)" } }, "The minimum return: "), "the lowest expected return the system would buy that month. Above it the loan is a candidate, below it the system lets it go."),
     h("div", {}, h("b", { style: { color: "var(--ink)" } }, "The green line under each name: "), "the direction the model of the chance of default is built to respect. Try it: that number always moves that way."));
 
   return [
