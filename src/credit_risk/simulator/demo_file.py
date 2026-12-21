@@ -16,6 +16,10 @@ The steps, each a check that stops the export when it fails:
    photo stored;
 2. each eligible loan with a known outcome gets one of four labels: good buy, bad buy,
    good skip, missed opportunity (decided by the model investor, then paid or defaulted);
+   and for both rivals, the system and the grade, its expected return, the bar of its
+   month and why it was bought or skipped, from the very purchases of the measurement
+   (T69.16, T69.18); the grade's chance of default and loss come from the grade baseline
+   of the month's rule and give back its stored score (T69.17);
 3. a stratified sample with a fixed rule and seed (T69.9), with the real proportions of
    the whole holdout beside those of the sample;
 4. for each loan of the sample, what the API answered then, what the champion answers now
@@ -36,7 +40,7 @@ import math
 import urllib.request
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import date
 from pathlib import Path
 from typing import Any, Final
@@ -47,14 +51,16 @@ import psycopg
 from mlflow import MlflowClient
 from psycopg import Connection
 
-from credit_risk import logs
+from credit_risk import buy_rule, logs, value
 from credit_risk.api.demo import EDITABLE, GUARANTEED
+from credit_risk.api.scoring import cleaning_errors, frame_of
 from credit_risk.buy_rule import NAME as RULE
-from credit_risk.features import FEATURES
+from credit_risk.buy_rule import BuyRule
+from credit_risk.features import FEATURES, build_features
 from credit_risk.registry import TRAINING_SET
 from credit_risk.settings import Settings
 from credit_risk.simulator import business_value
-from credit_risk.simulator.business_value import Ladder
+from credit_risk.simulator.business_value import Decided, Ladder
 from credit_risk.simulator.pair_change import LISTS
 from credit_risk.snapshot import BAD, GOOD, read_features
 from credit_risk.storage import LocalStore
@@ -74,6 +80,13 @@ LABELS: Final[Mapping[tuple[bool, bool], str]] = {
     (False, False): "good_skip",
     (False, True): "missed_opportunity",
 }
+#: Why an investor bought or skipped a loan (D-247): its expected return reached the bar
+#: of the month and the month's money was not spent yet; it did not reach the bar; it did,
+#: but the K notes of the month were already bought (the bar aims at 1.4 x K, D-317).
+REASONS: Final = ("bought", "below_bar", "budget_spent")
+#: How far a score recomputed here, or answered by the API, may be from the stored one:
+#: the models ran on another machine, which differs beyond the 9th decimal (E-205).
+TOLERANCE: Final = 1e-8
 #: The values of each "what if" curve; the loan's own value is added to them.
 GRID: Final[Mapping[str, tuple[float, ...]]] = {
     "annual_inc": (15_000, 20_000, 30_000, 40_000, 50_000, 60_000, 75_000, 100_000, 150_000,
@@ -117,7 +130,7 @@ KEYS: Final = frozenset(
         "expected_return", "covered", "note", "reasons", "feature", "contribution", "value",
         "versions", "buy_rule", "inputs", "what_if", *LABELS.values(), *LOAN_FIELDS,
         "paid", "defaulted", "same", "model_better", "grade_better", "model", "A", "B", "C",
-        "D", "E", "F", "G",
+        "D", "E", "F", "G", "rivals", "bar", "reason", *REASONS,
     }
 )  # fmt: skip
 #: The page must load fast (T69.14).
@@ -187,6 +200,111 @@ def versus_grade(row: Mapping[str, Any]) -> str:
         return "same"
     right = row["model_buys"] == (row["outcome"] == "paid")
     return "model_better" if right else "grade_better"
+
+
+# ---------------------------------------------------------------- 2b. the two rivals (D-247)
+
+
+def reasons(
+    scored: pl.DataFrame, cut: Mapping[date, float], k: Mapping[date, int]
+) -> dict[int, str]:
+    """Why one investor bought or skipped each loan of ``scored`` (``id``, ``issue_d``,
+    ``score``), with the very purchases of the measurement (``value.buy_by_threshold``,
+    T69.18): bought; below the bar of its month (or no score); or at the bar or above, but
+    the K notes of the month were already bought, in id order."""
+    bought = set(value.buy_by_threshold(scored, cut, k)["id"].to_list())
+    out = {}
+    for r in scored.iter_rows(named=True):
+        score = r["score"]
+        if r["id"] in bought:
+            out[int(r["id"])] = "bought"
+        elif score is None or math.isnan(score) or score < cut[r["issue_d"]]:
+            out[int(r["id"])] = "below_bar"
+        else:
+            out[int(r["id"])] = "budget_spent"
+    return out
+
+
+def rivals(found: Decided, four: Ladder) -> dict[int, dict[str, dict[str, Any]]]:
+    """For each eligible loan, what the system and the grade decided and why: the score
+    they decided on (rounded as the measurement rounds it, E-206), the bar of the month and
+    the reason (T69.16). The purchases must be those of the ladder, or nothing is written."""
+    loans = business_value.rounded(found.loans)
+    out: dict[int, dict[str, dict[str, Any]]] = {int(i): {} for i in loans["id"].to_list()}
+    for name in (MODEL, GRADE):
+        scored = loans.select("id", "issue_d", pl.col(name).alias("score"))
+        why = reasons(scored, found.cut[name], found.k)
+        bought = sorted(i for i, w in why.items() if w == "bought")
+        if bought != sorted(int(i) for i in four.decided[name]):
+            raise ExportError(f"the {name} reasons are not the purchases of the measurement")
+        for r in scored.iter_rows(named=True):
+            out[int(r["id"])][name] = {
+                "expected_return": r["score"],
+                "bar": found.cut[name][r["issue_d"]],
+                "reason": why[int(r["id"])],
+            }
+    return out
+
+
+def delivered(conn: Connection[Any], loan_id: int) -> dict[str, str | None]:
+    """The listing of a loan as it was delivered, from its first stored prediction (D-242)."""
+    found = conn.execute(
+        "SELECT request FROM serving.predictions WHERE loan_id = %s ORDER BY prediction_id LIMIT 1",
+        (loan_id,),
+    ).fetchone()
+    if found is None:
+        raise ExportError(f"loan {loan_id} was never scored")
+    return dict(found[0])
+
+
+def graded(rule: BuyRule, listing: Mapping[str, str | None]) -> dict[str, float | None]:
+    """The grade's view of a delivered listing: the chance of default and the loss of the
+    grade baseline of ``rule``, and the expected return they give (T69.17)."""
+    raw = frame_of([dict(listing)])
+    typed, errors = cleaning_errors(raw)
+    if errors[0]:
+        raise ExportError(f"a delivered listing that does not clean: {errors[0]}")
+    features = build_features(typed)
+    pd_ = rule.grade_pd.predict_pd(features).to_numpy().astype(np.float64)
+    lgd = rule.grade_lgd.predict_lgd(features).to_numpy().astype(np.float64)
+    score = rule.score(pd_, lgd, features)
+
+    def one(v: Any) -> float | None:
+        return None if math.isnan(float(v[0])) else float(v[0])
+
+    return {"pd": one(pd_), "lgd": one(lgd), "expected_return": one(score)}
+
+
+def judged(
+    conn: Connection[Any],
+    models: "Models",
+    loan: Mapping[str, Any],
+    rival: Mapping[str, Mapping[str, Any]],
+    stored: Mapping[str, Any],
+) -> dict[str, dict[str, Any]]:
+    """The rivals of one loan for the page (T69.16, T69.17). Three checks stop the export:
+    the rule of the month is the one the API names; the system's stored score is the
+    expected return the API answers; the grade's stored score is what its baseline gives."""
+    loan_id = int(loan["id"])
+    version = str(stored["rule_version"])
+    if loan["at_the_time"]["versions"]["buy_rule"] != version:
+        raise ExportError(f"loan {loan_id}: the API names another rule than the month's")
+    answered = loan["at_the_time"]["expected_return"]
+    if not _close(answered, stored[MODEL]):
+        raise ExportError(f"loan {loan_id}: the API's expected return is not the stored score")
+    grade = graded(models.rule(version), delivered(conn, loan_id))
+    if not _close(grade["expected_return"], stored[GRADE]):
+        raise ExportError(f"loan {loan_id}: the grade baseline does not give its stored score")
+    return {
+        MODEL: dict(rival[MODEL]),
+        GRADE: {"pd": grade["pd"], "lgd": grade["lgd"], **rival[GRADE]},
+    }
+
+
+def _close(a: float | None, b: float | None) -> bool:
+    if a is None or b is None or math.isnan(a) or math.isnan(b):
+        return (a is None or math.isnan(a)) and (b is None or math.isnan(b))
+    return abs(a - b) <= TOLERANCE
 
 
 # ---------------------------------------------------------------- 3. the sample (T69.9)
@@ -332,6 +450,7 @@ class Models:
     """The training set of each registered version, read from the registry (D-061)."""
 
     prefix: str = ""
+    _rules: dict[str, BuyRule] = field(default_factory=dict, repr=False)
 
     def training_set(self, kind: str, version: str) -> str:
         name = f"{self.prefix}{RULE}" if kind == "buy_rule" else f"{self.prefix}{kind}"
@@ -339,6 +458,12 @@ class Models:
         if TRAINING_SET not in tags:
             raise ExportError(f"{name} version {version} has no training set")
         return str(tags[TRAINING_SET])
+
+    def rule(self, version: str) -> BuyRule:
+        """A registered buy rule, loaded once."""
+        if version not in self._rules:
+            self._rules[version] = buy_rule.load(f"{self.prefix}{RULE}", version)
+        return self._rules[version]
 
 
 def cutoffs(conn: Connection[Any], training_sets: Iterable[str]) -> dict[str, date]:
@@ -577,9 +702,16 @@ def export(
     frame = labelled(four, grades_of(conn, four.known["id"].to_list()))
     chosen = sample(frame, size, floor, seed)
     rows = {r["id"]: r for r in frame.iter_rows(named=True)}
+    both = rivals(found, four)
+    stored = {
+        int(r["id"]): r
+        for r in found.loans.select("id", MODEL, GRADE, "rule_version").iter_rows(named=True)
+    }
     loans = []
     for i, loan_id in enumerate(chosen, 1):
-        loans.append(entry(api, rows[loan_id], seen))
+        made = entry(api, rows[loan_id], seen)
+        made["rivals"] = judged(conn, models, made, both[loan_id], stored[loan_id])
+        loans.append(made)
         if i % 25 == 0:
             log.info("demo file: %d of %d loans", i, len(chosen))
     point_in_time(conn, models, loans)

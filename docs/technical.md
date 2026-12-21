@@ -62,7 +62,8 @@ Status of every step of the playbook. Updated in every pull request.
 | | The aim of the threshold | In review | PR after #74 | D-317 to D-319: the shortfall check stopped the first measurement on the golden photo (E-203); the threshold aims at 1.4 x K (`value.AIM`, `thresholds.AIM`, from 2018-12 in the system), chosen from counts only (`reports/business_value/shortfall-diagnosis/`); the measurement recomputes the thresholds of the three investors from the scores of the photo and the files of the months whose pair changed (`simulator/pair_change.py`, `reports/business_value/pair-change/`), so the photo is not built again; tests T66.8 to T66.11 |
 | | The result | Pending | A small pull request after the golden photo | the workflow `business-value` once, `reports/business_value/result.json` and the README block |
 | F8 Public demo | 8.1 Story, screens, costs and security | Done | (design, outside the repository) | D-246: a layered story, a static page on GitHub Pages at no cost, the full system in AWS on request with a call to action, everything in English, no free text |
-| | 8.2 The API of the demo and its file | In review | PR after #92 | D-241 to D-245; E-135; read-only demo endpoints (`api/demo.py`), the models of each loan's month beside the champion, five values to change; the file of the static demo made by the real system on the photo in the workflow `demo-file` (`simulator/demo_file.py`); tests T69 |
+| | 8.2 The API of the demo and its file | Done | #93 | D-241 to D-245; E-135; read-only demo endpoints (`api/demo.py`), the models of each loan's month beside the champion, five values to change; the file of the static demo made by the real system on the photo in the workflow `demo-file` (`simulator/demo_file.py`); tests T69 |
+| | 8.3 The interface: the page of one loan | In review | PR after #93 | D-247: the system against the grade on each loan, with the bar of the month and why each bought or skipped it, from the purchases of the measurement; tests T69.16 to T69.18 |
 
 ---
 
@@ -1395,14 +1396,22 @@ the ladder of the measurement (checks + ladder of business_value)
    -> model and grade investors == result.json, to the last digit, or stop
    -> 4 labels for each loan of the holdout with a known outcome
       (good buy, bad buy, good skip, missed opportunity), with the gain of its note
+   -> the two rivals of each loan, system and grade: the score each decided on, the bar of
+      its month and why it bought or skipped (bought, below the bar, money of the month
+      spent), from the purchases of the measurement, or stop
    -> the sample: grade x outcome x the two decisions, at least 3 per stratum, 300 in all, seed 8
    -> for each loan, over HTTP: the answer of then, the champion of now (and whether it
       learnt from the loan), the curves of the five values on a fixed grid plus the
       loan's own value; the four guaranteed directions held then and now, or stop
+   -> the system's stored score == the expected return the API answers; the grade's
+      chance of default and loss from the grade baseline of the month's rule, giving back
+      its stored score; or stop
    -> the models of then trained before the loan's month, or stop
    -> the file: a closed list of keys, no free text, under 5 MB, sorted keys
    -> read back, every answer asked again of the live API: equal bit for bit, or fail
 ```
+
+Why the system against the grade, and not the models of then against today's champion ([D-247](decisions.md#d-247), step 8.3): one loan cannot tell which chance of default is right, and the champion learnt from the loans of 2015. The system and the grade both knew only the loan's month; each had its own bar, and the bar aims at 1.4 x K with the notes bought in id order, so a loan at the bar or above can still be skipped when the month's K notes are already bought.
 
 Only the file and its log leave the runner. It goes into the repository in a pull request, for the page of step 8.4.
 

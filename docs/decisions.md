@@ -254,6 +254,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-244](#d-244) | 2026-12-20 | F8 | The demo's sample and labels come from the official measurement, with a fixed rule | Active |
 | [D-245](#d-245) | 2026-12-20 | F8 | The file of the demo is made by the real system, on the photo, in a workflow of GitHub | Active |
 | [D-246](#d-246) | 2026-12-20 | F8 | The public demo: a layered story, a static page at no cost, the full system on request | Active |
+| [D-247](#d-247) | 2026-12-21 | F8 | Each loan of the demo shows the system against the grade: their expected return, the bar of the month and why each bought or skipped it | Active |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -2949,6 +2950,17 @@ Date: 2026-12-20 · Step: F8 (8.1) · Status: Active
 - **Alternatives considered**: a live demo on a free Python host (sleeps, or needs a paid plan for new accounts); an always-on mini API (a cost that abuse could raise); the model in the browser (a second implementation to keep in step).
 - **Why**: chosen by Juan, step by step (8.1). The page costs nothing and cannot be abused; the real system is shown when it matters, under the owner's control.
 - **Consequences**: steps 8.3 (interface), 8.4 (the page), 8.5 (the full session with Telegram alerts), 8.6 (video, README, LinkedIn).
+
+<a id="d-247"></a>
+### D-247 Each loan of the demo shows the system against the grade, with the bar of the month and a reason
+
+Date: 2026-12-21 · Step: F8 (8.3) · Status: Active (extends D-244)
+
+- **Context**: designing the page of one loan, Juan asked "why did the grade not buy it?": a bare "skipped" reads as a claim that suits the system. Comparing the models of then with today's champion does not say which one is right either: one loan cannot tell, and the champion learnt from the loans of 2015.
+- **Decision**: the page of a loan compares the two fair rivals, the system and the grade, both with only what was known in the loan's month. The file gives, for each of them, the expected return it decided on (rounded as the measurement rounds it, E-206), the bar of its month and one of three reasons: bought; below the bar; at the bar or above, but the month's K notes were already bought (the bar aims at 1.4 x K and the notes are bought in id order, D-317). For the grade it also gives the chance of default and the loss of the grade baseline of the month's rule. The reasons come from the very purchases of the measurement (`value.buy_by_threshold`), and the export stops if the rule is not the month's, if the system's stored score is not the expected return the API answers, or if the grade baseline does not give the grade's stored score. Today's champion stays as a short note. A section of "How it works" explains the two investors: the same money, the same loans, the same formula, each with its own bar; only the risk that goes into the formula differs.
+- **Alternatives considered**: a general section only (the reason of each loan stays unexplained); the numbers only (without the common rules they do not show that the comparison is fair); three columns with the champion (its bar in 2015 would need whole months scored again, and it learnt from the loans).
+- **Why**: chosen by Juan. A reader sees who got each loan right, and every number is tied to the official measurement, so it cannot be tuned in favour of the system.
+- **Consequences**: three new tests (T69.16 to T69.18) and T69.13's fixture holds the new fields; the file is exported again by the workflow `demo-file` (0 $).
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle

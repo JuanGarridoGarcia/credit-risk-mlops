@@ -1,5 +1,5 @@
-"""T69.9 and T69.12 to T69.15: the file of the demo and its workflow (step 8.2, D-244,
-D-245).
+"""T69.9, T69.12 to T69.15 and T69.18: the file of the demo and its workflow (step 8.2,
+D-244, D-245, D-247).
 
 The export itself runs on the made-up system the clock story leaves
 (``tests/integration/test_clock.py``, T69.4, T69.5 and T69.9 to T69.12) and in its
@@ -15,6 +15,7 @@ import polars as pl
 import pytest
 import yaml
 
+from credit_risk import value
 from credit_risk.api.demo import EDITABLE, Changes
 from credit_risk.features import FEATURES
 from credit_risk.simulator import demo_file
@@ -147,6 +148,16 @@ def _loan(i: int) -> dict[str, Any]:
         "at_the_time": _answer(),
         "champion": {**_answer(0.2), "seen_in_training": {"pd": False, "lgd": False}},
         "what_if": curve,
+        "rivals": {
+            "model": {"expected_return": 0.11043, "bar": 0.10412, "reason": "bought"},
+            "grade": {
+                "pd": 0.1312345678,
+                "lgd": 0.6412345678,
+                "expected_return": 0.09121,
+                "bar": 0.09544,
+                "reason": "below_bar",
+            },
+        },
     }
 
 
@@ -274,3 +285,33 @@ def test_the_workflow_only_reads_aws_and_only_the_file_leaves_the_runner() -> No
     assert len(uploads) == 1
     paths = [p.strip() for p in uploads[0]["with"]["path"].splitlines() if p.strip()]
     assert paths == ["${{ runner.temp }}/demo/loans.json", "${{ runner.temp }}/demo/export.log"]
+
+
+# T69.18
+def test_each_investor_says_why_it_bought_or_skipped(monkeypatch: pytest.MonkeyPatch) -> None:
+    month = date(2015, 3, 1)
+    # K = 3 and a bar of 0.10: five loans reach it (loan 4 exactly), and in id order the
+    # first three are bought; the other two are skipped because the month's money is spent.
+    scored = pl.DataFrame(
+        {
+            "id": [5, 1, 4, 2, 3, 6, 7],
+            "issue_d": [month] * 7,
+            "score": [0.2, 0.15, 0.10, 0.3, 0.11, 0.05, None],
+        },
+        schema={"id": pl.Int64, "issue_d": pl.Date, "score": pl.Float64},
+    )
+    why = demo_file.reasons(scored, {month: 0.10}, {month: 3})
+    assert why == {
+        1: "bought", 2: "bought", 3: "bought", 4: "budget_spent", 5: "budget_spent",
+        6: "below_bar", 7: "below_bar",
+    }  # fmt: skip
+    # Exactly the purchases of the measurement's own function.
+    bought = value.buy_by_threshold(scored, {month: 0.10}, {month: 3})["id"].to_list()
+    assert sorted(i for i, w in why.items() if w == "bought") == sorted(bought)
+    # A loan exactly at the bar reaches it: with money left it is bought.
+    assert demo_file.reasons(scored, {month: 0.10}, {month: 10})[4] == "bought"
+    # The reasons come from that function, not from a copy of it.
+    monkeypatch.setattr(value, "buy_by_threshold", lambda s, c, k: s.head(0))
+    assert "bought" not in demo_file.reasons(scored, {month: 0.10}, {month: 3}).values()
+    # Every reason is a field the file may hold.
+    assert set(demo_file.REASONS) <= demo_file.KEYS
