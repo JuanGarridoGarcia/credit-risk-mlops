@@ -25,7 +25,7 @@ T0 was 0.217."""
 [early_warning]
 ratio_low = 1.0
 reason = """The whole 95% interval of observed / expected above 1: more defaults in the \
-first year than the PD expects, for sure. Chosen by Juan on 2026-11-26 (D-156) knowing \
+first year than the PD expects, for sure. Chosen on 2026-11-26 (D-156) knowing \
 that before T0 it fired in 2009-11, 2011-04 and 7 of the last 8 cohorts, a real gap."""
 
 [performance]

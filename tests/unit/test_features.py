@@ -1,4 +1,4 @@
-"""Tests T6 of the fixed features, approved by Juan on 2026-11-23 (D-062, D-063)."""
+"""Tests T6 of the fixed features (D-062, D-063)."""
 
 from pathlib import Path
 

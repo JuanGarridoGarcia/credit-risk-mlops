@@ -1,5 +1,5 @@
 """T66.9: where the measurement takes the scores of the month before from (D-318), on a
-migrated Postgres. Approved by Juan on 2026-12-13.
+migrated Postgres.
 
 The threshold of a month comes from the scores of the month before as the pair that served
 the month gives them. When that pair also served the month before, the scores are in

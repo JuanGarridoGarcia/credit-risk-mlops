@@ -1,5 +1,5 @@
 """T36.8: the exam 2014 to 2018 again, with the trigger and the level of the PD (D-165 to
-D-172). Approved by Juan on 2026-11-28.
+D-172).
 
 It reads the databases that ``make exam`` (before 6.3) and ``make exam-level`` (with 6.3)
 leave; the comparison committed is the one ``make exam-level-report`` wrote from them,

@@ -1,6 +1,5 @@
 """T9.1 to T9.3, T9.5, T9.6: the paired bootstrap, the choice between candidates, the key
-segments, and no bootstrap that drops a resample in silence (E-129, approved by Juan on
-2026-12-14)."""
+segments, and no bootstrap that drops a resample in silence (E-129)."""
 
 import ast
 from datetime import date

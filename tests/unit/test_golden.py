@@ -1,7 +1,6 @@
-"""T46.3, T46.4, T46.8 and T46.10: the photo of the system (D-200 to D-204), approved by
-Juan on 2026-12-01, and T46.15, resuming a build from its checkpoint (D-220), approved on
-2026-12-12. S3 is moto's, in this process; Postgres is a fake that records what it was
-asked, since what Postgres does with a dump is T46.1 and T46.2."""
+"""T46.3, T46.4, T46.8 and T46.10: the photo of the system (D-200 to D-204), and T46.15,
+resuming a build from its checkpoint (D-220). S3 is moto's, in this process; Postgres is a fake
+that records what it was asked, since what Postgres does with a dump is T46.1 and T46.2."""
 
 import re
 from collections.abc import Iterable, Iterator

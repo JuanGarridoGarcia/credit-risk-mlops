@@ -1,5 +1,5 @@
 """T32.1 to T32.6: Grafana of docker compose, its dashboards, its read-only role and the
-delivery of the alerts (D-147, D-148, D-152 to D-155). Approved by Juan on 2026-11-26.
+delivery of the alerts (D-147, D-148, D-152 to D-155).
 
 Grafana reads the database of ``.env`` (the one compose uses), so the delivery test
 migrates it, writes its own alerts there and removes them afterwards. The channel of the

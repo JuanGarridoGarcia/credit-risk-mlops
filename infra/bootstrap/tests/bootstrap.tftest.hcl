@@ -1,5 +1,5 @@
-# T39.2: what the base plans, checked without AWS (D-178 to D-185), approved by Juan on
-# 2026-12-01. The provider is simulated: nothing is created and no credential is needed.
+# T39.2: what the base plans, checked without AWS (D-178 to D-185). The provider is
+# simulated: nothing is created and no credential is needed.
 
 mock_provider "aws" {
   mock_data "aws_caller_identity" {

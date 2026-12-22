@@ -1,5 +1,5 @@
 """T39.2 (its part outside Terraform): no access key exists anywhere in the infrastructure
-(D-181), approved by Juan on 2026-12-01.
+(D-181).
 
 The rest of T39.2 is ``infra/bootstrap/tests/bootstrap.tftest.hcl``, run by ``make
 infra-check`` (job ``infra``).

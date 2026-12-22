@@ -419,7 +419,7 @@ FRESH_LAGS: Final = 2
 #: The values a threshold on the level of the LGD is chosen from (D-151, D-156).
 LEVEL_GRID: Final = (0.05, 0.10, 0.15, 0.20)
 #: Rules that are not read from the data: the early warning fires when its whole
-#: interval says more defaults than expected (Juan, D-156), and a matured cohort is
+#: interval says more defaults than expected (D-156), and a matured cohort is
 #: clearly worse with the margins of a segment clearly worse at promotion (D-093).
 RATIO_LOW: Final = 1.0
 MARGIN: Final = 0.01

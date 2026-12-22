@@ -1,6 +1,5 @@
-"""T65.6 and T66.7: the tables the business value builds from the database keep the types
-of their columns in Postgres, whatever the rows look like (E-107). Approved by Juan on
-2026-12-12.
+"""T65.6 and T66.7: the tables the business value builds from the database keep the types of
+their columns in Postgres, whatever the rows look like (E-107).
 
 In AWS, on the real data, the third month of the golden state failed: early in a cohort's
 life the first hundreds of its loans have no outcome yet, Polars guessed the type of those

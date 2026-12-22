@@ -1,5 +1,4 @@
 """T49: every command line writes its lines of level INFO, Prefect or not (E-112).
-Approved by Juan on 2026-12-12.
 
 Importing Prefect puts its own handler on the root logger, at level WARNING, and after
 that ``logging.basicConfig`` does nothing: the build of the photo lost every line the

@@ -1,5 +1,5 @@
-"""T7.3 and T7.4: the inner split for tuning, and the same seed giving the same result;
-T7.6: a search with NaN scores (D-226), approved by Juan on 2026-12-14."""
+"""T7.3 and T7.4: the inner split for tuning, and the same seed giving the same result; T7.6: a
+search with NaN scores (D-226)."""
 
 from datetime import date
 

@@ -28,7 +28,7 @@ Status of every step of the playbook. Updated in every pull request.
 | | 0.2 Data audit | Done | #1 | D-012 to D-018; 9.4 to 9.6 decided in F2 (D-040 to D-042) |
 | F1 Foundations | 1.1 Repository, environment and code quality | Done | #2 | D-019 to D-024, D-037 |
 | | 1.2 Docker and docker compose | Done | #2 | D-025 to D-027 |
-| | 1.3 Minimal CI | Done | #2 | D-028 to D-032, D-038. Lint-failure check done; branch protection set by Juan on 2026-11-22 |
+| | 1.3 Minimal CI | Done | #2 | D-028 to D-032, D-038. Lint-failure check done; branch protection set on 2026-11-22 |
 | | 1.4 Documentation skeleton | Done | #2 | D-033 to D-036 |
 | F2 Data | 2.1 Idempotent ingestion | Done | #5 | D-039 to D-052; E-013 to E-019 |
 | | 2.2 Data validation | Done | #5 | D-053 to D-057; E-020, E-021; rules in validation_rules.md; tests in tests.md |
@@ -77,7 +77,7 @@ Status of every step of the playbook. Updated in every pull request.
 
 ### Step 0.1 Problem, metric, baseline and constraints
 
-Full detail in [`problem.md`](problem.md), approved by Juan on 2026-11-20. In short: an investor decides whether to buy each Lending Club loan when it is listed (D-001); the system serves PD, LGD and expected loss (D-002) through a single path, the API (D-008); the PD target is lifetime default, with the 12-month default rate as an early-warning signal (D-003); baselines use only the grade (D-004, D-005); models are judged on ranking and calibration (D-006) and the business on realised return at equal budget (D-007).
+Full detail in [`problem.md`](problem.md), approved on 2026-11-20. In short: an investor decides whether to buy each Lending Club loan when it is listed (D-001); the system serves PD, LGD and expected loss (D-002) through a single path, the API (D-008); the PD target is lifetime default, with the 12-month default rate as an early-warning signal (D-003); baselines use only the grade (D-004, D-005); models are judged on ranking and calibration (D-006) and the business on realised return at equal budget (D-007).
 
 ### Step 0.2 Data audit
 
@@ -87,7 +87,7 @@ Full detail in [`data_audit.md`](data_audit.md), produced by `notebooks/00_data_
 
 ## 3. F1 Foundations
 
-Every decision of F1 was explained to Juan and taken by him one by one on 2026-11-22, and every test was approved before it was written.
+The decisions of F1 were taken on 2026-11-22, and every test was approved before it was written.
 
 ### Step 1.1 Repository, environment and code quality
 
@@ -178,7 +178,7 @@ The build context is limited by `.dockerignore` to `pyproject.toml`, `uv.lock`, 
 
 Each integration test opens its own database connection, so B4 cannot break another test's connection. Integration tests never skip: if Docker or Postgres is missing they fail.
 
-**Building in Claude's cloud machine** (E-008): `DOCKER_BUILD_FLAGS="--network host --build-arg HTTPS_PROXY=... --secret id=extra_ca,src=<proxy CA>"`. Not needed in CI or on a normal PC.
+**Building on the cloud machine** (E-008): `DOCKER_BUILD_FLAGS="--network host --build-arg HTTPS_PROXY=... --secret id=extra_ca,src=<proxy CA>"`. Not needed in CI or on a normal PC.
 
 **Checks of the step**
 
@@ -207,7 +207,7 @@ Each integration test opens its own database connection, so B4 cannot break anot
 
 **Supply chain** (D-030): actions pinned by commit hash, Docker images by digest, pre-commit hooks by commit hash, workflows read-only.
 
-**Branch protection** (D-032): ruleset `protect-main`, set up by Juan on 2026-11-22 after the first CI run.
+**Branch protection** (D-032): ruleset `protect-main`, set up on 2026-11-22 after the first CI run.
 
 **Checks of the step**
 
@@ -216,7 +216,7 @@ Each integration test opens its own database connection, so B4 cannot break anot
 | A PR with a lint error fails | Commit `345f076` added an unused import, committed with `--no-verify` to skip pre-commit on purpose. The quality job failed with ruff F401 ([run 45060339393](https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/runs/45060339393)) |
 | The same PR, fixed, passes | Commit `ab6db44` removed it; all four jobs green ([run 45060408197](https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/runs/45060408197)) |
 | CI takes a few minutes | 1 min 25 s on the first run and 1 min 18 s with warm caches (the integration job is the slowest; the other three take 10 to 16 s) |
-| CI blocks failing PRs on `main` | Ruleset of D-032 set by Juan on 2026-11-22; the four CI jobs show as required on this PR |
+| CI blocks failing PRs on `main` | Ruleset of D-032 set on 2026-11-22; the four CI jobs show as required on this PR |
 
 ### Step 1.4 Documentation skeleton
 
@@ -226,7 +226,7 @@ Each integration test opens its own database connection, so B4 cannot break anot
 - `docs/errors.md`: index and one card per error (D-034).
 - `docs/tests.md` (added in step 2.2, D-057): every test with its functions, where it runs and its change history; test B6 keeps it in step with the code.
 
-**Check of the step**: Juan's review of this pull request.
+**Check of the step**: the review of this pull request.
 
 ### Clean clone
 
@@ -246,7 +246,7 @@ make test-integration
 
 ## 4. F2 Data
 
-As in F1, every decision of F2 was explained to Juan and taken by him one at a time (2026-11-23), and every test was approved before it was written. The three decisions of the audit deferred to the simulation design were taken first: training labels from matured cohorts (D-040), first training in 2014-01 with replay to 2018-12 (D-041) and an out-of-time validation of the last 6 listing months (D-042).
+The decisions of F2 were taken on 2026-11-23, and every test was approved before it was written. The three decisions of the audit deferred to the simulation design were taken first: training labels from matured cohorts (D-040), first training in 2014-01 with replay to 2018-12 (D-041) and an out-of-time validation of the last 6 listing months (D-042).
 
 ### Step 2.1 Idempotent ingestion
 
@@ -487,7 +487,7 @@ D-065 closes the open point of D-021. `make notebooks` runs `notebooks/00_data_a
 
 ## 5. F3 Model
 
-Every decision of F3 was explained to Juan and taken by him one at a time (2026-11-23 and 2026-11-24), D-066 to D-089. F3 is delivered in three pull requests (D-089): data, training, explanation and business.
+The decisions of F3 (2026-11-23 and 2026-11-24) are D-066 to D-089. F3 is delivered in three pull requests (D-089): data, training, explanation and business.
 
 **The design in one page**
 
@@ -511,11 +511,11 @@ Every decision of F3 was explained to Juan and taken by him one at a time (2026-
 
 ### First pull request: data
 
-The two changes to the training set that training depends on, in `sql/training_ids.sql`: the validation split per term (D-069) and the LGD label `lgd` in `features.parquet` (D-088). Both are described with step 2.3, where they live, together with their measurements on the real data. Tests: T5.4, T5.5, T5.12 and T5.13 changed, T5.15 added (approved by Juan on 2026-11-24).
+The two changes to the training set that training depends on, in `sql/training_ids.sql`: the validation split per term (D-069) and the LGD label `lgd` in `features.parquet` (D-088). Both are described with step 2.3, where they live, together with their measurements on the real data. Tests: T5.4, T5.5, T5.12 and T5.13 changed, T5.15 added.
 
 ### Second pull request: training
 
-Tests approved by Juan before any code was written (2026-11-24). They are now catalogued, with their functions, in [tests.md](tests.md); the tables below are the wording he approved.
+Tests approved before any code was written (2026-11-24). They are now catalogued, with their functions, in [tests.md](tests.md); the tables below are the wording approved then.
 
 **T7 Training** (approved 2026-11-24)
 
@@ -542,7 +542,7 @@ Tests approved by Juan before any code was written (2026-11-24). They are now ca
 |---|---|
 | T9.1 | The paired bootstrap (D-075) on cases with a known answer: a clearly better model wins, an identical one does not (difference zero in every resample), a clearly worse one loses; every resample keeps the number of defaults; same seed, same interval; the sign is reversed for a metric where lower is better (Brier) |
 | T9.2 | The choice rule (D-068): LightGBM is chosen only if its interval against the logistic regression lies entirely above zero; if it touches zero the logistic regression wins, even with a higher mean AUC |
-| T9.3 | The segments (D-081): F and G merged, covered terms only, quarters of validation; a segment with 49 defaults is merged with its neighbour and one with 50 is not; a model better overall but clearly worse in grade A fails; a tie in a segment passes; clearly worse but within the margin of D-093 passes (case added 2026-11-24, approved by Juan) |
+| T9.3 | The segments (D-081): F and G merged, covered terms only, quarters of validation; a segment with 49 defaults is merged with its neighbour and one with 50 is not; a model better overall but clearly worse in grade A fails; a tie in a segment passes; clearly worse but within the margin of D-093 passes (case added 2026-11-24 |
 | T9.4 | The signs (D-080): the nine coefficients of the logistic regression have the expected sign, and made-up data where a higher `int_rate` lowers risk make the check fail; LightGBM is trained with exactly the fixed list of constraints, logged in the run |
 
 **T10 Behaviour** (approved 2026-11-24). The battery (D-086) is a function run on every model before promotion (D-082); these tests check that it does its job.
@@ -552,7 +552,7 @@ Tests approved by Juan before any code was written (2026-11-24). They are now ca
 | T10.1 | Invariance: changing fields the model does not use (`id`, `emp_title`, `addr_state`) leaves the PD unchanged; a loan scored alone or in a batch gets exactly the same PD |
 | T10.2 | Direction: on real validation loans, raising each of the nine features of D-080 in its risk direction never lowers the PD, and the reverse for the protective ones |
 | T10.3 | Minimum cases: a clearly good profile (grade A, FICO 800, `dti` 5, no delinquencies) gets a lower PD than a clearly bad one; every PD is between 0 and 1; empty optional fields are scored without error; an uncovered term gets no PD |
-| T10.4 | Time: one prediction takes under 50 ms (p95) in process. Measured without the explanation here; extending it to include SHAP in the third pull request needs Juan's approval |
+| T10.4 | Time: one prediction takes under 50 ms (p95) in process. Measured without the explanation here; extending it to include SHAP in the third pull request needs approval |
 | T10.5 | Bad models fail: a constant model and a random model fail the battery |
 | T10.6 | Data test: the model trained at T0 on the real data passes the whole battery |
 
@@ -570,7 +570,7 @@ Tests approved by Juan before any code was written (2026-11-24). They are now ca
 
 | ID | What it checks |
 |---|---|
-| B5 (changed) | Both images, each against its own budget: `serve` at most 800 MB, `train` at most 1.5 GB (D-078); the rest of B5 (non-root, no `.env`, no secrets, right version) applies to both. If the measured images do not fit, the budgets go back to Juan first |
+| B5 (changed) | Both images, each against its own budget: `serve` at most 800 MB, `train` at most 1.5 GB (D-078); the rest of B5 (non-root, no `.env`, no secrets, right version) applies to both. If the measured images do not fit, the budgets are reviewed first |
 | B7 | `serve` carries nothing of training: importing Optuna, SHAP or the full MLflow server fails inside it |
 | B8 | A small model trained in `train`, saved and loaded in `serve` gives identical predictions |
 
@@ -671,7 +671,7 @@ Both share the `runtime` base, which adds the OpenMP runtime LightGBM needs (`li
 
 ### Third pull request: explanations and business
 
-Tests approved by Juan before any code was written; catalogued in [tests.md](tests.md).
+Tests approved before any code was written; catalogued in [tests.md](tests.md).
 
 **T13 Explanations** (approved 2026-11-24)
 
@@ -737,13 +737,13 @@ Measured at T0 by T15.7 (2026-11-24), loans listed from 2014-02 to 2015-01, same
 | 20% | model | +0.120 | 37,656 | 1,177,975 | 0.173 | 0.065 | +0.0749 |
 | 20% | baseline | +0.100 | 45,942 | 1,177,975 | 0.166 | 0.063 | +0.0870 |
 
-At T0 our model does not beat the grade baseline on realised return: about equal at 5%, worse at 10% and 20%. It picks a higher minimum on validation, buys fewer notes (idle money earns zero), and the notes it buys default more often, so the better ranking of the PD (AUC 0.677 against 0.636) does not turn into better choices under this rule. Juan chose to report it as measured and to review the rule in a later step (D-097).
+At T0 our model does not beat the grade baseline on realised return: about equal at 5%, worse at 10% and 20%. It picks a higher minimum on validation, buys fewer notes (idle money earns zero), and the notes it buys default more often, so the better ranking of the PD (AUC 0.677 against 0.636) does not turn into better choices under this rule. It is reported as measured, and the rule is reviewed in a later step (D-097).
 
 ---
 
 ## 6. F4 Automation
 
-Every decision of F4 was explained to Juan and taken by him one at a time on 2026-11-24 (D-098 to D-108). Scope (D-098): step 4.1 plus a simulated clock; step 4.2 moves to F5 as the replayer that calls the API (D-008). Two pull requests: (1) the flow and Prefect in docker compose; (2) the clock, the retraining cadence and the alerts.
+The decisions of F4 (2026-11-24) are D-098 to D-108. Scope (D-098): step 4.1 plus a simulated clock; step 4.2 moves to F5 as the replayer that calls the API (D-008). Two pull requests: (1) the flow and Prefect in docker compose; (2) the clock, the retraining cadence and the alerts.
 
 **The design in one page**
 
@@ -781,7 +781,7 @@ Every decision of F4 was explained to Juan and taken by him one at a time on 202
 
 **Measured** (2026-11-24, cloud machine): on the made-up source of the tests (56 months, 3,300 matured loans, about 1,000 defaults), loading every month takes about 15 s, a second catch-up with nothing changed 0.2 s, PD and LGD with 3 search trials about 15 s; the whole flow about 30 s. The `train` image is 1,387 MB (budget 1,500 MB).
 
-**Tests** (T16, approved by Juan on 2026-11-24): retry classification and counts (T16.1, T16.2); the idempotency key, the orphan runs and the idempotent promotion (T16.3 to T16.5); PD and LGD apart give the same models (T16.6); the whole cycle on small data (T16.7); a critical validation failure stops the flow (T16.8); running again duplicates nothing (T16.9); the Prefect server, its database and a run through the deployment (T16.10). B7 also checks that `serve` cannot import Prefect. Unit tests run MLflow on a local SQLite store (E-037).
+**Tests** (T16): retry classification and counts (T16.1, T16.2); the idempotency key, the orphan runs and the idempotent promotion (T16.3 to T16.5); PD and LGD apart give the same models (T16.6); the whole cycle on small data (T16.7); a critical validation failure stops the flow (T16.8); running again duplicates nothing (T16.9); the Prefect server, its database and a run through the deployment (T16.10). B7 also checks that `serve` cannot import Prefect. Unit tests run MLflow on a local SQLite store (E-037).
 
 | Error | What happened |
 |---|---|
@@ -821,7 +821,7 @@ Every decision of F4 was explained to Juan and taken by him one at a time on 202
 
 At the end of 2014 the PD champion is v5 and the LGD champion is still the mean by grade (v1): as at T0 (D-087), no LGD model beats it. Every verdict has its alert in `ops.alerts`.
 
-**Tests** (T17, approved by Juan on 2026-11-24): cadence (T17.1); the failure hook (T17.2); the system never touches `sim` (T17.3); advance from an empty clock (T17.4); a failed advance repeats its month (T17.5); only cadence months retrain (T17.6); every event in `ops.alerts` once (T17.7); the deployments and `replay` (T17.8); a real year, 2014 (T17.9).
+**Tests** (T17): cadence (T17.1); the failure hook (T17.2); the system never touches `sim` (T17.3); advance from an empty clock (T17.4); a failed advance repeats its month (T17.5); only cadence months retrain (T17.6); every event in `ops.alerts` once (T17.7); the deployments and `replay` (T17.8); a real year, 2014 (T17.9).
 
 | Error | What happened |
 |---|---|
@@ -831,7 +831,7 @@ At the end of 2014 the PD champion is v5 and the LGD champion is still the mean 
 
 ## 7. F5 Deployment
 
-Every decision of F5 was explained to Juan and taken by him one at a time, on 2026-11-24 and 2026-11-25 (D-109 to D-136). Scope (D-109): step 5.1 (the API), the old step 4.2 as a replayer that sends each month to the API (D-098), and step 5.2 (a versioned image published by CD). Three pull requests: (1) the API and the predictions table; (2) the replayer in the simulated clock; (3) the published image.
+The decisions of F5 (2026-11-24 and 2026-11-25) are D-109 to D-136. Scope (D-109): step 5.1 (the API), the old step 4.2 as a replayer that sends each month to the API (D-098), and step 5.2 (a versioned image published by CD). Three pull requests: (1) the API and the predictions table; (2) the replayer in the simulated clock; (3) the published image.
 
 **The design in one page**
 
@@ -912,7 +912,7 @@ If the buy rule in use was chosen for another PD and LGD pair, or there is none 
 
 **Measured** (2026-11-24, cloud machine, one API process). Scoring one loan with its explanation and storing it: about 12 ms of work (31 ms before the changes of E-044). Open load of 20 requests a second for 60 s (T18.13): p95 30 ms. Capacity with 20 clients always waiting: about 70 answers a second per process. A batch of 1,000 loans: about 1 s. For scale, Lending Club listed at most about 40,000 loans a month in 2018, under one a minute. The real delivery of 2014-02 (15,269 loans, models trained at T0) through the API in batches of 1,000 gives exactly what scoring the month in process gives (T18.15): 10,943 covered (36 months), minimum expected return +0.135, 2,915 pass the threshold.
 
-**Tests** (T18 and T19, approved by Juan on 2026-11-24): the full answer (T18.1); uncovered terms (T18.2); invalid input (T18.3); batches (T18.4); keys (T18.5); duplicates (T18.6); synchronous writing (T18.7); start and readiness (T18.8); reload (T18.9); threshold of another pair (T18.10); what is stored (T18.11); logs (T18.12); load (T18.13, changed by D-122); compose and the `serve` image (T18.14); a real month (T18.15); the buy rule in the flow (T19.1) and the notice to the API (T19.2). T16.8 and T17.6 now expect the tasks `buy-rule` and `reload`.
+**Tests** (T18 and T19): the full answer (T18.1); uncovered terms (T18.2); invalid input (T18.3); batches (T18.4); keys (T18.5); duplicates (T18.6); synchronous writing (T18.7); start and readiness (T18.8); reload (T18.9); threshold of another pair (T18.10); what is stored (T18.11); logs (T18.12); load (T18.13, changed by D-122); compose and the `serve` image (T18.14); a real month (T18.15); the buy rule in the flow (T19.1) and the notice to the API (T19.2). T16.8 and T17.6 now expect the tasks `buy-rule` and `reload`.
 
 | Error | What happened |
 |---|---|
@@ -970,9 +970,9 @@ and answers 200 with one result per purchase, in order: `created` or `stored_ear
 | 2014-11 | 25,054 | 5,036 | 3,878 | 3,878 |
 | 2014-12 | 10,307 | 1,964 | 2,505 | 1,964 |
 
-December is the case Juan asked about: fewer loans pass than K, so all of them are bought and the rest of the budget stays idle (D-085). The months after a large one (2014-08 after 2014-07, 2014-11 after 2014-10) have a large K; the cap follows last month's listings, as D-085 decided.
+December is the opposite case: fewer loans pass than K, so all of them are bought and the rest of the budget stays idle (D-085). The months after a large one (2014-08 after 2014-07, 2014-11 after 2014-10) have a large K; the cap follows last month's listings, as D-085 decided.
 
-**Tests** (T20, T21, approved by Juan on 2026-11-25): a purchase recorded (T20.1); order numbers (T20.2); refusals (T20.3); exceptions recorded (T20.4); the database's constraint, locks and transactions (T20.5); the investor's rule by hand (T21.1); months after T0, every listing once (T21.2); the champions of the month before (T21.3); failures (T21.4); purchases equal to the rule on the predictions (T21.5). T17.9 also checks the investor on the real year. T17.4 to T17.8 run with the API in a process of its own.
+**Tests** (T20, T21): a purchase recorded (T20.1); order numbers (T20.2); refusals (T20.3); exceptions recorded (T20.4); the database's constraint, locks and transactions (T20.5); the investor's rule by hand (T21.1); months after T0, every listing once (T21.2); the champions of the month before (T21.3); failures (T21.4); purchases equal to the rule on the predictions (T21.5). T17.9 also checks the investor on the real year. T17.4 to T17.8 run with the API in a process of its own.
 
 | Error | What happened |
 |---|---|
@@ -1012,9 +1012,9 @@ A tag is a name on an image, as a branch is a name on a commit. Moving `main` ch
 
 **The Monday scan** (`security.yml`) now pulls the published `main` images and scans them with Trivy, instead of rebuilding them: a vulnerability found after publishing shows up there.
 
-**Visibility (D-136).** Both packages are public. The manual step planned (Juan switching each package to public after the first publication) was not needed: the packages, published by a workflow of this public repository with its token, were linked to the repository and took its visibility. Checked after the first publication: both pull without logging in, with the digests the publish job printed. A public package cannot be made private again.
+**Visibility (D-136).** Both packages are public. The manual step planned (switching each package to public after the first publication) was not needed: the packages, published by a workflow of this public repository with its token, were linked to the repository and took its visibility. Checked after the first publication: both pull without logging in, with the digests the publish job printed. A public package cannot be made private again.
 
-**Tests** (T22, approved by Juan on 2026-11-25; T22.5 added when CI showed the brakes untested): names and tags (T22.1); the rules of the workflows (T22.2); the smoke test on the images of the pull request, passing and failing (T22.3); the whole publication rehearsed against a throwaway registry in a container (T22.4); the brakes of the program, each made to fire with a registry in memory, and its command line (T22.5); the admin key of the API in compose, only where the monthly flow runs (T22.6, added after E-056).
+**Tests** (T22; T22.5 added when CI showed the brakes untested): names and tags (T22.1); the rules of the workflows (T22.2); the smoke test on the images of the pull request, passing and failing (T22.3); the whole publication rehearsed against a throwaway registry in a container (T22.4); the brakes of the program, each made to fire with a registry in memory, and its command line (T22.5); the admin key of the API in compose, only where the monthly flow runs (T22.6, added after E-056).
 
 | Error | What happened |
 |---|---|
@@ -1032,7 +1032,7 @@ A tag is a name on an image, as a branch is a name on a commit. Moving `main` ch
 
 ## 8. F6 Monitoring
 
-Every decision of F6 is explained to Juan and taken by him one at a time (D-137 onwards). Scope (D-137): one pull request per step of the playbook, in order: (1) drift and metrics, (2) Grafana dashboards and alerts with thresholds calibrated on history, (3) retraining triggered by those thresholds. F8 (a public interface, after F7) is kept in mind: dashboards that can be shown, read-only access to be decided then.
+The decisions of F6 start at D-137. Scope (D-137): one pull request per step of the playbook, in order: (1) drift and metrics, (2) Grafana dashboards and alerts with thresholds calibrated on history, (3) retraining triggered by those thresholds. F8 (a public interface, after F7) is kept in mind: dashboards that can be shown, read-only access to be decided then.
 
 ### First pull request: drift and metrics
 
@@ -1075,7 +1075,7 @@ The question of 6.1 is "how do we know the models are getting worse?", and the d
 
 **Code.** `credit_risk/monitoring/` with `drift.py` (bins, PSI, KS), `outcomes.py` (first-year shares, Wilson interval, early warning, performance; pure) and `store.py` (the reference, the month, the SQL in `sql/first_year.sql`, `sql/cohort_outcomes.sql`, `sql/month_predictions.sql`). Migration `20261126090000_create_monitoring.sql`. The flow gets the tasks `monitor` and `reference`.
 
-**Tests** (T23 to T28, approved by Juan on 2026-11-26): drift by hand and on made-up loans (T23); the reference in the clock story, equal to the API's answers (T24); the early warning and real performance on loans written into Postgres with the months that matter (T25, T26); the tables and the task in the flow (T27); the first-year share and the drift of the real year 2014 (T28, local).
+**Tests** (T23 to T28): drift by hand and on made-up loans (T23); the reference in the clock story, equal to the API's answers (T24); the early warning and real performance on loans written into Postgres with the months that matter (T25, T26); the tables and the task in the flow (T27); the first-year share and the drift of the real year 2014 (T28, local).
 
 | Error | What happened |
 |---|---|
@@ -1132,7 +1132,7 @@ The role `grafana_reader` is created by a migration with no login (`202611261302
 
 **Delivery (D-147, D-148).** The rule queries every 10 seconds the warnings and errors of `ops.alerts` of the last 7 days, one instance per `alert_id` with its kind, severity, month and message as labels; the policy groups by `alert_id`, waits 0 s, repeats every 8,760 hours (never in practice) and sends no "resolved" message, so each alert is sent once. If Grafana was down for less than 7 days, it sends what is pending when it comes back. Nothing older than the start of the database server is sent, so a session in AWS never sends the history of its photo ([D-263](decisions.md#d-263)). `info` alerts (rejections) are only shown. With `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` set, alerts go to the Telegram chat; without them, Grafana starts with no channel. The tests use a webhook (`GRAFANA_WEBHOOK_URL`) to a receiver in the test process; a new warning took about 50 s to arrive under load.
 
-**Tests** (T29 to T33, approved by Juan on 2026-11-26): the rules and the thresholds file (T29); an injected change of the PD raises the alert, once (T30); the task runs in the clock story (T31); Grafana: provisioning, every panel's SQL, the read-only role, delivery once, no Telegram, no anonymous access (T32); the study does not look at the future, is reproducible, and the file follows its rules, and the exam (T33, data tests apart from T33.3 and the unit part of T33.1). Two independent databases built by the clock up to T0 gave exactly the same study.
+**Tests** (T29 to T33): the rules and the thresholds file (T29); an injected change of the PD raises the alert, once (T30); the task runs in the clock story (T31); Grafana: provisioning, every panel's SQL, the read-only role, delivery once, no Telegram, no anonymous access (T32); the study does not look at the future, is reproducible, and the file follows its rules, and the exam (T33, data tests apart from T33.3 and the unit part of T33.1). Two independent databases built by the clock up to T0 gave exactly the same study.
 
 | Error | What happened |
 |---|---|
@@ -1158,7 +1158,7 @@ The result is in [thresholds.md, section 6](thresholds.md#6-the-exam-2014-to-201
 | E-068 | One listing and a whole month gave the new features with a different last digit |
 | E-069 | The test image lacked `docs/features.md`, which T35.8 reads |
 
-**After PR #22: the study in CI ([D-157](decisions.md#d-157)).** PR #22 left `calibrate.py` out of the coverage measure, since only the data tests ran it. Juan rejected that: leaving code out reads like a way around the rule. Now the dates of the study travel as a `Calendar` (the real one is the default, so `make calibrate` gives the same files), its command line takes the folder to write into, and two tests at the end of the clock story run it whole on the made-up history: T33.5 the study with T0 at 2012-01 (nothing after 2011-12 is read, every part has rows, two runs agree, and on 15 loans a month the rules refuse to choose a threshold: the PSI of the PD reaches 3.03 by chance alone) and T33.6 the command line on a copy of `docs/thresholds.md`. No line of the package is left out of the coverage now.
+**After PR #22: the study in CI ([D-157](decisions.md#d-157)).** PR #22 left `calibrate.py` out of the coverage measure, since only the data tests ran it. That was corrected: leaving code out reads like a way around the rule. Now the dates of the study travel as a `Calendar` (the real one is the default, so `make calibrate` gives the same files), its command line takes the folder to write into, and two tests at the end of the clock story run it whole on the made-up history: T33.5 the study with T0 at 2012-01 (nothing after 2011-12 is read, every part has rows, two runs agree, and on 15 loans a month the rules refuse to choose a threshold: the PSI of the PD reaches 3.03 by chance alone) and T33.6 the command line on a copy of `docs/thresholds.md`. No line of the package is left out of the coverage now.
 
 **After PR #23: a fresh start is not an error ([D-158](decisions.md#d-158)).** On an empty registry the API used to write a `model_load_failed` error at every start, delivered to Telegram although nothing was wrong. Now, while the API has never loaded a pair and the registry has no PD or no LGD champion, it records one `no_champion_yet` of severity info (never delivered) for the whole wait; any other failure to load stays an error. Migration `20261128120000` adds the kind; tests T34.1 to T34.3.
 
@@ -1168,7 +1168,7 @@ The result is in [thresholds.md, section 6](thresholds.md#6-the-exam-2014-to-201
 
 ### Step 6.3 Retraining on alerts and the level of the PD
 
-The exam of 6.2 left one question: the PD predicts fewer defaults every year, the early warning sees it 17 months after listing, and a retraining cannot fix it, because it learns only from loans listed more than 41 months before. Step 6.3 answers with two things, decided by Juan one at a time (D-165 to D-172).
+The exam of 6.2 left one question: the PD predicts fewer defaults every year, the early warning sees it 17 months after listing, and a retraining cannot fix it, because it learns only from loans listed more than 41 months before. Step 6.3 answers with two things (D-165 to D-172).
 
 **When it retrains (D-165, D-167, D-172).** The quarterly calendar stays. In any other month, an `early_warning` or a `performance_drop` of the month starts the same retraining, with the same promotion rules, but only if the champion in service also misses: its own factor (below), measured on the recent cohorts, must be clear of the noise. An alert is about the version that scored the cohort at listing, up to 17 or 41 months before, so after a correction the same alerts keep coming for months about a problem the new champion already corrects; asking the champion avoids a retraining every month. The drift of the predictions alone never retrains: there are no outcomes yet to correct with.
 
@@ -1184,15 +1184,15 @@ The exam of 6.2 left one question: the PD predicts fewer defaults every year, th
 
 **Code.** `credit_risk/level.py` (window, factor, corrected model, level version, trigger), `store.window_loans` and `sql/level_loans.sql`, `registry.promote_level`, the level paragraph of the model card, and the tasks `trigger` and `level` of `flows.monthly`.
 
-**Tests** (T36, approved by Juan on 2026-11-28): the factor on made-up cohorts (T36.1); the window and what is known at the month (T36.2); the level version and its rollback (T36.3); the promotion in two steps (T36.4); the rule of the trigger and the flow around it (T36.5); the flow retraining out of turn on a seeded alert (T36.6) and not retraining after a failed validation (T36.7); the exam again with the trigger (T36.8, local).
+**Tests** (T36): the factor on made-up cohorts (T36.1); the window and what is known at the month (T36.2); the level version and its rollback (T36.3); the promotion in two steps (T36.4); the rule of the trigger and the flow around it (T36.5); the flow retraining out of turn on a seeded alert (T36.6) and not retraining after a failed validation (T36.7); the exam again with the trigger (T36.8, local).
 
-**The exam again (T36.8, [D-173](decisions.md#d-173)).** `make exam-level` replayed 2014 to 2018 with 6.3 beside the first exam, in 5 h 50 min. The trigger retrained in 9 of the 40 months it was asked, each a whole cycle, and 19 level versions were promoted. The level is mixed: the cohorts 2016-11 to 2017-07 went from an early-warning ratio of 1.38 to 1.07, but the cohorts 2015-08 to 2016-10 went from 1.10 to 1.46, because the first factors were fitted on the 2014 cohorts, which defaulted less than expected, and lowered the PD just before the defaults rose. The factor follows the level 17 to 22 months late. Juan kept the design as decided before the exam; tables and reading in [level.md](level.md).
+**The exam again (T36.8, [D-173](decisions.md#d-173)).** `make exam-level` replayed 2014 to 2018 with 6.3 beside the first exam, in 5 h 50 min. The trigger retrained in 9 of the 40 months it was asked, each a whole cycle, and 19 level versions were promoted. The level is mixed: the cohorts 2016-11 to 2017-07 went from an early-warning ratio of 1.38 to 1.07, but the cohorts 2015-08 to 2016-10 went from 1.10 to 1.46, because the first factors were fitted on the 2014 cohorts, which defaulted less than expected, and lowered the PD just before the defaults rose. The factor follows the level 17 to 22 months late. The design was kept as decided before the exam; tables and reading in [level.md](level.md).
 
 ## 9. F7 Closing
 
 ### Before step 7.1: CI back under its time limit
 
-Reviewing what was left for F7 found that CI on main had been cancelled after PR #26: the job `integration` reached its 35-minute limit, and the images of #26 were never published ([E-070](errors.md#e-070)). The unit tests ran three times in each pull request, twice of them in that job. Juan chose to give each run one place ([D-174](decisions.md#d-174)):
+Reviewing what was left for F7 found that CI on main had been cancelled after PR #26: the job `integration` reached its 35-minute limit, and the images of #26 were never published ([E-070](errors.md#e-070)). The unit tests ran three times in each pull request, twice of them in that job. Each run now has one place ([D-174](decisions.md#d-174)):
 
 | Job | What it does | Coverage |
 |---|---|---|
@@ -1201,7 +1201,7 @@ Reviewing what was left for F7 found that CI on main had been cancelled after PR
 | integration | builds `serve` and `train`, `make test-integration` (integration tests only, destructive last) | keeps `.coverage.integration` |
 | coverage | after `tests` and `integration`: `make coverage` (joins both, at least 85% of branches) and `make diff-cover` (90% of changed lines) | the two reports in the run summary |
 
-`quality` and `secrets` are unchanged; `publish` waits for the six jobs. Locally `make check` runs the same steps in one command. Measured in the cloud machine on 2026-11-29: the integration tests take 13 minutes (18 on the runners of GitHub); the slowest are the delivery of a Grafana alert (91 s), the rehearsal of the publication (89 s, its setup) and the latency test of the API (84 s). Tests T22.2 (changed) and T37.1 (new), approved by Juan on 2026-11-29.
+`quality` and `secrets` are unchanged; `publish` waits for the six jobs. Locally `make check` runs the same steps in one command. Measured in the cloud machine on 2026-11-29: the integration tests take 13 minutes (18 on the runners of GitHub); the slowest are the delivery of a Grafana alert (91 s), the rehearsal of the publication (89 s, its setup) and the latency test of the API (84 s). Tests T22.2 (changed) and T37.1 (new).
 
 ### Step 7.1: End to end and reproducibility
 
@@ -1216,7 +1216,7 @@ Two levels ([D-176](decisions.md#d-176)), both following the README's own comman
 
 **The reference.** `reports/reproducibility/t0.json` was written by `python -m tests.e2e.reproducibility --write` after a run of the `repro` block in the cloud machine, and checked by hand against the published results of T0 (section "How training works"): PD AUC 0.6773 (logistic, champion), 0.6804 (LightGBM), 0.6357 (grade baseline); LGD RMSE 0.2157 (ridge), 0.2176 (LightGBM), 0.2156 (grade baseline, champion); training set of 2014-01 with 7,733 training and 4,324 validation loans.
 
-**Measured on 2026-11-29 in the cloud machine.** The made-up path: 3 min 33 s (build 82 s, up 25 s, replay of four months 93 s). The real path up to T0: 2.5 min after the download. The first run of T38.5 found a race in `make up`: the clock and the worker counted as ready before registering their deployments, so `make replay` right after could find none ([E-072](errors.md#e-072)); both now have a healthcheck that asks Prefect for them. After the fix, from an empty system: T38.3 passed its 8 checks and T38.5 its 3 (replay up to T0 in 148 s). Tests T38.1 to T38.5, approved by Juan on 2026-11-29.
+**Measured on 2026-11-29 in the cloud machine.** The made-up path: 3 min 33 s (build 82 s, up 25 s, replay of four months 93 s). The real path up to T0: 2.5 min after the download. The first run of T38.5 found a race in `make up`: the clock and the worker counted as ready before registering their deployments, so `make replay` right after could find none ([E-072](errors.md#e-072)); both now have a healthcheck that asks Prefect for them. After the fix, from an empty system: T38.3 passed its 8 checks and T38.5 its 3 (replay up to T0 in 148 s). Tests T38.1 to T38.5.
 
 ### Step 7.2: cloud and infrastructure as code, the base of the account
 
@@ -1241,7 +1241,7 @@ ALERT_EMAIL=you@example.com credit-risk-mlops/infra/bootstrap/bootstrap.sh
 
 The script installs Terraform 1.17.2 checked against its published hash, applies with a local state, and moves the state into the bucket it just created. Then GitHub needs the variable `AWS_ACCOUNT_ID` and the secret `BUDGET_ALERT_EMAIL`. Run again after a change to `infra/bootstrap`, it shows the plan and asks. `bootstrap.sh destroy` is the last teardown: it brings the state back and deletes the base.
 
-**Checks.** `make infra-check` (job `infra`, every pull request): format, validation, tflint with the rules for AWS, Trivy on the configuration and `terraform test` with a simulated provider (T39.1, T39.2). `make infra-drift` (workflow `infrastructure drift`, Mondays, by hand and on pull requests touching `infra/`): the read-only role plans the base against the real account and must find nothing to change (T39.4), which also proves that GitHub enters without a key. Trivy found two things on the first run: a policy allowing `s3:*` (HIGH), narrowed to the five actions the system uses; and the bucket without access log (LOW), written as an exception next to the code with its reason, like the encryption key of D-183. Tests T39.1 to T39.4, approved by Juan on 2026-12-01.
+**Checks.** `make infra-check` (job `infra`, every pull request): format, validation, tflint with the rules for AWS, Trivy on the configuration and `terraform test` with a simulated provider (T39.1, T39.2). `make infra-drift` (workflow `infrastructure drift`, Mondays, by hand and on pull requests touching `infra/`): the read-only role plans the base against the real account and must find nothing to change (T39.4), which also proves that GitHub enters without a key. Trivy found two things on the first run: a policy allowing `s3:*` (HIGH), narrowed to the five actions the system uses; and the bucket without access log (LOW), written as an exception next to the code with its reason, like the encryption key of D-183. Tests T39.1 to T39.4.
 
 ### Step 7.2: cloud and infrastructure as code, the system
 
@@ -1297,7 +1297,7 @@ After every destroy, `python -m ci.aws sweep` looks for anything of the system l
 
 **What the base had to change ([E-075](errors.md#e-075)).** Writing the system showed that the apply role of PR #33 could not reach CloudFront or Route 53, global services called outside its region, nor give roles to Lambda and EventBridge Scheduler. The base now allows them, and T39.5 fixes that list.
 
-**Checks.** Without AWS, in every pull request: `terraform test` with a simulated provider on the three stacks (T42.1 to T42.6, T45.1), Python tests on the files (T42.7 to T42.9: the data is apart, a closed list of what may cost, everything destroyable), the workflows and `ci/aws.py` (T43), and the kill switch against moto's AWS (T45.2). In AWS, once the account exists: T44.1 to T44.5 and T45.3, approved on 2026-12-01, listed in [tests.md](tests.md). Tests T39.5, T40 to T43 and T45.1 to T45.2 approved by Juan on 2026-12-01.
+**Checks.** Without AWS, in every pull request: `terraform test` with a simulated provider on the three stacks (T42.1 to T42.6, T45.1), Python tests on the files (T42.7 to T42.9: the data is apart, a closed list of what may cost, everything destroyable), the workflows and `ci/aws.py` (T43), and the kill switch against moto's AWS (T45.2). In AWS, once the account exists: T44.1 to T44.5 and T45.3, approved on 2026-12-01, listed in [tests.md](tests.md). Tests T39.5, T40 to T43 and T45.1 to T45.2 approved on 2026-12-01.
 
 ### Step 7.2: the photo of the system
 
@@ -1358,11 +1358,11 @@ A photo is consistent only between months, when no flow runs, which is when the 
 
 **Built in AWS on 2026-12-13** (T47.1, run 49078162656, images `sha-44330f7`). Two earlier runs had stopped in their first months and cleaned up after themselves ([E-106](errors.md#e-106), [E-107](errors.md#e-107)). Before this one, two full local rehearsals with the sizes of AWS lived 2014 to 2018-10 and gave the same fingerprint of decisions, byte for byte. In AWS the start took 22 minutes and the build 14.6 hours (2014: 33 min, 2015: 59, 2016: 140, 2017: 234, 2018 to October: 369; the slowest month, 2018-10, 72 of its 120 minutes), with 8 checkpoints; the destroy removed 117 resources and the sweep found nothing. The photo `v49078162656` holds a system database of 11.6 GB and became `golden/current.json`. The whole session: about 15.3 hours and 10 to 11 USD of credits, inside the estimate. Its fingerprint matched the local rehearsal (D-316). During the build, the log of GitHub showed no month, only CloudWatch did; fixed in E-115.
 
-**Checks.** Without AWS, in every pull request: T46.1 to T46.18, T43.8, T43.16 and T43.17, listed in [tests.md](tests.md); the round trip runs against Postgres with the code inside the `train` image, and the driver runs from the `train` image against a Prefect server of its own, with a checkpoint after every month and a resume that must take the same decisions (T46.12). In AWS: T47.1 to T47.3 (the build, a restore, a live month timed). Approved by Juan on 2026-12-01 and 2026-12-12.
+**Checks.** Without AWS, in every pull request: T46.1 to T46.18, T43.8, T43.16 and T43.17, listed in [tests.md](tests.md); the round trip runs against Postgres with the code inside the `train` image, and the driver runs from the `train` image against a Prefect server of its own, with a checkpoint after every month and a resume that must take the same decisions (T46.12). In AWS: T47.1 to T47.3 (the build, a restore, a live month timed).
 
 ### Step 7.3: Final documentation
 
-The README is rewritten for a first reader ([D-221](decisions.md#d-221) is the only new decision of the step; the shape of the README was chosen by Juan): five facts with their links, the problem, the final architecture, the results as measured, one line per key decision, how to run it, and its limitations. Everything else stays here and in the logs. The decision and error logs were reviewed for statuses, links and the index of each. The check of every stage of the MLOps guide against the project is kept outside the repository, for Juan.
+The README is rewritten for a first reader ([D-221](decisions.md#d-221) is the only new decision of the step): five facts with their links, the problem, the final architecture, the results as measured, one line per key decision, how to run it, and its limitations. Everything else stays here and in the logs. The decision and error logs were reviewed for statuses, links and the index of each. The check of every stage of the MLOps guide against the project is kept outside the repository.
 
 **One version of uv** ([D-221](decisions.md#d-221), [E-116](errors.md#e-116)). Reviewing Dependabot showed the three places of uv had drifted (workflows 0.13.9, image 0.13.13, `uv_build` 0.13.12): Dependabot moves the image and the backend but cannot see a variable of a workflow. Now `[tool.uv] required-version` in `pyproject.toml` is the one version: `setup-uv` reads it in every workflow, uv refuses to run with another, and T37.2 holds the image and `uv_build` on it.
 
@@ -1384,7 +1384,7 @@ T47.2 passed: `/health` served the champions of 2018-10 (PD 49, LGD 28, buy rule
 
 ### Step 8.2 The API of the demo and its file
 
-The story, the screens and the texts of the page were decided with Juan in step 8.1 ([D-246](decisions.md#d-246)); the page itself is steps 8.3 and 8.4. This step gives the page its two sources of data, which must answer the same.
+The story, the screens and the texts of the page were decided in step 8.1 ([D-246](decisions.md#d-246)); the page itself is steps 8.3 and 8.4. This step gives the page its two sources of data, which must answer the same.
 
 **The demo endpoints** ([D-241](decisions.md#d-241) to [D-243](decisions.md#d-243), `api/demo.py`). Two endpoints of the API, with no key, that only read:
 

@@ -1,6 +1,6 @@
 # Data audit
 
-Step 0.2 of the playbook. Status: **draft**. Decisions 9.1 to 9.3, 9.7 and 9.8 taken by Juan on 2026-11-21 (D-013 to D-018); 9.4 to 9.6 deferred by Juan to the design of the simulation and decided on 2026-11-23 in F2 (D-040 to D-042).
+Step 0.2 of the playbook. Status: **draft**. Decisions 9.1 to 9.3, 9.7 and 9.8 taken on 2026-11-21 (D-013 to D-018); 9.4 to 9.6 deferred to the design of the simulation and decided on 2026-11-23 in F2 (D-040 to D-042).
 
 Every figure in this document is produced by [`notebooks/00_data_audit.ipynb`](../notebooks/00_data_audit.ipynb), which writes its tables to [`reports/data_audit/`](../reports/data_audit/). Nothing here is typed by hand from memory.
 
@@ -72,7 +72,7 @@ Proposed use:
 | Does not meet the credit policy. Status: Charged Off | 761 | Removed |
 | Current, In Grace Period, Late (16-30), Late (31-120) | 912,569 | No label: still running at the snapshot |
 
-The "does not meet the credit policy" loans were all issued from 2007 to 2010 under an older, looser policy. Juan removed them: they would muddy the data, and a user of the API expects scores under the current policy. **From here on, every figure excludes them** (2,257,919 loans in scope).
+The "does not meet the credit policy" loans were all issued from 2007 to 2010 under an older, looser policy. They were removed: they would muddy the data, and a user of the API expects scores under the current policy. **From here on, every figure excludes them** (2,257,919 loans in scope).
 
 Result: **1,345,350 loans with a final outcome**, 268,599 of them bad (20.0%).
 
@@ -204,7 +204,7 @@ Reading: the state adds a real but very small amount, below the 0.003 noise leve
 
 Moved on 2026-11-22 to the project's error log (D-034): [E-001 to E-007 in `errors.md`](errors.md), now with how each one is prevented. Re-running this notebook in F1 found two more (E-010, E-011), fixed without changing any number.
 
-## 9. Decisions for Juan
+## 9. Decisions to take
 
 | # | Decision | Options | Recommendation | Why |
 |---|---|---|---|---|

@@ -1,5 +1,4 @@
-"""T38.3: the whole system on the made-up world, following only the README (D-176, D-177),
-approved by Juan on 2026-11-29.
+"""T38.3: the whole system on the made-up world, following only the README (D-176, D-177).
 
 The test runs, in the repository and in order, the commands of the block of the README
 marked ``e2e`` (``tests/readme_support.py``, T38.4), and then looks at what the system left:

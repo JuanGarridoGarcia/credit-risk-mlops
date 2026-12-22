@@ -1,6 +1,5 @@
-"""T36.1 to T36.5: the level of the PD corrected with the first year of the recent cohorts
-and the retraining started by the outcome alerts (step 6.3, D-165 to D-172). Approved by
-Juan on 2026-11-28.
+"""T36.1 to T36.5: the level of the PD corrected with the first year of the recent cohorts and
+the retraining started by the outcome alerts (step 6.3, D-165 to D-172).
 
 The factor and its window are pure functions; the level version and its promotion run
 on an MLflow store of their own (the one of ``test_flows.py``), with the factor given;

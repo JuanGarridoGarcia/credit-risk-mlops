@@ -1,5 +1,5 @@
-"""T35.1 to T35.6 and T35.8: the engineered candidates (D-159) and the experiment that chooses among
-them at T0 (D-160 to D-164). Approved by Juan on 2026-11-28."""
+"""T35.1 to T35.6 and T35.8: the engineered candidates (D-159) and the experiment that chooses
+among them at T0 (D-160 to D-164)."""
 
 import json
 import math

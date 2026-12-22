@@ -1,5 +1,5 @@
 """T35.7: the experiment of engineered features on the real training set at T0 (D-159 to
-D-164). Approved by Juan on 2026-11-28.
+D-164).
 
 It reads the exam's database (``make exam``, :mod:`tests.data.exam`), as ``make features``
 does, and runs the whole experiment with the real number of trials, so it takes long.

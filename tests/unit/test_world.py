@@ -1,5 +1,4 @@
-"""T38.1, T38.2: the simulated world from the environment and the made-up world (D-177),
-approved by Juan on 2026-11-29."""
+"""T38.1, T38.2: the simulated world from the environment and the made-up world (D-177)."""
 
 import hashlib
 from datetime import date

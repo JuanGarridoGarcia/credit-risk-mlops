@@ -1,5 +1,4 @@
-"""T38.5: the real file, up to T0, gives the published results again (D-176), approved by
-Juan on 2026-11-29.
+"""T38.5: the real file, up to T0, gives the published results again (D-176).
 
 The test runs, in the repository and in order, the commands of the block of the README
 marked ``repro``: the real file of Kaggle, the system from nothing, and the simulation up to

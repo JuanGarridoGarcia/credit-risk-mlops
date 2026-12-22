@@ -1,6 +1,6 @@
-# T42 and T45.1: what the system plans, checked without AWS (D-186 to D-197), approved by
-# Juan on 2026-12-01. The provider is simulated: nothing is created and no credential is
-# needed. The values below stand in for what AWS would answer.
+# T42 and T45.1: what the system plans, checked without AWS (D-186 to D-197). The provider
+# is simulated: nothing is created and no credential is needed. The values below stand in
+# for what AWS would answer.
 
 mock_provider "aws" {
   mock_data "aws_caller_identity" {

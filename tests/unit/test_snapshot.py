@@ -1,4 +1,4 @@
-"""Tests T5 of training set versions that need no database, approved by Juan on 2026-11-23."""
+"""Tests T5 of training set versions that need no database."""
 
 from datetime import date
 from pathlib import Path
