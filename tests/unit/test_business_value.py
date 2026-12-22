@@ -1,8 +1,7 @@
-"""T66.4 and T66.5: the single measurement is written once, and the README says what it
-found, or that it is pending (D-305, D-311). T66.8, T66.10 and T66.11: the thresholds at
-1.4 x K the measurement recomputes, the aim of the photo and the files of the months whose
-pair changed (D-317, D-318), approved by Juan on 2026-12-13; T66.12, the guard of the edge
-(E-205), approved the same day."""
+"""T66.4 and T66.5: the single measurement is written once, and the README says what it found,
+or that it is pending (D-305, D-311). T66.8, T66.10 and T66.11: the thresholds at 1.4 x K the
+measurement recomputes, the aim of the photo and the files of the months whose pair changed
+(D-317, D-318); T66.12, the guard of the edge (E-205)."""
 
 import json
 from datetime import date

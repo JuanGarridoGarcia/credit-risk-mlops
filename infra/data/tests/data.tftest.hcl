@@ -1,6 +1,6 @@
 # T42.6, T42.7 and T42.9 (their part in the data stack): the bucket that outlives every
-# session (D-189), checked without AWS, approved by Juan on 2026-12-01. The provider is
-# simulated: nothing is created and no credential is needed.
+# session (D-189), checked without AWS. The provider is simulated: nothing is created and no
+# credential is needed.
 
 mock_provider "aws" {
   mock_data "aws_caller_identity" {

@@ -1,6 +1,5 @@
-"""T38.6: the real path up to T0 runs on every pull request, from a cache of the real file
-that cannot hold another file (D-254, E-143), approved by Juan on 2026-12-21.
-"""
+"""T38.6: the real path up to T0 runs on every pull request, from a cache of the real file that
+cannot hold another file (D-254, E-143)."""
 
 import re
 from pathlib import Path

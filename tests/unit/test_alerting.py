@@ -1,7 +1,6 @@
-"""T29.1 to T29.5: the rules that turn a month's measurements into alerts (D-147, D-149,
-D-151, D-156); T33.1, unit part: the calibration study refuses data unknown at T0
-(D-150); T33.3: the thresholds follow the written rules of the study. Approved by Juan on
-2026-11-26.
+"""T29.1 to T29.5: the rules that turn a month's measurements into alerts (D-147, D-149, D-151,
+D-156); T33.1, unit part: the calibration study refuses data unknown at T0 (D-150); T33.3: the
+thresholds follow the written rules of the study.
 
 The thresholds are read from the file shipped with the package, so these tests hold
 whatever its values are; only the tests of the file itself build other files.

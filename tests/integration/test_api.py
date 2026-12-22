@@ -1,5 +1,5 @@
 """T18.6 to T18.8, T18.11, T18.13 and T18.14: the API against the services of docker compose
-(step 5.1, D-110 to D-121), approved by Juan on 2026-11-24.
+(step 5.1, D-110 to D-121).
 
 Each test module registers its own made-up champions in the MLflow server under names of
 its own and writes to a migrated database of its own. T18.13 serves the application with

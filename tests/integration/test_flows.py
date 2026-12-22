@@ -1,6 +1,5 @@
-"""T16.7 to T16.10: the monthly flow end to end and the Prefect server of docker compose
-(step 4.1, D-099 to D-104), approved by Juan on 2026-11-24; T16.13: a search with no score
-keeps the champion (D-226), approved by Juan on 2026-12-14.
+"""T16.7 to T16.10: the monthly flow end to end and the Prefect server of docker compose (step
+4.1, D-099 to D-104); T16.13: a search with no score keeps the champion (D-226).
 
 The flow runs in this process against the services of docker compose: a database of its
 own (migrated here, dropped afterwards), the MLflow server under model names of its own,

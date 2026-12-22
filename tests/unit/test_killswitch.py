@@ -1,4 +1,4 @@
-"""T45.2: the logic of the kill switch (D-197), approved by Juan on 2026-12-01.
+"""T45.2: the logic of the kill switch (D-197).
 
 The function (``infra/system/killswitch/handler.py``) runs against moto's AWS, in the
 test process: the system's resources and others like them that are not the system's.

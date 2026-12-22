@@ -1,5 +1,4 @@
-"""T46.12 and T46.14: the task that builds the photo, for real (D-214 to D-220), approved by
-Juan on 2026-12-12.
+"""T46.12 and T46.14: the task that builds the photo, for real (D-214 to D-220).
 
 As in AWS, the clock serves its deployments from the train image, and
 ``python -m credit_risk.simulator.build`` runs in the train image too: it asks a real

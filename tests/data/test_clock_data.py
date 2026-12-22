@@ -1,16 +1,13 @@
-"""T17.9: a real year, 2014, lived by the simulated clock (D-106 to D-108), approved by
-Juan on 2026-11-24; with the simulated investor since F5 (D-123 to D-129), approved by
-Juan on 2026-11-25.
+"""T17.9: a real year, 2014, lived by the simulated clock (D-106 to D-108); with the simulated
+investor since F5 (D-123 to D-129).
 
-Needs the real source file (``make data``) and the services of docker compose (``make
-up``). The clock starts empty on a database of its own, with landing, training sets and
-model names of its own, and replays 2014-01 to 2014-12 with the real number of trials:
-twelve months loaded, four retrainings (January, April, July and October), every
-verdict in MLflow and in ``ops.alerts``. The API runs in a process of its own on the same
-database and model names; from 2014-02 every listing goes through it, and what the
-investor bought is what its rule gives. T28.2, approved by Juan on 2026-11-26: every month
-with predictions keeps its drift (D-145).
-"""
+Needs the real source file (``make data``) and the services of docker compose (``make up``).
+The clock starts empty on a database of its own, with landing, training sets and model names of
+its own, and replays 2014-01 to 2014-12 with the real number of trials: twelve months loaded,
+four retrainings (January, April, July and October), every verdict in MLflow and in
+``ops.alerts``. The API runs in a process of its own on the same database and model names; from
+2014-02 every listing goes through it, and what the investor bought is what its rule gives.
+T28.2: every month with predictions keeps its drift (D-145)."""
 
 import os
 import time

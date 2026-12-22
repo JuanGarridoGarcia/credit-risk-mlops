@@ -1,6 +1,6 @@
-"""T68.1 and T68.3: the fingerprint of the system's decisions (D-316), approved by Juan on
-2026-12-12. It reads no outcome and no return, so it can be compared before the single
-measurement without spending it. T68.2 runs it on a real Postgres (integration)."""
+"""T68.1 and T68.3: the fingerprint of the system's decisions (D-316). It reads no outcome and
+no return, so it can be compared before the single measurement without spending it. T68.2 runs
+it on a real Postgres (integration)."""
 
 import json
 import logging

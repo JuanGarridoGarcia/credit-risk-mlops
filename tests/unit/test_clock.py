@@ -1,5 +1,5 @@
 """T17.1 to T17.3: retraining cadence (D-106), the alert of a failed flow (D-108) and the
-simulated clock kept out of the system (D-107), approved by Juan on 2026-11-24.
+simulated clock kept out of the system (D-107).
 
 No Docker: the failed flow runs on a temporary Prefect server. The clock itself, with
 Postgres, MLflow and the Prefect server of docker compose, is tested in

@@ -1,5 +1,4 @@
-"""T43: turning the system on and off in AWS, and its hourly turn-off (D-184, D-197),
-approved by Juan on 2026-12-01.
+"""T43: turning the system on and off in AWS, and its hourly turn-off (D-184, D-197).
 
 What the workflows decide is in ``ci/aws.py`` and is tested here without AWS (moto's for
 the check after a destroy); how they are wired is read from their YAML, so an edit cannot

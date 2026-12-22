@@ -1,5 +1,4 @@
-"""T38.4: the block of the README that the end to end test runs (D-176), approved by Juan
-on 2026-11-29."""
+"""T38.4: the block of the README that the end to end test runs (D-176)."""
 
 from pathlib import Path
 

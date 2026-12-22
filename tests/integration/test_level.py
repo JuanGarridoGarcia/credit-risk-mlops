@@ -1,6 +1,5 @@
 """T36.2, T36.6 and T36.7: the window of the level read from Postgres, and the monthly flow
-retraining out of turn on an outcome alert (step 6.3, D-165 to D-172). Approved by Juan on
-2026-11-28.
+retraining out of turn on an outcome alert (step 6.3, D-165 to D-172).
 
 T36.2 writes a few loans straight into ``clean`` and ``serving``, as the tests of the
 monitoring do. T36.6 and T36.7 run the flow as ``test_flows.py`` does: a database and

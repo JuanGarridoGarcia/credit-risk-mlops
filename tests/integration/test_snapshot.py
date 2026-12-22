@@ -1,6 +1,6 @@
-"""Tests T5 of training set versions in Postgres, approved by Juan on 2026-11-23.
+"""Tests T5 of training set versions in Postgres.
 
-T5.4, T5.5 and T5.12 changed and T5.15 added on Juan's approval of 2026-11-24 (D-069, D-088).
+T5.4, T5.5 and T5.12 changed and T5.15 added on 2026-11-24 (D-069, D-088).
 
 Clean is filled directly (one clean load per month and stream, rows with the columns the
 build reads), so each test sets exactly the loans it needs. Decisions D-058 to D-061.

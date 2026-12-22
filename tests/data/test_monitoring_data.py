@@ -1,5 +1,4 @@
-"""T28.1: the share of first-year defaults on the real data (D-143), approved by Juan on
-2026-11-26.
+"""T28.1: the share of first-year defaults on the real data (D-143).
 
 Needs the real deliveries loaded up to T0, shared with the snapshot tests
 (``tests/data/conftest.py``).

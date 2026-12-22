@@ -1,5 +1,5 @@
 """T67.1 to T67.4 and T68.4: the workflow of the single measurement of the business value
-(D-305, D-315, D-316), approved by Juan on 2026-12-10 and 2026-12-12.
+(D-305, D-315, D-316).
 
 How the workflow is wired is read from its YAML: an edit cannot lose the word that asks
 for it, the refusal to measure twice, the read-only role, or the rule that only the

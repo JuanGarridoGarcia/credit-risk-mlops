@@ -3173,7 +3173,7 @@ Date: 2026-12-22 · Step: F8, step 8.5 · Status: Active (amends D-148)
 Date: 2026-12-22 · Step: F8, step 8.5 · Status: Active (amends D-033)
 
 - **Context**: many entries told who chose, asked or approved something. Read as a whole, the logs sounded like minutes of a conversation, not like the documents of a repository.
-- **Decision**: every `.md` says what was decided, when, and why, and what was rejected and why, without naming who said it. Authorship is stated once, in the README. The wording of the entries already written is changed; their content, dates, alternatives and results are not.
+- **Decision**: every `.md` says what was decided, when, and why, and what was rejected and why, without naming who said it, and so do the comments and headers of the code. Authorship is stated once, in the README. The wording of the entries already written is changed; their content, dates, alternatives and results are not.
 - **Alternatives considered**: only for new entries, leaving the old ones (two voices in the same file).
 - **Why**: a reader looks for the reason of a decision; who spoke adds nothing.
 - **Consequences**: the rule that a decision is never rewritten holds for its content.

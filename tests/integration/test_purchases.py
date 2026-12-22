@@ -1,5 +1,4 @@
-"""T20.5: purchases against the real Postgres (D-124, D-129, D-121), approved by Juan on
-2026-11-25.
+"""T20.5: purchases against the real Postgres (D-124, D-129, D-121).
 
 Made-up champions in the MLflow server, as in ``test_api.py``, and a migrated database
 of this module's own. What the API decides is checked in ``tests/unit/test_purchases.py``;

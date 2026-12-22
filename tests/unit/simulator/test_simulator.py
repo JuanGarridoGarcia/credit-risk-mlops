@@ -1,4 +1,4 @@
-"""Tests T1 of the simulator, approved by Juan on 2026-11-23 (docs/technical.md, step 2.1)."""
+"""Tests T1 of the simulator (docs/technical.md, step 2.1)."""
 
 import ast
 import gzip

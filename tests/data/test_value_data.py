@@ -1,5 +1,5 @@
-"""T60.9: every resolved loan of the real file gets its cash flows and a finite annual
-return (E-109). Approved by Juan on 2026-12-12.
+"""T60.9: every resolved loan of the real file gets its cash flows and a finite annual return
+(E-109).
 
 The reconstruction of D-301 was tested by hand on made-up loans; the real file had 8,965
 loans paid off in their month of issue that the made-up ones never had, and the business

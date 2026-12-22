@@ -1,4 +1,4 @@
-"""Tests T3 of loading into Postgres, approved by Juan on 2026-11-23 (technical.md, 2.1)."""
+"""Tests T3 of loading into Postgres (technical.md, 2.1)."""
 
 import gzip
 import io

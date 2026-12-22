@@ -1,4 +1,4 @@
-"""Tests T4.10 to T4.14 of validation in Postgres, approved by Juan on 2026-11-23.
+"""Tests T4.10 to T4.14 of validation in Postgres.
 
 The rules that need other months run in SQL inside the load transaction; the month is
 the unit (D-055). Catalogue: docs/validation_rules.md.

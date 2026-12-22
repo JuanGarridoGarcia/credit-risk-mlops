@@ -1,6 +1,6 @@
-"""T68.2: the fingerprint of the system's decisions on a real, migrated Postgres (D-316),
-approved by Juan on 2026-12-12. A made-up system of two months: one record a month with
-its five parts, and a single purchase changed changes only the purchases of its month."""
+"""T68.2: the fingerprint of the system's decisions on a real, migrated Postgres (D-316). A
+made-up system of two months: one record a month with its five parts, and a single purchase
+changed changes only the purchases of its month."""
 
 import json
 import uuid

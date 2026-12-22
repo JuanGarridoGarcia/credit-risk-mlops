@@ -1,7 +1,6 @@
-"""T46.13: the guards of the task that builds the photo (D-214, D-216, D-219), approved by
-Juan on 2026-12-12. The clock and the photos are fakes here, and so is the time: they
-provoke each failure the build must stop on. The real clock, Prefect and photos are
-T46.12 and T46.14."""
+"""T46.13: the guards of the task that builds the photo (D-214, D-216, D-219). The clock and
+the photos are fakes here, and so is the time: they provoke each failure the build must stop
+on. The real clock, Prefect and photos are T46.12 and T46.14."""
 
 import logging
 from typing import Any

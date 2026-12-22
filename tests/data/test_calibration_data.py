@@ -1,5 +1,5 @@
 """T33.1 (data part), T33.2 and T33.4: the study of the thresholds and their exam (D-150,
-D-156). Approved by Juan on 2026-11-26.
+D-156).
 
 They read the database the exam leaves (``make exam``, :mod:`tests.data.exam`): the study
 runs on it with the pair of champions trained at T0, and the exam is the simulation

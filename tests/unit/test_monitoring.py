@@ -1,5 +1,5 @@
-"""T23.1 to T23.6: drift (D-139, D-140); T25.1, T25.3: the early warning (D-143); T26.2:
-real performance with the metrics of promotion (D-144). Approved by Juan on 2026-11-26.
+"""T23.1 to T23.6: drift (D-139, D-140); T25.1, T25.3: the early warning (D-143); T26.2: real
+performance with the metrics of promotion (D-144).
 
 The made-up loans are those of the training tests (``tests/synthetic.py``), turned into the
 30 features by the same module as the models (``credit_risk.features``).
@@ -31,7 +31,7 @@ def _psi(reference: pl.Series, month: pl.Series, kind: drift.Kind = "numeric") -
 def test_psi_is_zero_for_the_same_shares_and_matches_the_hand_examples() -> None:
     shares = (0.20, 0.35, 0.30, 0.15)
     assert drift.psi(shares, shares) == 0.0
-    # The two examples of grade given to Juan (A, B, C, D+).
+    # The two worked examples of grade in D-139 (A, B, C, D+).
     assert drift.psi(shares, (0.15, 0.30, 0.33, 0.22)) == pytest.approx(0.0518, abs=5e-4)
     assert drift.psi(shares, (0.10, 0.25, 0.30, 0.35)) == pytest.approx(0.2724, abs=5e-4)
     # Through the bins: the same values against themselves.
@@ -50,7 +50,7 @@ def test_two_samples_of_the_same_distribution_show_no_drift() -> None:
         assert value < 0.01, (subject, value)
 
 
-#: Shares of grades A, B, C and D of the example given to Juan, before and after.
+#: Shares of grades A, B, C and D of the worked example (D-139), before and after.
 BEFORE = {"A": 0.20, "B": 0.35, "C": 0.30, "D": 0.15}
 AFTER = {"A": 0.10, "B": 0.25, "C": 0.30, "D": 0.35}
 
@@ -67,7 +67,7 @@ def test_an_injected_change_is_seen_in_that_variable_only() -> None:
     month = _with_grades(_features(20_000, 2), BEFORE, 2)
     changes = {
         "int_rate": month.with_columns(pl.col("int_rate") + 2),
-        # More than twice the loans of grade D, the second example given to Juan.
+        # More than twice the loans of grade D, the second worked example.
         "grade": _with_grades(month, AFTER, 3),
     }
     for changed, frame in changes.items():

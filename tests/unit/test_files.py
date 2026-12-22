@@ -1,5 +1,4 @@
-"""T40.1 and T40.4: the files of the system in a local folder or in S3 (D-194), approved by
-Juan on 2026-12-01.
+"""T40.1 and T40.4: the files of the system in a local folder or in S3 (D-194).
 
 S3 is moto's, served from the test process (``tests/s3_support.py``); the code talks to it
 with the client it uses in AWS.

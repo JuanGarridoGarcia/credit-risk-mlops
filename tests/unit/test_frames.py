@@ -1,5 +1,4 @@
 """T48.1: no table built from rows lets Polars guess the types of its columns (E-107).
-Approved by Juan on 2026-12-12.
 
 Built from rows (``orient="row"``), Polars takes the type of each column from the first
 100 rows; when they are all null it settles on ``Null`` and the first real value fails.

@@ -1,5 +1,5 @@
-"""T16.1 to T16.6: retries (D-102), idempotent training and promotion (D-101) and the
-PD and LGD tasks apart (D-100), approved by Juan on 2026-11-24.
+"""T16.1 to T16.6: retries (D-102), idempotent training and promotion (D-101) and the PD and
+LGD tasks apart (D-100).
 
 The MLflow tests run against a local SQLite store in a temporary folder: no Docker. The
 flow itself, with Postgres, MLflow and the Prefect server, is tested in

@@ -1,5 +1,5 @@
 """T40.2 and T40.3: the system's path through S3 gives what it gives through local folders
-(D-194), approved by Juan on 2026-12-01.
+(D-194).
 
 The same made-up world is published and ingested twice, each time into a database of its
 own: once with local folders, as today, and once with every location in S3 (moto's, see

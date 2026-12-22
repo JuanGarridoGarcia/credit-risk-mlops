@@ -1,5 +1,5 @@
-"""T46.1 and T46.2: the photo of the system, saved and restored for real (D-200, D-201),
-approved by Juan on 2026-12-01; T46.5: the tools that make it, in the train image.
+"""T46.1 and T46.2: the photo of the system, saved and restored for real (D-200, D-201); T46.5:
+the tools that make it, in the train image.
 
 The made-up world of the clock story lives 2012-01 and 2012-02 on the Postgres of compose,
 with an MLflow server of its own that keeps its artefacts in S3 (moto's, served from this

@@ -1,6 +1,6 @@
-"""T25.1, T25.2, T25.4: the early warning on its cohort (D-143); T26.1: real performance of
-a matured cohort (D-144); T27.1, T27.3: the tables of ``monitoring`` and running a month
-again (D-145, D-146). Approved by Juan on 2026-11-26.
+"""T25.1, T25.2, T25.4: the early warning on its cohort (D-143); T26.1: real performance of a
+matured cohort (D-144); T27.1, T27.3: the tables of ``monitoring`` and running a month again
+(D-145, D-146).
 
 Postgres only: a few loans are written straight into ``clean`` and ``serving`` with the
 months that matter, and :func:`credit_risk.monitoring.store.monitor` measures them. The

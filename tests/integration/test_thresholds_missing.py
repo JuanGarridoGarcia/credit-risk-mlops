@@ -1,5 +1,5 @@
-"""T64.8: the API alerts when a month has thresholds, but none for the pair it serves
-(D-225, E-121), approved by Juan on 2026-12-14.
+"""T64.8: the API alerts when a month has thresholds, but none for the pair it serves (D-225,
+E-121).
 
 A champion changed outside the monthly flow (a rollback, an alias moved by hand) leaves
 the month with no threshold for the pair in use: no loan can pass, and the investor buys

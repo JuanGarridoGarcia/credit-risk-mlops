@@ -1,6 +1,6 @@
-"""T46.6, T46.7, T46.9, T46.11 and T46.18: turning the system on from the photo, and building the
-photo in one long session that a task inside AWS drives and GitHub only watches (D-199,
-D-204, D-214 to D-220), approved by Juan on 2026-12-01 and 2026-12-12.
+"""T46.6, T46.7, T46.9, T46.11 and T46.18: turning the system on from the photo, and building
+the photo in one long session that a task inside AWS drives and GitHub only watches (D-199,
+D-204, D-214 to D-220).
 
 How the workflows are wired is read from their YAML: an edit cannot lose a time limit, a
 watch, the destroy at the end, or the refusal to build twice, each of which costs hours of

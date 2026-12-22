@@ -1,4 +1,4 @@
-"""Tests T4.1 to T4.9 of validation, approved by Juan on 2026-11-23 (docs/validation_rules.md).
+"""Tests T4.1 to T4.9 of validation (docs/validation_rules.md).
 
 Every case starts from rows that pass every rule (``src/credit_risk/simulator/rows.py``) and changes
 one thing, so the finding comes from the rule under test and from no other (T4.2).

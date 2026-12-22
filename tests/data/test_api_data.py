@@ -1,5 +1,5 @@
-"""T18.15: a real month through the API gives exactly what scoring it in process gives
-(step 5.1, D-008), approved by Juan on 2026-11-24.
+"""T18.15: a real month through the API gives exactly what scoring it in process gives (step
+5.1, D-008).
 
 The models are trained on the real first training set (T0 = 2014-01); the month sent is
 the delivery of 2014-02, as the provider wrote it, in batches of 1,000 (D-117), and every

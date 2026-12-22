@@ -1,16 +1,13 @@
-"""T17.4 to T17.8: the simulated clock (D-107), the retraining cadence (D-106) and the
-alerts table (D-108) against the services of docker compose, approved by Juan on
-2026-11-24; T21.2 to T21.5: the simulated investor inside the clock (D-123 to D-129),
-approved by Juan on 2026-11-25; T24.1 to T24.3, T27.2, T27.4 and T27.5: the monitoring of
+"""T17.4 to T17.8: the simulated clock (D-107), the retraining cadence (D-106) and the alerts
+table (D-108) against the services of docker compose; T21.2 to T21.5: the simulated investor
+inside the clock (D-123 to D-129); T24.1 to T24.3, T27.2, T27.4 and T27.5: the monitoring of
 each month inside the clock (D-138 to D-146), and T31.1, T31.2: the run of every task in
-``ops.task_runs`` (D-154), approved by Juan on 2026-11-26; T33.5 and T33.6: the study of
-the thresholds (D-150) and its command line on the history the story leaves (D-157),
-approved by Juan on 2026-11-26; T64.2, T64.6, T64.7 and T65.2 to T65.4: the thresholds of
-each month and the business value inside the clock (D-311 to D-314), approved by Juan on
-2026-12-10; T66.1 to T66.3 and T66.6: the single measurement of the business value on the
-made-up system the story leaves, approved by Juan on 2026-12-10; T64.9: a rollback after the
-story writes the thresholds of the next month for the pair it leaves (D-225, E-121),
-and T17.10: one advance at a time (D-227), approved by Juan on 2026-12-14.
+``ops.task_runs`` (D-154); T33.5 and T33.6: the study of the thresholds (D-150) and its command
+line on the history the story leaves (D-157); T64.2, T64.6, T64.7 and T65.2 to T65.4: the
+thresholds of each month and the business value inside the clock (D-311 to D-314); T66.1 to
+T66.3 and T66.6: the single measurement of the business value on the made-up system the story
+leaves; T64.9: a rollback after the story writes the thresholds of the next month for the pair
+it leaves (D-225, E-121), and T17.10: one advance at a time (D-227).
 
 As in ``test_flows.py``, the flows run in this process on a database of their own and model
 names of their own, with the small made-up source of ``credit_risk.simulator.synthetic``;

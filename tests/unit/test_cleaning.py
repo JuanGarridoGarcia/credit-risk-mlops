@@ -1,4 +1,4 @@
-"""Tests T2 of cleaning, approved by Juan on 2026-11-23 (docs/technical.md, step 2.1)."""
+"""Tests T2 of cleaning (docs/technical.md, step 2.1)."""
 
 from datetime import date
 

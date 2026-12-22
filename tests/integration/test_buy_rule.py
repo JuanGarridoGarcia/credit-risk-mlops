@@ -1,6 +1,5 @@
-"""T19.1 and T19.2: the buy rule in the monthly flow and the reload notice to the API
-(D-111, D-120), approved by Juan on 2026-11-24; T19.1 changed for the rule of F7b (D-309,
-D-313), approved by Juan on 2026-12-10.
+"""T19.1 and T19.2: the buy rule in the monthly flow and the reload notice to the API (D-111,
+D-120); T19.1 changed for the rule of F7b (D-309, D-313).
 
 The flow runs in this process against a database of its own and the MLflow server, on
 the small made-up source of ``src/credit_risk/simulator/synthetic.py``, as in ``test_flows.py``. The

@@ -1,5 +1,5 @@
-"""T30.1 to T30.3: the alerts of the monitoring inside the month, in ``ops.alerts``
-(D-147, D-149, D-156). Approved by Juan on 2026-11-26.
+"""T30.1 to T30.3: the alerts of the monitoring inside the month, in ``ops.alerts`` (D-147,
+D-149, D-156).
 
 Postgres only, like ``test_monitoring.py``: the reference of the pair is a made-up set of
 predictions (the scoring of the API is replaced), and the month's predictions are
