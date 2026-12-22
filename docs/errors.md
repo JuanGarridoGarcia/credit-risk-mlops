@@ -152,6 +152,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-142](#e-142) | 2026-12-21 | F8 | The page of a loan could show two expected returns for the system: the API's answer and the measurement's rounded score | Minor |
 | [E-143](#e-143) | 2026-12-21 | F8 | The weekly reproducibility check failed for two weeks: its reference still held the metrics the buy rule logged before the new rule | Minor |
 | [E-144](#e-144) | 2026-12-22 | F8 | The secret scan of CI stopped #100: the name of a password looked like a password, and the check before the push had looked at nothing | Minor |
+| [E-145](#e-145) | 2026-12-22 | F8 | A vulnerability published overnight in LightGBM stopped the images of #100 | Minor |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1606,6 +1607,16 @@ Date: 2026-12-22 · Step: F8, step 8.5 · Severity: minor (no secret was written
 - **Cause**: two. (1) The key `password = "demo-password"` holds the name of the parameter where the password of the session is kept, not a password, and the rule cannot tell. (2) The work in progress was committed with the hooks off, and pre-commit was run later over that commit: its gitleaks reads only what is staged, so with nothing staged it passed without reading a line.
 - **Fix**: the key is called `asks_for`. The commit was not merged, so the branch was written again as one commit without it, instead of adding an exception that would stay in the repository.
 - **Prevention**: no commit with the hooks off. A commit already made is checked with `gitleaks git --log-opts="origin/main..HEAD"`, which reads the history as CI does.
+
+<a id="e-145"></a>
+### E-145 A vulnerability published overnight in LightGBM stopped the images of #100
+
+Date: 2026-12-22 · Step: F8 (found on the run of main after #100) · Severity: minor (nothing published was unsafe for this system; the images of #100 waited for this fix)
+
+- **Symptom**: the job `integration` of main (run 50949905207) passed its 186 tests and failed in its step Trivy: CVE-2026-92786, HIGH, in `serve` and `train`. The pull request had passed the same step half an hour before.
+- **Cause**: the finding entered the database of Trivy between the two runs. LightGBM up to 4.7.0, the newest release, does not check the node numbers of a model file, so a crafted file can write out of bounds while a prediction is explained. There is no fixed version.
+- **Fix**: an exception with its reason, until 2027-01-31, as for every finding with no fix (D-029, D-239). The system loads only the models it trained, from its own registry, and those files are pickles, which already need that trust; no endpoint takes a model.
+- **Prevention**: none for a finding published between two runs: the gate did its job (D-240). Every run of main is checked after the merge, which is how this one was found.
 
 <a id="e-200"></a>
 ### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it
