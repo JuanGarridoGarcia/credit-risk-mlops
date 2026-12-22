@@ -274,6 +274,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-264](#d-264) | 2026-12-22 | F8 | The documents state facts and reasons, in an impersonal voice | Active (amends [D-033](#d-033)) |
 | [D-265](#d-265) | 2026-12-22 | F8 | The gate of Trivy blocks only on findings that have a fixed version | Active (amends [D-135](#d-135), [D-240](#d-240)) |
 | [D-266](#d-266) | 2026-12-22 | F8 | The README is a visual showcase; the commands and the summary of the project have their own documents | Active (amends [D-035](#d-035)) |
+| [D-267](#d-267) | 2026-12-22 | F8 | The publisher repeats a call to the registry that fails for a reason that passes | Active |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -3201,6 +3202,17 @@ Date: 2026-12-22 · Step: F8, step 8.6 · Status: Active (amends [D-035](#d-035)
 - **Alternatives considered**: (B) keep the README as it was and add pictures at the top: less work, but the pictures lead into a manual; (C) the pictures with plain text between them: easier to edit and to search, but the text looks foreign to everything around it; (D) a short README that only links to the site: nothing to keep in step, but whoever reads only the repository sees nothing.
 - **Why**: a first visit lasts a minute or two and decides whether there is a second one. Counts change with every pull request and say little without their context.
 - **Consequences**: the three blocks the tests read (`e2e`, `repro` and `business-value`) stay in the README, so its commands are still the ones run on every pull request. The table of the state by phase is gone: the [tracking sheet](technical.md#1-tracking-sheet) has it. The text of the README cannot be searched or copied on the page, and changing a word means editing it in `docs/images/source/`, drawing again and copying it to its `alt`; no test checks that both agree. The badges under the cover are live: they turn red when their workflow fails on main.
+
+<a id="d-267"></a>
+### D-267 The publisher repeats a call to the registry that fails for a reason that passes
+
+Date: 2026-12-22 · Step: F8, step 8.6 ([E-108](errors.md#e-108), [E-147](errors.md#e-147)) · Status: Active
+
+- **Context**: twice in ten days the registry of GitHub answered "unknown blob" to a push, with every test passed. Main stayed red and without the images of its commit until somebody ran the job again.
+- **Decision**: (A) `ci/publish.py` tries every call to the registry (push, pull, tag and digest) up to three times, waiting 5 and 20 seconds, when the answer is one of a short list of failures that pass: an unknown blob, a server error, a timeout or a cut connection. Each failure is written in the log. Any other answer, a permission for example, stops at once.
+- **Alternatives considered**: (B) leave it and run the job again by hand: no code, but the badge of the README stays red for a failure that is not of the project; (C) run the whole job again from the workflow: it would also hide a failure of the smoke test, which must never be tried until it passes.
+- **Why**: repeating these calls is safe, because a push sends the same image and the others only read or move a tag to where it was going. The checks of the publisher do not change: the image pulled back must still be the one tested.
+- **Consequences**: a real outage of the registry still stops the publication, after 25 seconds more. T22.8 covers it.
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle

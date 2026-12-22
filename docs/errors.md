@@ -154,6 +154,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-144](#e-144) | 2026-12-22 | F8 | The secret scan of CI stopped #100: the name of a password looked like a password, and the check before the push had looked at nothing | Minor |
 | [E-145](#e-145) | 2026-12-22 | F8 | A vulnerability published overnight in LightGBM stopped the images of #100 | Minor |
 | [E-146](#e-146) | 2026-12-22 | F8 | Five more vulnerabilities with no fix stopped the images again, on the run after #101 | Minor |
+| [E-147](#e-147) | 2026-12-22 | F8 | The registry of GitHub answered "unknown blob" again and the images of main were not published | Minor |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1246,7 +1247,7 @@ Date: 2026-12-12 · Step: 7.2 · Severity: minor (main had no images for 40 minu
 - **Symptom**: after PR #71 merged, every job of CI on main passed, Trivy found nothing, and then `publish (GHCR)` stopped: `publish: cannot push ghcr.io/juangarridogarcia/credit-risk-serve:sha-9ad24b2: unknown blob`.
 - **Cause**: the registry of GitHub lost track of a layer while the first image was being pushed. Nothing in the diff touched the images or the publisher.
 - **Fix**: the failed job was run again once, and it published the three images. The publisher stops at the first image that fails and can be run again safely, since it never writes over the tag of a commit ([D-132](decisions.md#d-132)), so nothing half done was left.
-- **Prevention**: none in the code for now. If the registry fails like this again, the publisher could retry a push by itself; that would be a new decision.
+- **Prevention**: none in the code at first. It happened again ([E-147](#e-147)), and the publisher now tries again by itself ([D-267](decisions.md#d-267)).
 
 <a id="e-109"></a>
 ### E-109 In the local rehearsal, the business value of 2018-01 failed: loans paid off in their month of issue had no month to be paid in
@@ -1628,6 +1629,16 @@ Date: 2026-12-22 · Step: F8 (found on the run of main after #101) · Severity: 
 - **Cause**: the five entered the database of Trivy after the scan of the pull request, and none has a fixed version. The fix of [E-145](#e-145) was an exception for one finding; the cause was the rule itself, which also blocked on what cannot be fixed.
 - **Fix**: the gate blocks only on findings with a fixed version ([D-265](decisions.md#d-265)). The 18 exceptions that the rule makes unnecessary are removed. Checked on the three images: 34 findings, 12 with a fix, all 12 with their exception.
 - **Prevention**: T22.2 checks that the gate leaves out the findings with no fix and that the weekly scan still shows them.
+
+<a id="e-147"></a>
+### E-147 The registry of GitHub answered "unknown blob" again and the images of main were not published
+
+Date: 2026-12-22 · Step: F8, step 8.6 (after PR #103) · Severity: minor (main had no images of its commit until the job ran again; nothing was published by halves)
+
+- **Symptom**: after PR #103 merged, every job of CI on main passed, Trivy found nothing, and `publish (GHCR)` stopped at the first image: `publish: cannot push ghcr.io/juangarridogarcia/credit-risk-serve:sha-f18742c: unknown blob`.
+- **Cause**: the same as in [E-108](#e-108): the registry lost a layer while it was being pushed. PR #103 changed only documents and pictures.
+- **Fix**: the failed job was run again.
+- **Prevention**: [D-267](decisions.md#d-267): the publisher repeats by itself a call to the registry that fails for a reason that passes, up to three times (T22.8). If the registry fails for longer than that, the job still stops and has to be run again by hand.
 
 <a id="e-200"></a>
 ### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it

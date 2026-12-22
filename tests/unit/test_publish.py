@@ -1,12 +1,15 @@
-"""T22.5: the brakes of ``ci/publish.py`` and its command line (D-132 to D-134).
+"""T22.5 and T22.8: the brakes of ``ci/publish.py`` and its command line (D-132 to D-134).
 
 The rehearsal of T22.4 runs the program against a real registry, where things go well
 except in the cases it stages. Here a registry in memory makes each brake fire: the
-publication stops, says why, and ``main`` is not moved.
+publication stops, says why, and ``main`` is not moved. T22.8 runs the real commands
+against a stand-in for docker that fails as the registry of GitHub did (E-108, E-147).
 """
 
 import json
+import os
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 import ci.publish
@@ -171,6 +174,71 @@ def test_answers_of_docker_become_clear_errors(monkeypatch: pytest.MonkeyPatch) 
     answer(1, err="No such image")
     cli.remove("credit-risk:serve")  # nothing to drop is fine
     assert answers == []
+
+
+# T22.8
+def _failing_docker(folder: Path, monkeypatch: pytest.MonkeyPatch, *failures: str) -> Path:
+    """A ``docker`` first in the PATH: each of its first calls fails with one of ``failures``,
+    the later ones go well. Returns the file where it writes its calls."""
+    calls = folder / "calls"
+    calls.write_text("")
+    for number, failure in enumerate(failures, start=1):
+        (folder / f"failure-{number}").write_text(failure)
+    stand_in = folder / "docker"
+    stand_in.write_text(
+        "#!/bin/sh\n"
+        f'cd "{folder}"\n'
+        'echo "$*" >> calls\n'
+        "n=$(wc -l < calls | tr -d ' ')\n"
+        'if [ -f "failure-$n" ]; then cat "failure-$n" >&2; exit 1; fi\n'
+        """echo '{"digest": "sha256:abc"}'\n"""
+    )
+    stand_in.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{folder}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setattr(ci.publish, "WAITS", (0.0, 0.0))
+    return calls
+
+
+REF = "ghcr.io/owner/credit-risk-serve:sha-0123456"
+CALLS: dict[str, Callable[[Cli], object]] = {
+    "push": lambda cli: cli.push(REF),
+    "pull": lambda cli: cli.pull(REF),
+    "copy": lambda cli: cli.copy(f"{REF}@sha256:abc", REF),
+    "digest": lambda cli: cli.remote_digest(REF),
+}
+
+
+@pytest.mark.parametrize("call", CALLS)
+def test_a_failure_of_the_registry_that_passes_is_tried_again(
+    call: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    calls = _failing_docker(tmp_path, monkeypatch, "unknown blob", "received: 502 Bad Gateway")
+    CALLS[call](Cli())
+    first, second, third, *_ = calls.read_text().splitlines()
+    assert first == second == third  # the very same call, until it goes well
+    told = capsys.readouterr().err
+    assert "unknown blob" in told  # the log of the run keeps what happened
+    assert "502 Bad Gateway" in told
+
+
+@pytest.mark.parametrize("call", CALLS)
+def test_a_registry_that_keeps_failing_stops_the_publication(
+    call: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = _failing_docker(tmp_path, monkeypatch, *["unknown blob"] * 9)
+    with pytest.raises(PublishError, match="unknown blob"):
+        CALLS[call](Cli())
+    assert len(calls.read_text().splitlines()) == 3
+
+
+@pytest.mark.parametrize("call", CALLS)
+def test_a_failure_that_does_not_pass_is_not_tried_again(
+    call: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls = _failing_docker(tmp_path, monkeypatch, "denied: permission_denied: write_package")
+    with pytest.raises(PublishError, match="permission_denied"):
+        CALLS[call](Cli())
+    assert len(calls.read_text().splitlines()) == 1
 
 
 def test_the_command_line_says_why_it_stops_and_summarises_what_it_published(
