@@ -3410,6 +3410,7 @@ Date: 2026-12-13 · Step: F7b (with D-317) · Status: Active
 - **Why**: It works like a change of policy in a real company: the analysis finds the problem and the system adopts the fix from a date on, with the code already written.
 - **Consequences**: a photo built by a commit with D-317 stores thresholds at 1.4 x K, and the measurement checks it at that aim (T66.10). Grafana shows months at K up to 2018-11 and at 1.4 x K after.
 
+<a id="d-320"></a>
 ### D-320 The README shows the model against the grade only; the random investor and the oracle stay as reference in the documents
 
 Date: 2026-12-14 · Step: F7b (after the single measurement) · Status: Active
