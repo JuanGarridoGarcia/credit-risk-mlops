@@ -25,6 +25,7 @@ import csv
 import gzip
 import json
 import os
+import shutil
 import uuid
 from collections.abc import Iterator
 from contextlib import ExitStack
@@ -39,6 +40,7 @@ import polars as pl
 import psycopg
 import pytest
 from mlflow import MlflowClient
+from playwright.sync_api import Page, Request, sync_playwright
 from prefect.client.orchestration import get_client
 from psycopg.rows import dict_row
 
@@ -59,9 +61,10 @@ from credit_risk.simulator.synthetic import write_source
 from tests.api_support import ADMIN_KEY, PREDICT_KEY
 from tests.calibrate_support import ASKED, months_found, spied_study
 from tests.investor_support import check_month
+from tests.web.conftest import dollars, pct
 
 from .api_process import api_process, free_port
-from .conftest import database_url, dbmate, ready
+from .conftest import REPO_ROOT, database_url, dbmate, ready
 from .test_flows import ENVIRONMENT, _remove_models, _task_runs
 
 pytestmark = pytest.mark.integration
@@ -1249,6 +1252,91 @@ def test_the_demo_file_is_made_by_the_system_with_the_labels_of_the_measurement(
     path = demo_file.write(made, tmp_path / "loans.json")
     compared = demo_file.same_as_the_api(path, demo_file.Api(os.environ["API_URL"]))
     assert compared > len(loans)
+
+
+# T71.2
+def test_the_live_simulator_shows_what_the_models_of_the_loan_answer(
+    story: Story, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    made, _ = _demo_file(story, tmp_path, monkeypatch, size=6)
+    # The site of the image with the loans of this system, served by its API.
+    site = tmp_path / "web"
+    shutil.copytree(REPO_ROOT / "web", site)
+    demo_file.write(made, site / "data" / "loans.json")
+    loans = made["loans"]
+    about = json.loads((site / "data" / "site.json").read_text()) | {"example": loans[0]["id"]}
+    (site / "data" / "site.json").write_text(json.dumps(about))
+    name = os.environ["POSTGRES_DB"]
+    moves = {"annual_inc": 0.2, "fico": 0.1, "inq_last_6mths": 0.7, "dti": 0.8, "loan_amnt": 0.5}
+    decisions = set()
+    with (
+        api_process(name, story.prefix, API_SITE_DIR=str(site)) as url,
+        httpx.Client(base_url=url, trust_env=False, timeout=30) as http,
+        sync_playwright() as playwright,
+    ):
+        browser = playwright.chromium.launch(
+            executable_path=os.environ.get("CHROMIUM_EXECUTABLE") or None
+        )
+        page = browser.new_page()
+        problems: list[str] = []
+        page.on("pageerror", lambda error: problems.append(str(error)))
+        asked: list[dict[str, Any]] = []
+
+        def question(request: Request) -> None:
+            if request.url.endswith("/demo/what-if"):
+                asked.append(json.loads(request.post_data or "{}"))
+
+        page.on("request", question)
+        for loan in loans:
+            page.goto(f"{url}/try.html?id={loan['id']}")
+            page.wait_for_selector("[data-panel][data-state='answered']")
+            assert _panel(page) == _as_shown(loan["at_the_time"], loan)
+            # Several changes, one after another and kept together: any value, not only
+            # those of the file.
+            for variable, share in moves.items():
+                slider = page.locator(f"input[data-var='{variable}']")
+                slider.fill(str(round(float(slider.get_attribute("max") or 0) * share)))
+            page.wait_for_selector("[data-panel][data-state='answered']")
+            changes = asked[-1]["changes"]
+            assert asked[-1]["loan_id"] == loan["id"]
+            assert len(changes) >= 4
+            answer = http.post("/demo/what-if", json=asked[-1])
+            assert answer.status_code == 200
+            body = answer.json()
+            assert {k: body["inputs"][k] for k in changes} == changes
+            # The models of the loan's month answer, not the champion of today.
+            assert body["at_the_time"]["versions"] == loan["at_the_time"]["versions"]
+            assert _panel(page) == _as_shown(body["at_the_time"], loan)
+            decisions.add(_panel(page)["verdict"])
+            page.click("[data-reset]")
+            page.wait_for_selector("[data-panel][data-state='answered']")
+            assert asked[-1]["changes"] == {}
+            assert _panel(page) == _as_shown(loan["at_the_time"], loan)
+        browser.close()
+    assert problems == []
+    assert decisions <= {"clears", "below"}
+
+
+def _panel(page: Page) -> dict[str, str]:
+    """The answer on the page: its four numbers and the decision."""
+    shown: dict[str, str] = page.eval_on_selector(
+        "[data-panel]",
+        "p => ({...Object.fromEntries([...p.querySelectorAll('[data-now]')]"
+        ".map(e => [e.dataset.now, e.textContent])),"
+        " verdict: p.querySelector('[data-verdict]').dataset.verdict})",
+    )
+    return shown
+
+
+def _as_shown(answer: dict[str, Any], loan: dict[str, Any]) -> dict[str, str]:
+    clears = answer["expected_return"] >= loan["rivals"]["model"]["bar"]
+    return {
+        "pd": pct(answer["pd"]),
+        "lgd": pct(answer["lgd"], 0),
+        "expected_loss": dollars(answer["expected_loss"]),
+        "expected_return": pct(answer["expected_return"]),
+        "verdict": "clears" if clears else "below",
+    }
 
 
 # ---------------------------------------------------------------- a rollback (D-225)

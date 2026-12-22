@@ -10,7 +10,9 @@ from typing import Any
 
 import pytest
 from fastapi.routing import APIRoute
+from fastapi.staticfiles import StaticFiles
 from fastapi.testclient import TestClient
+from starlette.routing import Mount
 
 from credit_risk.api.app import RECORDED
 from credit_risk.api.demo import EDITABLE, ContractError, LoadError, Versions, changed, rescore
@@ -158,6 +160,8 @@ def test_the_demo_opens_nothing_else(api: tuple[Api, TestClient]) -> None:
         ("/admin/reload", None),
     ):
         assert client.post(path, json=body).status_code == 401, path
+    # The live site (D-260): its pages and files, read only, are open; the password in front
+    # of them is CloudFront's.
     # Guard: every route of the application needs a key, except a closed list that only
     # reads; a new open route must be added here on purpose.
     app = client.app
@@ -173,5 +177,15 @@ def test_the_demo_opens_nothing_else(api: tuple[Api, TestClient]) -> None:
         ("/health/live", ("GET",)),
         ("/demo/loans/{loan_id}", ("GET",)),
         ("/demo/what-if", ("POST",)),
+        ("/", ("GET", "HEAD")),
+        ("/{page}.html", ("GET", "HEAD")),
+        ("/data/site.json", ("GET", "HEAD")),
     }
+    mounts = {
+        route.path: route.app
+        for route in app.routes  # type: ignore[attr-defined]
+        if isinstance(route, Mount)
+    }
+    assert set(mounts) == {"/assets", "/data"}
+    assert all(isinstance(files, StaticFiles) for files in mounts.values())
     assert {"/demo/loans", "/demo/what-if"} <= RECORDED

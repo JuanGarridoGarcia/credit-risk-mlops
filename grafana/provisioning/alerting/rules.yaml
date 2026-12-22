@@ -2,7 +2,9 @@
 # monthly flow and write ops.alerts; this rule only finds the warnings and errors of the
 # last 7 days, one instance per alert_id, so each alert is sent once (repeat interval of
 # a year, no message when it ages out). A Grafana down for less than 7 days sends what it
-# missed when it comes back. It runs every 10 seconds: a tiny query on an index.
+# missed when it comes back. Only what was raised since the database started: a session of
+# AWS makes its own and restores a photo in it, whose alerts are history and would all
+# reach the phone at once (D-263). It runs every 10 seconds: a tiny query on an index.
 apiVersion: 1
 
 groups:
@@ -34,7 +36,7 @@ groups:
                        left(message, 500) AS message, 1 AS value
                 FROM ops.alerts
                 WHERE severity IN ('warning', 'error')
-                  AND at > now() - interval '7 days'
+                  AND at > greatest(now() - interval '7 days', pg_postmaster_start_time())
           - refId: B
             relativeTimeRange:
               from: 600

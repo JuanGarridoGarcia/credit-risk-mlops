@@ -38,10 +38,13 @@ resource "aws_iam_role_policy" "execution" {
         Resource = [for group in aws_cloudwatch_log_group.task : "${group.arn}:*"]
       },
       {
-        Sid      = "SecretsOfTheSession"
-        Effect   = "Allow"
-        Action   = "ssm:GetParameters"
-        Resource = [for parameter in aws_ssm_parameter.secret : parameter.arn]
+        Sid    = "SecretsOfTheSession"
+        Effect = "Allow"
+        Action = "ssm:GetParameters"
+        Resource = concat(
+          [for parameter in aws_ssm_parameter.secret : parameter.arn],
+          var.telegram ? values(local.telegram_bot) : [],
+        )
       },
       {
         Sid      = "PasswordOfTheDatabase"

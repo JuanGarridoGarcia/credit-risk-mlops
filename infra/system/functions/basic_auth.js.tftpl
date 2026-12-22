@@ -1,4 +1,4 @@
-// The password in front of MLflow, Prefect and Grafana (D-188), run by CloudFront on every
+// The password in front of each service (D-188, D-261), run by CloudFront on every
 // request before it goes on. It keeps only the SHA-256 of the expected header, never the
 // password. The header is removed once checked: Grafana would take it as its own login.
 var crypto = require('crypto');

@@ -177,7 +177,7 @@ The system runs in AWS only while it is wanted, and turns itself off ([how it wo
 
 | Workflow | What it does |
 |---|---|
-| **AWS up** | creates the system for the hours asked (1 to 12, 4 by default), restores the photo of the system at 2018-10 (or, with `start` = `t0`, lives up to T0), and writes its HTTPS addresses and the photo it started from in the summary of the run; the password of MLflow, Prefect and Grafana is in Parameter Store, `/credit-risk/web-password` |
+| **AWS up** | creates the system for the hours asked (1 to 12, 4 by default), restores the photo of the system at 2018-10 (or, with `start` = `t0`, lives up to T0), and writes its HTTPS addresses and the photo it started from in the summary of the run; the address of the API opens the demo site live, with the user `guest` and the password in Parameter Store, `/credit-risk/demo-password`; the password of MLflow, Prefect and Grafana is in `/credit-risk/web-password` |
 | **AWS golden** | by hand, with the word `build`: one session lives 2014-01 to 2018-10 inside AWS, with a checkpoint every 90 minutes, and moves the demos to the new photo only if every step ended well; a failed build is resumed from its newest checkpoint |
 | **AWS down** | destroys it, keeping the data |
 | **AWS ttl** | every hour, destroys it once its hours are over |
@@ -194,7 +194,7 @@ A demo costs about 0.58 USD an hour from the photo, whose database is larger, an
 - **The PD is one probability over the whole life of the loan**, not a curve in time; a survival model (a lifetime PD, as in IFRS 9) is a candidate for a later phase.
 - **Fairness is watched, not measured on people.** The file has no protected attributes; the state is only monitored ([D-018](docs/decisions.md#d-018)).
 - **The cloud is on demand, not always on.** A session lasts 1 to 12 hours and starts from the photo of October 2018; a change of code that changes the system's decisions needs a new photo (about 15 hours, about 10 USD). The database has one zone and no backups, on purpose, so it can be destroyed without a hand.
-- **The tools share one password** behind CloudFront, with no domain of its own ([D-188](docs/decisions.md#d-188)); an interface for users and a public demo come in F8. Alerts reach Telegram only once a bot is set.
+- **The tools share one password** behind CloudFront, with no domain of its own ([D-188](docs/decisions.md#d-188)); the live demo site has another, which can be given to a visitor ([D-261](docs/decisions.md#d-261)). Alerts reach Telegram only once a bot is set ([steps](docs/technical.md#step-83-the-demo-site)).
 - **The hourly expiry of GitHub does not always run** (scheduled workflows are best effort, [E-099](docs/errors.md#e-099)); the kill switch inside AWS covers it at the end of each session.
 
 ## Status

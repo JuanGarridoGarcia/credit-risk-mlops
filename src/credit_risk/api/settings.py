@@ -9,6 +9,7 @@ the key itself never leaves this module.
 """
 
 import hmac
+from pathlib import Path
 from typing import Final
 
 from pydantic import Field, SecretStr
@@ -72,3 +73,5 @@ class ApiSettings(BaseSettings):
     pool_size: int = Field(default=10, ge=1)
     #: Models of past versions the demo keeps loaded at once (D-242).
     demo_cache: int = Field(default=16, ge=3)
+    #: The demo site, served live (D-260): the folder of the repository, copied in the image.
+    site_dir: Path = Path("web")

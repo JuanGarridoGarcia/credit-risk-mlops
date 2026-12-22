@@ -32,7 +32,7 @@ FILES = frozenset(
     }
 )  # fmt: skip
 #: The keys of the facts of the site that are not results.
-SITE_KEYS = {"contact", "example", "loans_file"}
+SITE_KEYS = {"contact", "example", "live", "loans_file"}
 #: The only words in the first person: the band the author signs on the first page (D-256).
 #: Any change to them is a change to this list, on purpose.
 AUTHOR = frozenset(
@@ -75,6 +75,8 @@ def test_the_site_publishes_only_its_closed_list_and_never_free_text() -> None:
         document = json.loads((WEB / "data" / name).read_text())
         assert not _keys(document) & FREE_TEXT, f"{name} holds a field of free text"
     assert set(_site()) == SITE_KEYS
+    # Published, it is the precomputed site; only the API says it is live (D-260, T71.1).
+    assert _site()["live"] is False
     # A loan says nothing in words of its own: the only words are codes of categorical features.
     for loan in demo["loans"]:
         for answer in (loan["at_the_time"], loan["champion"]):

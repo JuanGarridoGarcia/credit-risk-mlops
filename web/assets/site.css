@@ -250,3 +250,24 @@ table { width: 100%; border-collapse: collapse; }
   .grid4, .journey, .readouts { grid-template-columns: minmax(0, 1fr); }
   .slider .tick:not(.real):not(.end) span { display: none; }
 }
+/* Try it yourself in the live system: the answer on top, the five sliders below. */
+.lv-top{display:flex;flex-direction:column;gap:12px;position:sticky;top:0;z-index:5}
+.lv-nums{display:grid;grid-template-columns:repeat(4,1fr) 1.9fr;gap:18px;align-items:start}
+.lv-label{font-size:14px;color:var(--soft)}
+.lv-was{font-size:14px;font-weight:600;color:var(--coral);min-height:20px}
+.lv-verdict{min-height:32px}
+.lv-top .pill{font-size:14px;padding:6px 12px}
+.lv-top .pill.no{background:var(--coral);color:var(--dark)}
+.lv-said{font-size:14px;font-weight:600;color:var(--mint)}
+.lv-note{font-size:28px}
+.lv-top[data-state="asking"] .lv-nums{opacity:.6}
+.lv-top[data-state="failed"] .lv-said{color:var(--coral)}
+.lv-row{padding:18px 0}
+button.button{border:0;font-family:var(--sans);cursor:pointer}
+@media (max-width:900px){
+.lv-nums{grid-template-columns:repeat(2,1fr);gap:8px 14px}
+.lv-nums>:last-child{grid-column:1/-1}
+.lv-top{padding:14px 16px;gap:8px}
+.lv-top .big{font-size:24px}
+.lv-note{display:none}
+}

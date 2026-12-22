@@ -14,7 +14,8 @@ Endpoints:
 - ``GET /health``: whether the API can answer (champions loaded, database reachable);
   ``GET /health/live``: whether the process runs (Docker's healthcheck);
 - ``GET /demo/loans/{loan_id}`` and ``POST /demo/what-if``: the read-only answers of the
-  public demo (:mod:`credit_risk.api.demo`, D-241 to D-243).
+  public demo (:mod:`credit_risk.api.demo`, D-241 to D-243);
+- the pages of the demo site, live (:mod:`credit_risk.api.site`, D-260).
 
 Prediction and admin endpoints need an API key in ``X-API-Key`` (D-118); the demo ones
 need none, as they only read (D-241). Every request to them leaves one row in
@@ -64,6 +65,7 @@ from credit_risk.api.scoring import (
     score,
 )
 from credit_risk.api.settings import ApiSettings, client_of, parse_keys
+from credit_risk.api.site import serve
 from credit_risk.api.store import Answer, RequestRow, Saver
 from credit_risk.contracts import LISTING_COLUMNS
 from credit_risk.features import INPUTS
@@ -576,4 +578,6 @@ def create_app(
         }
         return JSONResponse(body, status_code=200 if body["status"] == "ok" else 503)
 
+    if not serve(app, settings.site_dir):
+        log.warning("no demo site in %s: only the API is served", settings.site_dir)
     return app

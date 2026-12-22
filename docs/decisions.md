@@ -267,6 +267,10 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-257](#d-257) | 2026-12-21 | F8 | The loans where the system and the grade disagreed carry a gold ring, on the map and on the cards | Superseded in part by D-258 (blue, not gold) |
 | [D-258](#d-258) | 2026-12-21 | F8 | Second review of the live site: a blue ring named "Disagreed" with its own filter, the band without signature, fewer small titles, no buttons in the hero | Active (amends D-256, D-257; amended by D-259) |
 | [D-259](#d-259) | 2026-12-21 | F8 | Review by first readers: the band of the author right after the opening, "the bar" becomes "the minimum return", Lending Club is explained where it first appears | Active (amends D-256, D-258) |
+| [D-260](#d-260) | 2026-12-22 | F8 | In a live session the API serves the demo site itself, and Try it yourself asks the running models | Active (extends D-241, D-248) |
+| [D-261](#d-261) | 2026-12-22 | F8 | The live demo site has a password of its own, apart from the one of MLflow, Prefect and Grafana | Active (amends D-188) |
+| [D-262](#d-262) | 2026-12-22 | F8 | The bot of Telegram is kept only in Parameter Store, written by hand once, and a session without it goes on | Active (completes D-148 in AWS) |
+| [D-263](#d-263) | 2026-12-22 | F8 | The phone gets every warning and error of the session, and nothing older than its database | Active (amends D-148) |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -3116,6 +3120,51 @@ Date: 2026-12-21 · Step: F8 (review by first readers) · Status: Active (amends
   - The sentence under the headline says what Lending Club is, at its first mention: "a US website where anyone could lend money to other people, loan by loan".
 - **Why**: chosen by Juan, one point at a time, from what his first readers said.
 - **Consequences**: T70.4 and T70.5 expect the new words; T70.7 holds the new title of the band; T70.13 checks that the band is the first section after the opening and its timeline and starts within the first screen of a laptop, that the byline begins "Juan Garrido García, Data Scientist, PhD.", and that no page shows the word "bar".
+
+<a id="d-260"></a>
+### D-260 In a live session the API serves the demo site itself, and Try it yourself asks the running models
+
+Date: 2026-12-22 · Step: F8, step 8.5 · Status: Active (extends D-241, D-248)
+
+- **Context**: the published site is precomputed: it holds one change at a time, at fixed values. In an interview the visitor should see the real system answer.
+- **Decision**: the API serves `web/`, copied into its image, at its own address. The files are the published ones, byte for byte, but for `live` in `data/site.json`, which the API sets to true. With it, Try it yourself sends every move to `POST /demo/what-if`: several changes at once, any value between the ends of each slider. The result is on top, across the page, and stays in sight. One question is asked at a time and the last position of the sliders wins; when no answer comes the numbers go away and the page says so. The same 300 loans are shown.
+- **Alternatives considered**: the site of GitHub Pages calling the API (the browser would need permission between two sites, and an address that changes with every session); no live interface, only the tools (nothing a visitor can touch). For the loans: any loan of the system, but the API gives no decision, rival nor outcome for a loan outside the file, and the photo keeps thresholds at 1.0 x K while the measurement uses 1.4 x K (D-317), so a page of another loan could contradict the published one. For the result: at the right of the sliders, which left the page lopsided.
+- **Why**: chosen by Juan. One site to maintain, no new service, no cost, and it goes on and off with the session.
+- **Consequences**: each page is a route from a list closed at start, not one mount at `/`, so what the API answers to an unknown path does not change. The workflow `site` also runs when `api/site.py` changes. T71.1 to T71.4; T69.8 and T70.6 changed.
+
+<a id="d-261"></a>
+### D-261 The live demo site has a password of its own, apart from the one of MLflow, Prefect and Grafana
+
+Date: 2026-12-22 · Step: F8, step 8.5 · Status: Active (amends D-188)
+
+- **Context**: since D-188 the API had no password in front, because its endpoints have keys. The two endpoints of the demo have none (D-241), and the summaries of the workflows, with the addresses, are public because the repository is. MLflow and Prefect have no login of their own, so whoever has their password controls the system.
+- **Decision**: a second password, new in every session (`/credit-risk/demo-password`, user `guest`), in front of the address of the API, checked by a CloudFront function like the first one. The keys of the API stay behind it; the services of the system call the API by its private name and never meet it.
+- **Alternatives considered**: the same password for everything (giving it to a visitor would open Prefect and MLflow); none (anyone who reads the summary of a run could use the live site).
+- **Why**: chosen by Juan: it can be given to an interviewer without giving the system.
+- **Consequences**: from outside, the API now answers 401 as the others; that it is healthy is still read from ECS and from the load balancer. T42.2 and T43.3 changed.
+
+<a id="d-262"></a>
+### D-262 The bot of Telegram is kept only in Parameter Store, written by hand once, and a session without it goes on
+
+Date: 2026-12-22 · Step: F8, step 8.5 · Status: Active (completes D-148 in AWS)
+
+- **Context**: Grafana could already send to Telegram (D-148), but no session in AWS had the token.
+- **Decision**: the owner writes two SecureString parameters once by hand, `/credit-risk-telegram/bot-token` and `/credit-risk-telegram/chat-id`. Terraform names them and never reads them, so no value reaches its state. They carry no tag of the project, so no destroy, sweep or kill switch takes them. Before anything is created, the session asks whether both exist (their description, never their value): with both, Grafana gets them; with one missing, the session goes on without Telegram and its summary says so. A session that builds the photo never gets them.
+- **Alternatives considered**: a secret of GitHub (one more copy of the token, in a public repository's settings); no Telegram in AWS; stopping the session when the bot is missing (a demo does not need it).
+- **Why**: chosen by Juan. An ECS task that names a parameter that does not exist never starts: the session would fail after being paid for.
+- **Limits**: the read-only role of GitHub (D-181) can read Parameter Store, so a workflow of this repository could read the token; only who can write to the repository can add one. The token gives nothing but the bot, and is revoked from Telegram at once.
+- **Consequences**: standard parameters are free, and the messages leave through the NAT the session already has. T42.17, T43.18 and T32.11 new; T42.13 and T43.4 changed.
+
+<a id="d-263"></a>
+### D-263 The phone gets every warning and error of the session, and nothing older than its database
+
+Date: 2026-12-22 · Step: F8, step 8.5 · Status: Active (amends D-148)
+
+- **Context**: the rule of Grafana sent the alerts of the last 7 days. A session from a photo younger than that would send its whole history to the phone at once (the photo of October 2018 holds 109 warnings and errors).
+- **Decision**: only alerts raised since the database server started, and still of the last 7 days: `greatest(now() - interval '7 days', pg_postmaster_start_time())`. In AWS the database is made with the session, and the alerts a photo brings keep their old times.
+- **Alternatives considered**: only errors; everything of the 7 days as before; the start of the session as a variable of Grafana (one more value to carry through the workflow, Terraform and the container).
+- **Why**: chosen by Juan (every warning and error of the session, nothing older); the start of the server says when the session began with nothing to pass.
+- **Consequences**: on a local machine, an alert raised just before Postgres restarts and not yet sent is only shown in Grafana. T32.4 changed.
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle

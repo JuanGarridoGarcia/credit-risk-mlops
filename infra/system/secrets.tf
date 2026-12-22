@@ -12,6 +12,8 @@ locals {
     "grafana-db-password"    = { length = 32, special = false }
     # The password in front of MLflow, Prefect and Grafana (D-188).
     "web-password" = { length = 24, special = false }
+    # The one in front of the live demo site, apart so that it can be shared (D-261).
+    "demo-password" = { length = 24, special = false }
   }
 }
 

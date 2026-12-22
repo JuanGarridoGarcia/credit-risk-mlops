@@ -12,6 +12,8 @@ on:
     paths:
       - "web/**"
       - "tests/web/**"
+      # What turns the site live (T71.3, T71.4).
+      - "src/credit_risk/api/site.py"
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/site.yml"
@@ -20,6 +22,8 @@ on:
     paths:
       - "web/**"
       - "tests/web/**"
+      # What turns the site live (T71.3, T71.4).
+      - "src/credit_risk/api/site.py"
       - "pyproject.toml"
       - "uv.lock"
       - ".github/workflows/site.yml"

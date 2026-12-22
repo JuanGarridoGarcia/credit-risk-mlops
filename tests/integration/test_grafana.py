@@ -223,6 +223,15 @@ def test_a_new_warning_reaches_the_channel_once(
                 ("rejected", "info", {}),
             )
         )
+        # As the alerts a photo brings: raised within the last 7 days, but before this
+        # database started (D-263).
+        history = conn.execute(
+            "INSERT INTO ops.alerts (kind, severity, period, message, details, at)"
+            " VALUES ('early_warning', 'error', '2015-02-01', %s,"
+            " jsonb_build_object('signal', 'history'),"
+            " pg_postmaster_start_time() - interval '1 minute') RETURNING alert_id",
+            (f"test of delivery {tag} history",),
+        ).fetchone()[0]  # type: ignore[index]
         try:
             deadline = time.monotonic() + DELIVERY_SECONDS
             while not _sent(receiver, warning):
@@ -235,8 +244,11 @@ def test_a_new_warning_reaches_the_channel_once(
             time.sleep(QUIET_SECONDS)  # three more evaluations of the rule
             assert len(_sent(receiver, warning)) == 1, "sent once, not at every evaluation"
             assert _sent(receiver, info) == [], "an info is only shown, never sent"
+            assert _sent(receiver, history) == [], "history is not sent again"
         finally:
-            conn.execute("DELETE FROM ops.alerts WHERE alert_id IN (%s, %s)", (warning, info))
+            conn.execute(
+                "DELETE FROM ops.alerts WHERE alert_id = ANY(%s)", ([warning, info, history],)
+            )
 
 
 # T32.5
@@ -252,6 +264,43 @@ def test_without_telegram_grafana_starts_and_the_other_channel_works(
         found = {d["uid"] for d in client.get("/api/search", params={"type": "dash-db"}).json()}
         assert found >= DASHBOARDS
     assert receiver is not None  # the delivery itself: T32.4, in this same state
+
+
+# T32.11
+def test_with_the_bot_grafana_sends_to_its_chat_and_never_writes_its_token(
+    settings: Settings,
+) -> None:
+    dbmate(database_url(settings, settings.postgres_db), "up")
+    token = f"123456:made-up-{uuid.uuid4().hex}"
+    with psycopg.connect(settings.postgres_conninfo(), autocommit=True) as conn:
+        grafana.set_login(conn, SecretStr(os.environ["GRAFANA_DB_PASSWORD"]))
+        alert = conn.execute(
+            "INSERT INTO ops.alerts (kind, severity, period, message, details)"
+            " VALUES ('early_warning', 'warning', '2015-03-01', 'test of the bot',"
+            " jsonb_build_object('signal', 'bot'))"
+            " RETURNING alert_id"
+        ).fetchone()[0]  # type: ignore[index]
+        try:
+            _restart_grafana(TELEGRAM_BOT_TOKEN=token, TELEGRAM_CHAT_ID="42")
+            assert "start.sh: contact point with telegram" in _start_log()
+            with _admin() as client:
+                points = client.get("/api/v1/provisioning/contact-points").json()
+            (bot,) = [p for p in points if p["name"] == "credit-risk"]
+            assert bot["type"] == "telegram"
+            assert bot["settings"]["chatid"] == "42"
+            assert bot["disableResolveMessage"] is True
+            assert token not in json.dumps(points)
+            # It tries to send: with a bot that does not exist, or with no way out, it
+            # fails and says so, and even then the token is not in what it writes.
+            deadline = time.monotonic() + DELIVERY_SECONDS
+            while "credit-risk/telegram[0]" not in _start_log():
+                assert time.monotonic() < deadline, "Grafana never tried to use the bot"
+                time.sleep(2)
+            assert token not in _start_log()
+            assert token.split(":")[1] not in _start_log()
+        finally:
+            conn.execute("DELETE FROM ops.alerts WHERE alert_id = %s", (alert,))
+            _restart_grafana(TELEGRAM_BOT_TOKEN="", TELEGRAM_CHAT_ID="")
 
 
 # T32.6
