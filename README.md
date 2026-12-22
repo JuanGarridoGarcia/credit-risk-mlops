@@ -1,6 +1,4 @@
-# credit-risk-mlops
-
-<a href="https://juangarridogarcia.github.io/credit-risk-mlops/"><img src="docs/images/cover.png" alt="It trains, tests and deploys its own models. A credit risk system deployed on AWS with Terraform and CI/CD, by Juan Garrido García. Open the live demo."></a>
+<a href="https://juangarridogarcia.github.io/credit-risk-mlops/"><img src="docs/images/cover.png" alt="Credit Risk on Autopilot. It trains, tests and deploys its own models. A credit risk system deployed on AWS with Terraform and CI/CD, by Juan Garrido García. Open the live demo."></a>
 
 <p align="center">
 <a href="https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/workflows/ci.yml"><img src="https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
@@ -14,7 +12,9 @@ Lending Club was a US website where anyone could lend money to other people, loa
 
 <img src="docs/images/author.png" alt="I made the decisions. I orchestrated the AI agents that wrote the code. Nothing taken on trust. I led this project as its technical expert, from the first design to the cloud. Juan Garrido García, Data Scientist, PhD.">
 
-## Deployed, not just trained
+<a id="deployed-not-just-trained"></a>
+
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/titles/deployed-not-just-trained-dark.svg"><img src="docs/images/titles/deployed-not-just-trained-light.svg" alt="Deployed, not just trained" width="388"></picture>
 
 A model in a notebook helps nobody. This one is a service: it answers through an API, runs in the cloud, and is watched, retrained and rolled back like any other piece of software in production.
 
@@ -26,7 +26,9 @@ A model in a notebook helps nobody. This one is a service: it answers through an
 - **No access keys, anywhere.** GitHub enters AWS with OpenID Connect, and each service holds only the permissions it needs.
 - **Same code on a laptop.** The system in the cloud is the one you can start with docker compose [in a few minutes](#run-it-yourself).
 
-## See it decide
+<a id="see-it-decide"></a>
+
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/titles/see-it-decide-dark.svg"><img src="docs/images/titles/see-it-decide-light.svg" alt="See it decide" width="184"></picture>
 
 Real loans, with the decision the system took at the time and what happened next. Move a slider and the models answer again.
 
@@ -38,7 +40,9 @@ Real loans, with the decision the system took at the time and what happened next
 
 The public demo is precomputed by the real system. The full one, with its training runs, registry, dashboards and alerts, opens in AWS on request: [contact me](https://www.linkedin.com/in/juan-garrido-garc%C3%ADa-phd/).
 
-## Does it earn more?
+<a id="does-it-earn-more"></a>
+
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/titles/does-it-earn-more-dark.svg"><img src="docs/images/titles/does-it-earn-more-light.svg" alt="Does it earn more?" width="281"></picture>
 
 Yes. The rival is the grade Lending Club shows every investor for free.
 
@@ -62,14 +66,18 @@ Both buy the same number of notes each month. The measurement shows only what th
 
 </details>
 
-## It watches itself
+<a id="it-watches-itself"></a>
+
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/titles/it-watches-itself-dark.svg"><img src="docs/images/titles/it-watches-itself-light.svg" alt="It watches itself" width="238"></picture>
 
 - **Data.** Every delivery is checked against a contract before it touches a model. [Validation rules](docs/validation_rules.md)
 - **Drift and outcomes.** Dashboards follow the inputs, the predictions and the loans that end, and alerts reach a phone. [Alert thresholds](docs/thresholds.md)
 - **Retraining.** Every quarter, or sooner when real outcomes show the champion is missing.
 - **Reasons.** Each prediction is stored with what moved it, and each model with its [card](docs/model_cards/pd_t0.md).
 
-## Run it yourself
+<a id="run-it-yourself"></a>
+
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/titles/run-it-yourself-dark.svg"><img src="docs/images/titles/run-it-yourself-light.svg" alt="Run it yourself" width="223"></picture>
 
 With [uv](https://docs.astral.sh/uv/), Docker and `make`, on a small made-up world:
 
@@ -104,11 +112,15 @@ make replay TO=2014-01
 
 Requirements, every command and the guide of AWS: [running the system](docs/running.md).
 
-## Honest limits
+<a id="honest-limits"></a>
+
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/titles/honest-limits-dark.svg"><img src="docs/images/titles/honest-limits-light.svg" alt="Honest limits" width="202"></picture>
 
 It lives the past: Lending Club no longer sells notes, so the system goes through its public file month by month, and never sees a month before its time. The outcomes are real, but nobody traded on these answers. The cloud is on demand, not always on. [Every limit, in full](docs/overview.md#limits-in-full).
 
-## Read more
+<a id="read-more"></a>
+
+## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/titles/read-more-dark.svg"><img src="docs/images/titles/read-more-light.svg" alt="Read more" width="162"></picture>
 
 | Document | What it answers |
 |---|---|
