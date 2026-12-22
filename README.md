@@ -2,6 +2,12 @@
 
 <p align="center">
 <a href="https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/workflows/ci.yml"><img src="https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+<a href="https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/workflows/site.yml"><img src="https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/workflows/site.yml/badge.svg?branch=main" alt="Site"></a>
+<a href="https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/workflows/infra.yml"><img src="https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/workflows/infra.yml/badge.svg?branch=main" alt="Infrastructure"></a>
+<a href="https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/workflows/aws-up.yml"><img src="https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/workflows/aws-up.yml/badge.svg?branch=main" alt="AWS up"></a>
+<a href="https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/workflows/infra-drift.yml"><img src="https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/workflows/infra-drift.yml/badge.svg?branch=main" alt="Infrastructure drift"></a>
+<a href="https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/workflows/notebooks.yml"><img src="https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/workflows/notebooks.yml/badge.svg?branch=main" alt="Notebooks"></a>
+<a href="https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/workflows/reproducibility.yml"><img src="https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/workflows/reproducibility.yml/badge.svg?branch=main" alt="Reproducibility"></a>
 </p>
 
 <p align="center">
