@@ -6,6 +6,7 @@ its own and writes to a migrated database of its own. T18.13 serves the applicat
 its own process on a free port and loads it at 20 requests a second for a minute.
 """
 
+import json
 import math
 import os
 import socket
@@ -39,7 +40,7 @@ from credit_risk.settings import Settings
 from tests.api_support import PREDICT_KEY, loan, rule, settings, toy_models
 
 from .api_process import api_process
-from .conftest import IMAGES, compose, docker
+from .conftest import IMAGES, REPO_ROOT, compose, docker
 
 pytestmark = pytest.mark.integration
 
@@ -362,3 +363,39 @@ def test_the_api_runs_in_compose_from_the_serve_image() -> None:
         assert ready.json()["database"] is True
         assert ready.json()["api_version"] == __version__
         assert http.post("/predict", json=loan(1)).status_code == 401
+
+
+# T71.1
+def test_the_image_of_the_api_serves_the_site_live_and_nothing_else_of_its_disk() -> None:
+    web = REPO_ROOT / "web"
+    port = os.environ.get("API_PORT", "8000")
+    with httpx.Client(base_url=f"http://127.0.0.1:{port}", trust_env=False, timeout=10) as http:
+        files = sorted(p for p in web.rglob("*") if p.is_file())
+        assert len(files) > 10
+        for path in files:
+            name = path.relative_to(web).as_posix()
+            answer = http.get(f"/{name}")
+            assert answer.status_code == 200, name
+            if name == "data/site.json":
+                # The one difference with the published site.
+                assert answer.json() == json.loads(path.read_text()) | {"live": True}
+            else:
+                assert answer.content == path.read_bytes(), name
+        home = http.get("/")
+        assert home.content == (web / "index.html").read_bytes()
+        assert home.headers["content-type"].startswith("text/html")
+        # A script or a style with another type is refused by the browser.
+        assert "javascript" in http.get("/assets/js/common.js").headers["content-type"]
+        assert http.get("/assets/site.css").headers["content-type"].startswith("text/css")
+        # Nothing outside web/, however it is asked, and no list of a folder.
+        for asked in ("/assets/../db/migrations", "/assets/%2e%2e/%2e%2e/etc/passwd",
+                     "/data/..%2f..%2fetc%2fpasswd", "/..%2fapp.html", "/none.html", "/assets",
+                     "/assets/js/", "/data/", "/web/index.html", "/none"):  # fmt: skip
+            raw = http.build_request("GET", "/")
+            raw.url = raw.url.copy_with(raw_path=asked.encode())
+            assert http.send(raw, follow_redirects=True).status_code == 404, asked
+        # The endpoints answer as before.
+        assert http.get("/health/live").json()["status"] == "alive"
+        assert http.get("/predict").status_code == 405
+        assert http.post("/predict", json=loan(1)).status_code == 401
+        assert http.post("/index.html").status_code == 405

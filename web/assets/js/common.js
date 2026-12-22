@@ -63,11 +63,12 @@ const site = (() => {
   ];
 
   function frame(active, about) {
+    document.body.dataset.live = about.live ? "true" : "false";
     const nav = h("nav", { class: "nav", "aria-label": "Main" },
       h("a", { class: "brand", href: "index.html" }, "Juan Garrido García ", h("span", {}, "· a credit risk notebook")),
       h("div", { class: "links" },
         ...steps(about).map(([href, t], i) => h("a", { href, "data-step": i + 1, "aria-current": t === active ? "page" : null }, h("span", { class: "n" }, i + 1), t)),
-        h("a", { class: "button", href: about.contact, "data-contact": "" }, "Ask for a live session")));
+        about.live ? null : h("a", { class: "button", href: about.contact, "data-contact": "" }, "Ask for a live session")));
     document.body.prepend(nav);
     document.body.append(h("footer", {},
       h("div", { class: "inner" },
@@ -76,7 +77,16 @@ const site = (() => {
         h("a", { class: "button", href: about.contact, "data-contact": "" }, "Contact me"))));
   }
 
-  function cta(about) {
+  function cta(about, asking = false) {
+    // Served by the system itself: the visitor is already in the live session.
+    if (about.live) {
+      return h("div", { class: "band row", "data-live-band": "", style: { justifyContent: "space-between", gap: "24px" } },
+        h("div", { style: { flex: "1 1 420px" } },
+          h("div", { class: "q", style: { fontSize: "26px" } }, "The full system is running right now"),
+          h("div", { style: { color: "var(--soft)", marginTop: "6px" } },
+            "This page is served by the live system in AWS. Behind it run the training, the model registry, the monitoring dashboards and the alerts.")),
+        asking ? null : h("a", { class: "button", href: steps(about)[3][0] }, "Ask the live models"));
+    }
     return h("div", { class: "band row", style: { justifyContent: "space-between", gap: "24px" } },
       h("div", { style: { flex: "1 1 420px" } },
         h("div", { class: "q", style: { fontSize: "26px" } }, "The full system runs in AWS, on demand"),

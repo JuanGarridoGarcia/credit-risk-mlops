@@ -55,9 +55,6 @@ mock_provider "aws" {
   mock_resource "aws_cloudwatch_log_group" {
     defaults = { arn = "arn:aws:logs:eu-north-1:123456789012:log-group:/credit-risk/mocked" }
   }
-  mock_resource "aws_cloudfront_function" {
-    defaults = { arn = "arn:aws:cloudfront::123456789012:function/credit-risk-password" }
-  }
   mock_resource "aws_ecs_task_definition" {
     defaults = { arn = "arn:aws:ecs:eu-north-1:123456789012:task-definition/credit-risk-mocked:1" }
   }
@@ -70,6 +67,16 @@ mock_provider "aws" {
   mock_resource "aws_cloudfront_distribution" {
     defaults = { domain_name = "d111111abcdef8.cloudfront.net" }
   }
+}
+
+# An address for each function, or the two passwords would look the same (T42.2).
+override_resource {
+  target = aws_cloudfront_function.password["web-password"]
+  values = { arn = "arn:aws:cloudfront::123456789012:function/credit-risk-web-password" }
+}
+override_resource {
+  target = aws_cloudfront_function.password["demo-password"]
+  values = { arn = "arn:aws:cloudfront::123456789012:function/credit-risk-demo-password" }
 }
 
 variables {
@@ -118,7 +125,7 @@ run "the_tasks_are_private_behind_one_nat_and_the_database_has_no_way_out" {
 }
 
 # T42.2
-run "only_cloudfront_reaches_the_internal_load_balancer_over_https_and_three_services_ask_a_password" {
+run "only_cloudfront_reaches_the_internal_load_balancer_over_https_and_every_service_asks_a_password" {
   assert {
     condition     = aws_lb.main.internal && aws_lb.main.drop_invalid_header_fields
     error_message = "The load balancer is internal."
@@ -143,25 +150,29 @@ run "only_cloudfront_reaches_the_internal_load_balancer_over_https_and_three_ser
   assert {
     condition = {
       for name, distribution in aws_cloudfront_distribution.web :
-      name => length(one(distribution.default_cache_behavior).function_association)
+      name => [for f in one(distribution.default_cache_behavior).function_association : f.function_arn]
       } == {
-      api = 0, mlflow = 1, prefect = 1, grafana = 1
+      api     = ["arn:aws:cloudfront::123456789012:function/credit-risk-demo-password"]
+      mlflow  = ["arn:aws:cloudfront::123456789012:function/credit-risk-web-password"]
+      prefect = ["arn:aws:cloudfront::123456789012:function/credit-risk-web-password"]
+      grafana = ["arn:aws:cloudfront::123456789012:function/credit-risk-web-password"]
     }
-    error_message = "MLflow, Prefect and Grafana ask for the password; the API has its own keys."
+    error_message = "Every address asks for a password: MLflow, Prefect and Grafana share one; the live demo site, with the API, has its own (D-261)."
   }
   assert {
     condition = alltrue([
       for distribution in aws_cloudfront_distribution.web :
-      alltrue([for f in one(distribution.default_cache_behavior).function_association : f.event_type == "viewer-request" && f.function_arn == aws_cloudfront_function.password.arn])
+      alltrue([for f in one(distribution.default_cache_behavior).function_association : f.event_type == "viewer-request"])
     ])
     error_message = "The password is checked before any request goes on."
   }
   assert {
-    condition = (
-      strcontains(aws_cloudfront_function.password.code, sha256("Basic ${base64encode("credit-risk:${random_password.session["web-password"].result}")}"))
-      && !strcontains(aws_cloudfront_function.password.code, random_password.session["web-password"].result)
-    )
-    error_message = "The function keeps only the hash of the expected header, never the password."
+    condition = alltrue([
+      for name, user in { "web-password" = "credit-risk", "demo-password" = "guest" } :
+      strcontains(aws_cloudfront_function.password[name].code, sha256("Basic ${base64encode("${user}:${random_password.session[name].result}")}"))
+      && !strcontains(aws_cloudfront_function.password[name].code, random_password.session[name].result)
+    ])
+    error_message = "Each function keeps only the hash of the header it expects, never the password."
   }
 }
 
@@ -204,6 +215,64 @@ run "the_database_password_is_rds_own_and_no_task_holds_a_secret_in_clear" {
     condition     = alltrue([for parameter in aws_ssm_parameter.secret : parameter.type == "SecureString"])
     error_message = "The secrets of the session are encrypted in Parameter Store."
   }
+}
+
+# T42.17
+run "with_the_bot_only_grafana_gets_it_and_only_its_two_parameters_can_be_read" {
+  variables {
+    telegram = true
+  }
+
+  assert {
+    condition = {
+      for name, definition in aws_ecs_task_definition.task :
+      name => {
+        for secret in jsondecode(definition.container_definitions)[0].secrets :
+        secret.name => secret.valueFrom if startswith(secret.name, "TELEGRAM_")
+      } if length([for secret in jsondecode(definition.container_definitions)[0].secrets : 1 if startswith(secret.name, "TELEGRAM_")]) > 0
+      } == {
+      grafana = {
+        TELEGRAM_BOT_TOKEN = "arn:aws:ssm:eu-north-1:123456789012:parameter/credit-risk-telegram/bot-token"
+        TELEGRAM_CHAT_ID   = "arn:aws:ssm:eu-north-1:123456789012:parameter/credit-risk-telegram/chat-id"
+      }
+    }
+    error_message = "Only Grafana gets the bot, as references to Parameter Store."
+  }
+  assert {
+    condition = toset(flatten([for s in jsondecode(aws_iam_role_policy.execution.policy).Statement : s.Resource if s.Sid == "SecretsOfTheSession"])) == toset([
+      "arn:aws:ssm:eu-north-1:123456789012:parameter/credit-risk/mocked",
+      "arn:aws:ssm:eu-north-1:123456789012:parameter/credit-risk-telegram/bot-token",
+      "arn:aws:ssm:eu-north-1:123456789012:parameter/credit-risk-telegram/chat-id",
+    ])
+    error_message = "What starts the tasks may read the secrets of the session and those two, and nothing else."
+  }
+}
+
+# T42.17: without it, as every session until the bot exists, nothing names it.
+run "without_the_bot_the_session_is_the_same_and_asks_for_nothing_more" {
+  assert {
+    condition = alltrue([
+      for definition in aws_ecs_task_definition.task : !strcontains(definition.container_definitions, "TELEGRAM_")
+    ])
+    error_message = "A task that asks for a parameter that is missing would never start."
+  }
+  assert {
+    condition     = !strcontains(aws_iam_role_policy.execution.policy, "credit-risk-telegram")
+    error_message = "Without the bot there is nothing more to read."
+  }
+}
+
+# T42.17
+run "a_build_never_sends_its_old_months_to_the_phone" {
+  command = plan
+
+  variables {
+    telegram     = true
+    save_version = "v456"
+    replay_to    = "2018-10"
+  }
+
+  expect_failures = [var.telegram]
 }
 
 # T42.4

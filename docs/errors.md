@@ -151,6 +151,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-141](#e-141) | 2026-12-21 | F8 | Every page asked for an icon that did not exist | Minor |
 | [E-142](#e-142) | 2026-12-21 | F8 | The page of a loan could show two expected returns for the system: the API's answer and the measurement's rounded score | Minor |
 | [E-143](#e-143) | 2026-12-21 | F8 | The weekly reproducibility check failed for two weeks: its reference still held the metrics the buy rule logged before the new rule | Minor |
+| [E-144](#e-144) | 2026-12-22 | F8 | The secret scan of CI stopped #100: the name of a password looked like a password, and the check before the push had looked at nothing | Minor |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1595,6 +1596,16 @@ Date: 2026-12-21 · Step: F8 (found by Juan on main) · Severity: minor (no resu
 - **Cause**: the new buy rule (D-309, F7b PR #60, 2026-12-10) logs the shares `a` and `c` by grade with their intervals instead of the old net return. Nothing in a pull request runs the real path up to T0, so the stale reference in `reports/reproducibility/t0.json` was only met by the weekly run, days later; the alternative (C) rejected in D-176 had named exactly this risk for the weekly run alone. Everything else matched: the training set of T0, the champions and every metric of every PD and LGD run.
 - **Fix**: the reference of the buy rule run holds the 42 metrics the run of 2026-12-21 logged; the rest of the file is unchanged.
 - **Prevention**: D-254: the real path up to T0 (T38.5) runs on every pull request and before publishing, with the file from the cache of Actions, so a change to what the system trains or logs fails in its own pull request; T38.6 guards that wiring.
+
+<a id="e-144"></a>
+### E-144 The secret scan of CI stopped #100: the name of a password looked like a password, and the check before the push had looked at nothing
+
+Date: 2026-12-22 · Step: F8, step 8.5 · Severity: minor (no secret was written; the merge was blocked, as it should be)
+
+- **Symptom**: the job `secrets` of #100 failed with four findings of the rule `hashicorp-tf-password` in `infra/system/services.tf`.
+- **Cause**: two. (1) The key `password = "demo-password"` holds the name of the parameter where the password of the session is kept, not a password, and the rule cannot tell. (2) The work in progress was committed with the hooks off, and pre-commit was run later over that commit: its gitleaks reads only what is staged, so with nothing staged it passed without reading a line.
+- **Fix**: the key is called `asks_for`. The commit was not merged, so the branch was written again as one commit without it, instead of adding an exception that would stay in the repository.
+- **Prevention**: no commit with the hooks off. A commit already made is checked with `gitleaks git --log-opts="origin/main..HEAD"`, which reads the history as CI does.
 
 <a id="e-200"></a>
 ### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it

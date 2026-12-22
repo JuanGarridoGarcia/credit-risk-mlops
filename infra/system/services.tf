@@ -13,13 +13,22 @@ locals {
     grafana = "${var.registry}/credit-risk-grafana:${var.image_tag}"
   }
 
-  # The services behind CloudFront: their port, the path the load balancer checks, and
-  # whether the password of D-188 stands in front (the API has its own keys).
+  # The services behind CloudFront: their port, the path the load balancer checks, and the
+  # password in front (D-188). The API, which serves the live demo site, has its own: it
+  # can be given to a visitor without opening the rest of the system (D-261).
   web = {
-    api     = { port = 8000, health = "/health/live", password = false }
-    mlflow  = { port = 5000, health = "/health", password = true }
-    prefect = { port = 4200, health = "/api/health", password = true }
-    grafana = { port = 3000, health = "/api/health", password = true }
+    api     = { port = 8000, health = "/health/live", asks_for = "demo-password" }
+    mlflow  = { port = 5000, health = "/health", asks_for = "web-password" }
+    prefect = { port = 4200, health = "/api/health", asks_for = "web-password" }
+    grafana = { port = 3000, health = "/api/health", asks_for = "web-password" }
+  }
+
+  # The bot that sends the alerts to the phone of the owner (D-262). Written once by hand
+  # in Parameter Store, outside Terraform: named here, never read, so no value reaches the
+  # state, and with none of the tags the sweep looks for, so it outlives every session.
+  telegram_bot = {
+    TELEGRAM_BOT_TOKEN = "arn:aws:ssm:${local.region}:${local.account}:parameter/credit-risk-telegram/bot-token"
+    TELEGRAM_CHAT_ID   = "arn:aws:ssm:${local.region}:${local.account}:parameter/credit-risk-telegram/chat-id"
   }
 
   # Inside the network, every service is <name>.credit-risk.local (D-196).
@@ -160,10 +169,10 @@ locals {
         GRAFANA_DB_SSLMODE = "require"
         GRAFANA_DB_NAME    = aws_db_instance.main.db_name
       }
-      secrets = {
+      secrets = merge(var.telegram ? local.telegram_bot : {}, {
         GF_SECURITY_ADMIN_PASSWORD = aws_ssm_parameter.secret["grafana-admin-password"].arn
         GRAFANA_DB_PASSWORD        = aws_ssm_parameter.secret["grafana-db-password"].arn
-      }
+      })
       # The image has no Python; wget is there, as in compose.
       health = ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:3000/api/health"]
     }

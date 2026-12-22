@@ -31,6 +31,11 @@ output "web_user" {
   value       = var.web_user
 }
 
+output "demo_user" {
+  description = "User of the password in front of the live demo site; the password is in Parameter Store, /credit-risk/demo-password."
+  value       = var.demo_user
+}
+
 output "killswitch_at" {
   description = "When the kill switch runs if the session is still on (UTC)."
   value       = local.killswitch_at
@@ -48,5 +53,6 @@ output "asked" {
     save_version   = var.save_version
     replay_to      = var.replay_to
     replay_minutes = tostring(var.replay_minutes)
+    telegram       = tostring(var.telegram)
   }
 }

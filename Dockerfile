@@ -135,7 +135,7 @@ COPY infra ./infra
 # This file, read by T37.2 to hold the uv image on the one version of uv (E-117).
 COPY Dockerfile ./
 # The demo site and the logs of decisions and errors, read by T70.6, T70.7 and T70.11
-# (D-251); never shipped.
+# (D-251); the logs are never shipped.
 COPY web ./web
 COPY docs/decisions.md docs/errors.md ./docs/
 # Prefect writes its settings folder at import; the test user has no home (E-041).
@@ -187,3 +187,5 @@ USER app
 FROM runtime AS serve
 LABEL org.opencontainers.image.title="credit-risk-serve"
 COPY --from=builder --chown=app:app /opt/venv /opt/venv
+# The demo site, which the API serves live in a session of AWS (D-260).
+COPY web ./web

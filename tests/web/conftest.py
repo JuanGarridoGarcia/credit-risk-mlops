@@ -9,17 +9,23 @@ import json
 import math
 import os
 import threading
+import time
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 from urllib.parse import urlsplit
 
 import pytest
+import uvicorn
+from fastapi import Body, FastAPI, HTTPException
 from playwright.sync_api import Browser, ConsoleMessage, Page, Request, Response, sync_playwright
+
+from credit_risk.api.site import serve
 
 ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT / "web"
@@ -97,9 +103,8 @@ class Visit:
         return self.page
 
 
-@pytest.fixture
-def visit(browser: Browser, site: str) -> Iterator[Visit]:
-    """A fresh tab with "reduced motion" on, so that every part is drawn at once (T70.8)."""
+@contextmanager
+def _visiting(browser: Browser, site: str) -> Iterator[Visit]:
     context = browser.new_context(viewport={"width": 1280, "height": 900}, reduced_motion="reduce")
     page = context.new_page()
     found = Visit(page, site)
@@ -126,6 +131,80 @@ def visit(browser: Browser, site: str) -> Iterator[Visit]:
         yield found
     finally:
         context.close()
+
+
+@pytest.fixture
+def visit(browser: Browser, site: str) -> Iterator[Visit]:
+    """A fresh tab with "reduced motion" on, so that every part is drawn at once (T70.8)."""
+    with _visiting(browser, site) as found:
+        yield found
+
+
+class LiveSystem:
+    """The site as the API serves it in a live session, with the answers of the official file,
+    which are the API's own bit for bit (T69.11); that the page shows what the real models
+    answer is T71.2. Here the answers can be late or fail (T71.3)."""
+
+    def __init__(self, demo: dict[str, Any]) -> None:
+        self.loans = {x["id"]: x for x in demo["loans"]}
+        self.url = ""
+        #: Every question, in the order they came: the changes asked for.
+        self.asked: list[dict[str, float]] = []
+        #: How long each question waits for its answer, by its changes, in seconds.
+        self.delays: dict[tuple[tuple[str, float], ...], float] = {}
+        self.fails = False
+        self.app = FastAPI()
+        assert serve(self.app, WEB)
+        self.app.post("/demo/what-if")(self.what_if)
+
+    def reset(self) -> None:
+        self.asked, self.delays, self.fails = [], {}, False
+
+    def what_if(self, body: Annotated[dict[str, Any], Body()]) -> Any:
+        changes: dict[str, float] = body["changes"]
+        self.asked.append(changes)
+        time.sleep(self.delays.get(tuple(sorted(changes.items())), 0))
+        if self.fails:
+            raise HTTPException(503, "database unavailable")
+        loan = self.loans[body["loan_id"]]
+        if not changes:
+            return {"at_the_time": loan["at_the_time"]}
+        ((name, value),) = changes.items()  # the file holds one change at a time
+        (point,) = [q for q in loan["what_if"][name] if q["value"] == value]
+        return {"at_the_time": point}
+
+
+@pytest.fixture(scope="session")
+def live_site(demo: dict[str, Any]) -> Iterator[LiveSystem]:
+    system = LiveSystem(demo)
+    config = uvicorn.Config(system.app, host="127.0.0.1", port=0, log_level="error")
+    server = uvicorn.Server(config)
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    try:
+        deadline = time.monotonic() + 20
+        while not server.started:
+            assert time.monotonic() < deadline, "the live site did not start"
+            time.sleep(0.05)
+        port = server.servers[0].sockets[0].getsockname()[1]
+        system.url = f"http://127.0.0.1:{port}/"
+        yield system
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)
+
+
+@pytest.fixture
+def live(live_site: LiveSystem) -> LiveSystem:
+    live_site.reset()
+    return live_site
+
+
+@pytest.fixture
+def live_visit(browser: Browser, live: LiveSystem) -> Iterator[Visit]:
+    """As ``visit``, on the site the system serves live."""
+    with _visiting(browser, live.url) as found:
+        yield found
 
 
 # The numbers as the pages write them (web/assets/js/common.js), to compare with what they show.

@@ -1,7 +1,8 @@
 # How the services are reached (D-188): HTTPS at four addresses of CloudFront, which goes
 # into the VPC through a VPC origin to one internal load balancer; the load balancer sends
 # each request to its service by the header X-Service that each distribution adds.
-# MLflow, Prefect and Grafana ask for a password; the API has its own keys (D-118).
+# All four ask for a password: MLflow, Prefect and Grafana share one, the API, with the live
+# demo site, has another (D-261), and its own keys behind it (D-118).
 
 # Internal: no address on the internet. No access log: it needs a bucket and a session
 # lasts hours.
@@ -92,12 +93,14 @@ resource "aws_cloudfront_vpc_origin" "alb" {
 }
 
 resource "aws_cloudfront_function" "password" {
-  name    = "${local.project}-password"
+  for_each = { "web-password" = var.web_user, "demo-password" = var.demo_user }
+
+  name    = "${local.project}-${each.key}"
   runtime = "cloudfront-js-2.0"
-  comment = "The password in front of MLflow, Prefect and Grafana (D-188)"
+  comment = each.key == "web-password" ? "The password in front of MLflow, Prefect and Grafana (D-188)" : "The password in front of the live demo site and the API (D-261)"
   publish = true
   code = templatefile("${path.module}/functions/basic_auth.js.tftpl", {
-    expected_sha256 = sha256("Basic ${base64encode("${var.web_user}:${random_password.session["web-password"].result}")}")
+    expected_sha256 = sha256("Basic ${base64encode("${each.value}:${random_password.session[each.key].result}")}")
   })
 }
 
@@ -110,7 +113,7 @@ locals {
 
 # The default certificate of CloudFront (*.cloudfront.net): a domain of our own comes with
 # F8. No access log and no WAF: both cost, and every service behind is closed by a
-# password or a key.
+# password.
 #trivy:ignore:AVD-AWS-0010
 #trivy:ignore:AVD-AWS-0011
 resource "aws_cloudfront_distribution" "web" {
@@ -144,12 +147,9 @@ resource "aws_cloudfront_distribution" "web" {
     cache_policy_id          = local.caching_disabled
     origin_request_policy_id = local.all_viewer_headers
 
-    dynamic "function_association" {
-      for_each = each.value.password ? [aws_cloudfront_function.password.arn] : []
-      content {
-        event_type   = "viewer-request"
-        function_arn = function_association.value
-      }
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.password[each.value.asks_for].arn
     }
   }
 

@@ -192,6 +192,7 @@ TF_AWS = $(TF_RUN) -v "$$(dirname "$$AWS_WEB_IDENTITY_TOKEN_FILE"):/aws-token:ro
 	-e AWS_ROLE_ARN -e AWS_REGION=eu-north-1 -e TF_IN_AUTOMATION=1 \
 	-e TF_VAR_session -e TF_VAR_expires_at -e TF_VAR_image_tag -e TF_VAR_services_running \
 	-e TF_VAR_photo_version -e TF_VAR_save_version -e TF_VAR_replay_to -e TF_VAR_replay_minutes \
+	-e TF_VAR_telegram \
 	$(TERRAFORM_IMAGE)
 TF_INIT_AWS = init -input=false -backend-config=bucket=credit-risk-tfstate-$$AWS_ACCOUNT_ID
 # Destroying needs the variables of the stack, not their values: these stand in.

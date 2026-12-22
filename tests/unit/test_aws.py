@@ -278,9 +278,13 @@ def test_the_wait_gives_up_at_its_limit_and_passes_only_on_a_healthy_system() ->
     # A task restarting in a loop never reaches running: the wait stops at its limit.
     with pytest.raises(aws.SessionError, match="not healthy after 600 s: api, mlflow"):
         run(Ecs(0), healthy)
-    # Running, but MLflow open without a password: not healthy either.
-    with pytest.raises(aws.SessionError, match="mlflow"):
-        run(Ecs(1), {**healthy, "https://mlflow.example/": 200})
+    # Every address asks for its password, the live demo site too (D-261); one that is
+    # open, as it answers 200, is not healthy either.
+    assert set(aws.EXPECTED) == {"api", "mlflow", "prefect", "grafana"}
+    assert set(aws.EXPECTED.values()) == {("/", 401)}
+    for name in aws.EXPECTED:
+        with pytest.raises(aws.SessionError, match=name):
+            run(Ecs(1), {**healthy, f"https://{name}.example/": 200})
     # Behind its password MLflow cannot be seen from outside: its own health check is what
     # counts, and a task healthy for a moment between restarts does not pass (E-103).
     with pytest.raises(aws.SessionError, match="not healthy after 600 s: mlflow"):
@@ -331,6 +335,11 @@ def account(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
         yield boto3.session.Session(region_name="eu-north-1")
 
 
+def _write_the_bot(account: Any, kind: str = "SecureString") -> None:
+    for name in aws.TELEGRAM:
+        account.client("ssm").put_parameter(Name=name, Value="made-up", Type=kind, Overwrite=True)
+
+
 def test_after_a_clean_destroy_the_check_finds_nothing(account: Any) -> None:
     # Things that are not the system's are not its business.
     account.client("rds").create_db_instance(
@@ -338,7 +347,10 @@ def test_after_a_clean_destroy_the_check_finds_nothing(account: Any) -> None:
         MasterUsername="u", MasterUserPassword="password123", AllocatedStorage=20,
     )  # fmt: skip
     account.client("logs").create_log_group(logGroupName="/other/app")
+    # The bot of Telegram, written by hand by the owner, outlives every session (D-262).
+    _write_the_bot(account)
     assert aws.sweep(account) == []
+    assert aws.telegram_missing(account.client("ssm")) == []
 
 
 def test_the_check_finds_what_a_destroy_left_by_its_tags_and_by_its_kind(account: Any) -> None:
@@ -955,6 +967,58 @@ def _variables(stack: str) -> dict[str, bool]:
     blocks = re.split(r'^variable "', text, flags=re.MULTILINE)[1:]
     return {b.split('"', 1)[0]: re.search(r"^\s+default\s+=", b, re.MULTILINE) is not None
             for b in blocks}  # fmt: skip
+
+
+# T43.18 (D-262)
+def test_before_paying_a_demo_knows_whether_the_bot_is_there_and_goes_on_without_it(
+    account: Any, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(aws, "_session", lambda: account)
+    calls: list[str] = []
+    account.events.register("before-call.ssm", lambda model, **_: calls.append(model.name))
+
+    def asked(kind: str) -> tuple[str, str]:
+        assert aws.main(["telegram", "--kind", kind]) == 0
+        said = capsys.readouterr()
+        return said.out.strip(), said.err
+
+    # Not there: the session goes on, and says which one is missing.
+    out, err = asked("demo")
+    assert out == "false"
+    assert all(name in err for name in aws.TELEGRAM)
+    # Only one of the two: it would not start either.
+    ssm = account.client("ssm")
+    ssm.put_parameter(Name=aws.TELEGRAM[0], Value="made-up", Type="SecureString")
+    out, err = asked("demo")
+    assert out == "false"
+    assert aws.TELEGRAM[1] in err
+    assert aws.TELEGRAM[0] not in err
+    # In clear, it does not count.
+    _write_the_bot(account, "String")
+    assert asked("demo")[0] == "false"
+    _write_the_bot(account)
+    assert asked("demo") == ("true", "")
+    # A build never sends, and says nothing is missing.
+    assert asked("build") == ("false", "")
+    # It asks whether they exist, and never for what they hold.
+    assert set(calls) == {"DescribeParameters", "PutParameter"}
+
+    # In the session: before anything is created or its end is written, for every kind; and
+    # what it answered is what the summary says.
+    steps = _job("aws-session.yml")["steps"]
+    runs = [s.get("run", "") for s in steps]
+    look = _first(runs, "python -m ci.aws telegram")
+    assert '--kind "$KIND"' in runs[look]
+    assert "if" not in steps[look]
+    assert 'echo "TF_VAR_telegram=$telegram" >> "$GITHUB_ENV"' in runs[look]
+    assert look < _first(runs, "python -m ci.aws marker") < _first(runs, "make aws-system-apply")
+    summary = runs[_first(runs, "The system is on until")]
+    assert '[ "$TF_VAR_telegram" = true ]' in summary
+    # The repository is public, and so are its summaries: they name where each password is,
+    # and never read one.
+    assert "/credit-risk/demo-password" in summary
+    for run in runs:
+        assert "get-parameter" not in run
 
 
 # T43.14 (E-106): Terraform runs in a container and sees only what is passed into it.

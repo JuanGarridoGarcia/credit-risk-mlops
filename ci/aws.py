@@ -315,6 +315,23 @@ def stop_tasks(ecs: Any, cluster: str = PREFIX, timeout: float = 300) -> list[st
     return one_off
 
 
+# ---------------------------------------------------------------- the bot of Telegram
+
+#: Written once by hand by the owner (D-262), with no tag, so no destroy and no sweep takes
+#: them; infra/system names the same two.
+TELEGRAM: Final = ("/credit-risk-telegram/bot-token", "/credit-risk-telegram/chat-id")
+
+
+def telegram_missing(ssm: Any) -> list[str]:
+    """The parameters of the bot that are not there as SecureString. It asks for their
+    descriptions, never for their values (T43.18)."""
+    answer = ssm.describe_parameters(
+        ParameterFilters=[{"Key": "Name", "Option": "Equals", "Values": list(TELEGRAM)}]
+    )
+    found = {p["Name"] for p in answer["Parameters"] if p["Type"] == "SecureString"}
+    return [name for name in TELEGRAM if name not in found]
+
+
 def _status(url: str, timeout: float = 10) -> int:
     request = urllib.request.Request(url, method="GET")  # noqa: S310 - our own https address
     try:
@@ -326,16 +343,16 @@ def _status(url: str, timeout: float = 10) -> int:
         return 0
 
 
-#: What a healthy system answers through CloudFront, without a password or a key.
-EXPECTED: Final = {"api": ("/health/live", 200), "mlflow": ("/", 401), "prefect": ("/", 401),
+#: What a healthy system answers through CloudFront without a password: it asks for one.
+EXPECTED: Final = {"api": ("/", 401), "mlflow": ("/", 401), "prefect": ("/", 401),
                    "grafana": ("/", 401)}  # fmt: skip
 
 
 def _unhealthy(ecs: Any, cluster: str, names: list[str]) -> list[str]:
     """The services whose running tasks are not all healthy by their own health check.
 
-    Through CloudFront, MLflow, Prefect and Grafana answer 401 before any request reaches
-    them, so only ECS knows whether they run well (E-103)."""
+    Through CloudFront, all of them answer 401 before any request reaches them, so only ECS
+    knows whether they run well (E-103)."""
     found: list[str] = []
     for name in names:
         arns = ecs.list_tasks(cluster=cluster, serviceName=name, desiredStatus="RUNNING")
@@ -813,6 +830,7 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("stop-tasks")
     commands.add_parser("quota").add_argument("--kind", choices=sorted(NEEDED_VCPU),
                                               required=True)  # fmt: skip
+    commands.add_parser("telegram").add_argument("--kind", choices=sorted(LONGEST), required=True)
     build = commands.add_parser("may-build")
     build.add_argument("--confirm", required=True)
     build.add_argument("--force", choices=["true", "false"], required=True)
@@ -846,6 +864,13 @@ def main(argv: list[str] | None = None) -> int:
             quota = fargate_quota(_session().client("service-quotas"))
             enough_fargate(quota, args.kind)
             print(f"{quota:g} vCPU of Fargate: enough for a {args.kind}")
+        elif args.command == "telegram":
+            # A build lives old months: their alerts are never sent. A demo without the bot
+            # goes on without it: its task could not start with a parameter that is missing.
+            missing = [] if args.kind == "build" else telegram_missing(_session().client("ssm"))
+            for name in missing:
+                print(f"no Telegram in this session: {name} is missing", file=sys.stderr)
+            print("true" if args.kind != "build" and not missing else "false")
         elif args.command == "run-task":  # pragma: no cover - AWS (T44)
             outputs = json.loads(args.outputs.read_text())
             run_task(_session().client("ecs"), outputs, args.task, args.timeout)

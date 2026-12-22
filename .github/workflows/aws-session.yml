@@ -110,6 +110,14 @@ jobs:
       - name: The account may run the tasks of this session
         timeout-minutes: 2
         run: . ci/aws-token.sh && uv run --frozen python -m ci.aws quota --kind "$KIND"
+      # Before anything is created: a Grafana told to use a bot that is not in Parameter
+      # Store would never start. Without the bot the session goes on, and says so (D-262).
+      - name: Whether the alerts go to Telegram
+        timeout-minutes: 2
+        run: |
+          . ci/aws-token.sh
+          telegram="$(uv run --frozen python -m ci.aws telegram --kind "$KIND")"
+          echo "TF_VAR_telegram=$telegram" >> "$GITHUB_ENV"
       # Before anything is created: a session from a photo that is missing or incomplete
       # never starts (D-204).
       - name: The photo to start from is whole
@@ -207,7 +215,15 @@ jobs:
             fi
             jq -r '.urls.value | to_entries[] | "- \(.key): \(.value)"' infra/system/outputs.json
             echo
+            echo "The live demo site is the address of \`api\`. It asks for the user \`$(jq -r .demo_user.value infra/system/outputs.json)\` and the password in Parameter Store, \`/credit-risk/demo-password\`: this one can be given to a visitor."
+            echo
             echo "MLflow, Prefect and Grafana ask for the user \`$(jq -r .web_user.value infra/system/outputs.json)\` and the password in Parameter Store, \`/credit-risk/web-password\`."
+            echo
+            if [ "$TF_VAR_telegram" = true ]; then
+              echo "The warnings and errors of this session are sent to Telegram."
+            else
+              echo "No alert is sent to Telegram in this session."
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
       # The destroy deletes the logs and the tasks: what they say about a failure is written
       # here first (E-101). It never stops the destroy.

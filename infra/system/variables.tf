@@ -46,6 +46,23 @@ variable "web_user" {
   default     = "credit-risk"
 }
 
+variable "demo_user" {
+  description = "User name of the password in front of the live demo site (D-261)."
+  type        = string
+  default     = "guest"
+}
+
+variable "telegram" {
+  description = "Whether Grafana sends the alerts to Telegram (D-262): only when the bot is in Parameter Store, which the workflow checks first, or the task could not start; never in a build, whose alerts are old months."
+  type        = bool
+  default     = false
+
+  validation {
+    condition     = !var.telegram || var.save_version == ""
+    error_message = "A session that builds the photo sends no alerts."
+  }
+}
+
 variable "sim_source_sha256" {
   description = "SHA-256 of the source of the simulated world in the data bucket; the real file of D-041 by default."
   type        = string

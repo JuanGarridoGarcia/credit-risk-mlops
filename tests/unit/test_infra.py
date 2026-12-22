@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Final
 
 import yaml
+from ci import aws
 
 INFRA: Final = Path(__file__).parents[2] / "infra"
 #: What would create or hold a long-lived credential of AWS.
@@ -257,8 +258,8 @@ ONLY_IN_ECS: Final = {
 ONLY_IN_COMPOSE: Final = {
     # Its default in the code is the same 60 s (D-111); compose lets a test shorten it.
     "api": {"API_RELOAD_SECONDS"},
-    # Telegram is set up later (D-148); the webhook is the tests' receiver (T32.4).
-    "grafana": {"TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "GRAFANA_WEBHOOK_URL"},
+    # The webhook is the tests' receiver (T32.4).
+    "grafana": {"GRAFANA_WEBHOOK_URL"},
 }
 #: A variable of a task's environment or secrets: `NAME = ...` in services.tf.
 VARIABLE: Final = re.compile(r"^\s+([A-Z][A-Z0-9_]+)\s+=", re.M)
@@ -307,6 +308,21 @@ def test_compose_and_ecs_give_each_service_the_same_variables() -> None:
     for name in SERVICES:
         assert ecs[name] - compose[name] == ONLY_IN_ECS.get(name, set()), name
         assert compose[name] - ecs[name] == ONLY_IN_COMPOSE.get(name, set()), name
+
+
+# T42.17 (its part outside Terraform; who gets the bot is in system.tftest.hcl)
+def test_terraform_names_the_bot_of_telegram_and_never_reads_it() -> None:
+    texts = {path: path.read_text() for path in sorted(INFRA.rglob("*.tf"))}
+    assert texts
+    # A data source, or a resource, would write the value in the state.
+    for path, text in texts.items():
+        assert not re.search(r'^data "aws_ssm_parameter', text, re.M), path
+        if path.name != "services.tf":
+            assert "credit-risk-telegram" not in text, path
+    services = texts[SYSTEM / "services.tf"]
+    # The two the workflow looks for before a session (T43.18) are the two Grafana asks for.
+    found = re.findall(r":parameter(/credit-risk-telegram/[\w-]+)", services)
+    assert sorted(found) == sorted(aws.TELEGRAM)
 
 
 # T42.15
