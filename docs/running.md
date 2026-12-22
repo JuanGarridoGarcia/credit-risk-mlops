@@ -36,6 +36,7 @@ make rollback MODEL=pd  # put back the previous champion
 make exam               # the simulation 2014 to 2018 with the thresholds frozen (hours; resumes)
 make calibrate          # the study of the alert thresholds, and the tables of docs/thresholds.md
 make features           # the experiment of engineered features at T0, and the tables of docs/features.md
+make readme-images      # draw the pictures of the README again (docs/images/source/)
 make down               # stop; data stays in the volume
 ```
 

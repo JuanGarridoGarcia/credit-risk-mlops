@@ -11,11 +11,11 @@
 </p>
 
 <p align="center">
-<a href="https://juangarridogarcia.github.io/credit-risk-mlops/"><img src="docs/images/links/demo.svg" alt="Open the live demo"></a>&nbsp;
-<a href="#deployed-not-just-trained"><img src="docs/images/links/architecture.svg" alt="Architecture"></a>&nbsp;
-<a href="#does-it-earn-more"><img src="docs/images/links/results.svg" alt="Results"></a>&nbsp;
-<a href="#run-it-yourself"><img src="docs/images/links/run.svg" alt="Run it"></a>&nbsp;
-<a href="docs/technical.md"><img src="docs/images/links/technical.svg" alt="Technical document"></a>
+<a href="https://juangarridogarcia.github.io/credit-risk-mlops/"><img src="docs/images/text/button-demo.png" height="44" alt="Open the live demo"></a>&nbsp;
+<a href="#deployed-not-just-trained"><img src="docs/images/text/button-architecture.png" height="44" alt="Architecture"></a>&nbsp;
+<a href="#does-it-earn-more"><img src="docs/images/text/button-results.png" height="44" alt="Results"></a>&nbsp;
+<a href="#run-it-yourself"><img src="docs/images/text/button-run.png" height="44" alt="Run it"></a>&nbsp;
+<a href="docs/technical.md"><img src="docs/images/text/button-technical.png" height="44" alt="Technical document"></a>
 </p>
 
 <a id="expert-led-ai-built"></a>
