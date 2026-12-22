@@ -2,7 +2,7 @@
 
 The catalogue of every data validation rule of the monthly load (playbook step 2.2): what each rule checks, its level, where it runs, why it exists and how many rows of the real file fail it. Every rule was approved before being written. The rule ids (`R1.1` ...) are the same in the code, in the run report and in the warnings table.
 
-Related: [decision log](decisions.md) (D-053 to D-056), [technical document](technical.md) section 4, [data audit](data_audit.md).
+Related: [decision log](decisions.md) ([D-053](decisions.md#d-053) to [D-056](decisions.md#d-056)), [technical document](technical.md) section 4, [data audit](data_audit.md).
 
 Counts of failing rows were measured on 2026-11-23 on all 284 real deliveries after cleaning (2,260,668 listings, 1,348,099 outcomes).
 
@@ -28,21 +28,21 @@ raw ──> strict cleaning ──> pandera rules on the typed month (in memory)
                (a critical failure rolls back: the month does not enter)
 ```
 
-- **Formats** are checked by the strict cleaning itself (D-051, the cleaning rules of step 2.1): a value that does not fit its rule stops the load with the column, the loan and the value. They are not repeated as pandera rules. Cleaning collects every failing column of a month at once, not only the first.
-- **pandera** (D-053) checks the rules that only need the month that just arrived, in lazy mode: every failure of the run is collected.
+- **Formats** are checked by the strict cleaning itself ([D-051](decisions.md#d-051), the cleaning rules of step 2.1): a value that does not fit its rule stops the load with the column, the loan and the value. They are not repeated as pandera rules. Cleaning collects every failing column of a month at once, not only the first.
+- **pandera** ([D-053](decisions.md#d-053)) checks the rules that only need the month that just arrived, in lazy mode: every failure of the run is collected.
 - **SQL** checks the rules that need other months (history in Postgres), inside the transaction that writes the month, so it sees exactly what will be stored.
 - Every run writes a report (JSON plus a readable summary) listing each failed rule with its failing rows, values and counts.
 
 ## 2. Levels
 
-- **Critical** (D-054): the value is impossible or breaks the contract. The whole month stops (D-055): nothing of that month reaches the clean layer, neither listings nor outcomes. Raw keeps the delivery as it arrived. Values are never changed to make a row pass.
-- **Warning** (D-054): the value is possible but unusual. The run goes on, the warning is in the report and is stored in a table, so F6 monitoring can follow it over time.
+- **Critical** ([D-054](decisions.md#d-054)): the value is impossible or breaks the contract. The whole month stops ([D-055](decisions.md#d-055)): nothing of that month reaches the clean layer, neither listings nor outcomes. Raw keeps the delivery as it arrived. Values are never changed to make a row pass.
+- **Warning** ([D-054](decisions.md#d-054)): the value is possible but unusual. The run goes on, the warning is in the report and is stored in a table, so F6 monitoring can follow it over time.
 
 Rule of thumb used for every level: impossible by the definition of the variable, critical; possible but rare, warning.
 
 ## 3. The dated contract
 
-Allowed values and product limits come from a contract that only knows the past (D-056). The base is what was known up to 2013-12, the last month loaded as history before the replay. Each later change has a month of entry into force, a reason and a pull request. A delivery is validated with the contract in force in its month; a value that arrives before its change fails as critical.
+Allowed values and product limits come from a contract that only knows the past ([D-056](decisions.md#d-056)). The base is what was known up to 2013-12, the last month loaded as history before the replay. Each later change has a month of entry into force, a reason and a pull request. A delivery is validated with the contract in force in its month; a value that arrives before its change fails as critical.
 
 ### Base contract (known up to 2013-12)
 
@@ -123,7 +123,7 @@ Engine: **P** pandera on the month, **S** SQL against the history, **C** cleanin
 | R2.7 | Credit utilisation columns at least 0, no upper limit | Critical | P | Going over the limit is possible (maximum 892%) | 0 |
 | R2.8 | Listing FICO between 300 and 850, and high = low + 4 or + 5 | Critical | P | The FICO scale is closed | 0 (441 rows with + 5) |
 | R2.9 | Outcome `last_fico_range` whole numbers between 0 and 850 | Critical | P | Lending Club reports a 0 to 499 band (35,772 rows) and 0 to 0 for no score (212) | 0 |
-| R2.10 | `dti` negative or above 100 | Warning | P | Possible with very low income or high debt; includes the 135 values of 999 (E-014) | 2 + 2,561 |
+| R2.10 | `dti` negative or above 100 | Warning | P | Possible with very low income or high debt; includes the 135 values of 999 ([E-014](errors.md#e-014)) | 2 + 2,561 |
 | R2.11 | `annual_inc` above 10 million | Warning | P | Possible but rare | 3 |
 | R2.12 | 999 in account age columns, 9,999,999 in credit limit columns | Warning | P | Look like cap codes | 3 + 17 |
 | R2.13 | `int_rate` above the highest rate seen in clean so far | Warning | S | A pricing change the model never saw | In 2014 to 2018: 2015-05 (26.77%), 2016-04 (29.96%) and 2016-05 (30.99%); 18 months of the history up to 2013, as rates rose |
@@ -152,7 +152,7 @@ Finding for F3: `installment` is computed on the funded amount, not the requeste
 
 ### Group 4: missing values
 
-Missing values are information and are never filled (D-051). These rules watch that they do not appear where they never were, and that their share does not change suddenly. Required columns come only from the history up to 2013-12 (D-056): a column is required if it was complete through 2013, from the month after its last empty value. A first version took the lists from the whole file and was corrected before implementation.
+Missing values are information and are never filled ([D-051](decisions.md#d-051)). These rules watch that they do not appear where they never were, and that their share does not change suddenly. Required columns come only from the history up to 2013-12 ([D-056](decisions.md#d-056)): a column is required if it was complete through 2013, from the month after its last empty value. A first version took the lists from the whole file and was corrected before implementation.
 
 | Id | Rule | Level | Engine | Why | Failing rows |
 |---|---|---|---|---|---|
@@ -179,7 +179,7 @@ Changes in the mix of loans (for example more grade E) are drift, not broken dat
 
 | Rule | Why rejected |
 |---|---|
-| Contract taken from the whole file, with a warning when a value is seen for the first time | Uses knowledge of the file's future to run operations (D-056, option B) |
+| Contract taken from the whole file, with a warning when a value is seen for the first time | Uses knowledge of the file's future to run operations ([D-056](decisions.md#d-056), option B) |
 | If `delinq_2yrs > 0`, then `mths_since_last_delinq` ≤ 24 | Fails in 8,103 rows spread over every month: the fields come from bureau queries made on different dates. A warning that fires every month is noise, and noise hides the warnings that matter |
 | Volume compared with the previous month or the same month of the previous year | Seasonality and single weak months (group 5) |
 | Missing-value share compared with the 12-month median | The warning for a real change would fire 8 months in a row until the median caught up |

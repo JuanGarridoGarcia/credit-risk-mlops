@@ -54,7 +54,7 @@ The data is from Lending Club, in the United States: the unit is the dollar.
 
 ## 4. Same money for everyone
 
-[D-302](decisions.md#d-302) (supersedes the "idle money" part of [D-085](decisions.md#d-085)). Every investor buys **K notes of 25 $ each month**, K being 10% of the loans listed the month before (as in D-085). Each investor buys the K it scores best, so the four have the same money working and the only difference is which loans they choose. A month with fewer eligible loans than K leaves the rest idle, at zero, for every investor alike. Only loans covered by the champion ([D-070](decisions.md#d-070)) are eligible, the same set for the four.
+[D-302](decisions.md#d-302) (supersedes the "idle money" part of [D-085](decisions.md#d-085)). Every investor buys **K notes of 25 $ each month**, K being 10% of the loans listed the month before (as in [D-085](decisions.md#d-085)). Each investor buys the K it scores best, so the four have the same money working and the only difference is which loans they choose. A month with fewer eligible loans than K leaves the rest idle, at zero, for every investor alike. Only loans covered by the champion ([D-070](decisions.md#d-070)) are eligible, the same set for the four.
 
 Why not let idle money earn the risk-free rate: the result would mix the choice of loans with how much of the money each investor decides to invest (its appetite for risk), and say little about the model. How much to invest is a portfolio question, outside this metric.
 
@@ -62,7 +62,7 @@ Why not let idle money earn the risk-free rate: the result would mix the choice 
 
 ### 5.1 The score
 
-[D-303](decisions.md#d-303) (supersedes the formula of [D-084](decisions.md#d-084)). Loans are ranked by a **corrected expected return**: the same idea as D-084 (risk against price, using PD, LGD and the interest rate), with two corrections estimated **only on the training data of each champion**:
+[D-303](decisions.md#d-303) (supersedes the formula of [D-084](decisions.md#d-084)). Loans are ranked by a **corrected expected return**: the same idea as [D-084](decisions.md#d-084) (risk against price, using PD, LGD and the interest rate), with two corrections estimated **only on the training data of each champion**:
 
 - a loan that defaults paid instalments, so interest, before defaulting;
 - a loan that pays is often prepaid, so it pays less interest than scheduled.
@@ -117,7 +117,7 @@ Choosing this window is not looking ahead. The simulated investor decides each m
 
 Order with F7: the golden photo of 2014 to 2018-10 ([D-199](decisions.md#d-199) to [D-206](decisions.md#d-206)) holds the purchases of the rule in force. F7 does not build it until PR 2 is merged, so it is built once, in AWS, with the new rule. That build replays 2015 with the new rule, so it is part of the single measurement: PR 2 and the criterion must be merged before. F7 keeps working on what does not depend on the rule.
 
-Numbering of this phase: decisions from D-300, errors from E-200, tests from T60, so as not to clash with F7. Every test is approved before it is written.
+Numbering of this phase: decisions from [D-300](decisions.md#d-300), errors from [E-200](errors.md#e-200), tests from T60, so as not to clash with F7. Every test is approved before it is written.
 
 ## 10. Known limits
 
@@ -131,8 +131,8 @@ Numbering of this phase: decisions from D-300, errors from E-200, tests from T60
 
 Decided on 2026-12-10, after the nine above:
 
-- [D-309](decisions.md#d-309), the score: `expected return = I x [(1 - PD) x a + PD x c] - PD x LGD`, with `I` the scheduled interest, `a` the share of it collected on average by loans that paid (prepayments cut it) and `c` the share collected by loans that defaulted, before defaulting. `a` and `c` by grade and term, F and G together, estimated on the closed loans of each champion's training set and stored with the buy rule. D-084 was the case `a = 1`, `c = 0`.
-- [D-310](decisions.md#d-310), the shortfall of K: the mean monthly shortfall of each investor at most 5%, and the money invested by model and grade within 2%. If either fails, nothing is measured. Both checks use scores and counts only, never returns. The fallback fixed here, an aim of 1.1 x K, was replaced by D-317 after the check failed on the golden photo.
+- [D-309](decisions.md#d-309), the score: `expected return = I x [(1 - PD) x a + PD x c] - PD x LGD`, with `I` the scheduled interest, `a` the share of it collected on average by loans that paid (prepayments cut it) and `c` the share collected by loans that defaulted, before defaulting. `a` and `c` by grade and term, F and G together, estimated on the closed loans of each champion's training set and stored with the buy rule. [D-084](decisions.md#d-084) was the case `a = 1`, `c = 0`.
+- [D-310](decisions.md#d-310), the shortfall of K: the mean monthly shortfall of each investor at most 5%, and the money invested by model and grade within 2%. If either fails, nothing is measured. Both checks use scores and counts only, never returns. The fallback fixed here, an aim of 1.1 x K, was replaced by [D-317](decisions.md#d-317) after the check failed on the golden photo.
 - [D-311](decisions.md#d-311), where the result lives: a table `monitoring.business` filled by the monthly flow (purchases, money, return observed so far and shortfall, by cohort and investor) for Grafana; a single command `make business-value` for the final measurement with the final outcomes, writing an MLflow run and `reports/business_value/result.json`, versioned in the repository, which the README and the F8 demo read (a test checks they match).
 
 - [D-312](decisions.md#d-312), who computes the threshold: a task at the end of every monthly flow writes the threshold of the next month for the model, the grade and the random investor to `serving.thresholds`, by month, pair and rule; the API reads it for the listing month.
@@ -140,13 +140,13 @@ Decided on 2026-12-10, after the nine above:
 - [D-314](decisions.md#d-314), what Grafana shows: only the cohorts matured at the date of the system and the shortfall of K; the headline only in the README and the F8 demo, from `result.json`.
 - [D-315](decisions.md#d-315), where the single measurement runs: a workflow of GitHub, `business-value`, by hand and once, restores the system's database of the photo of 2018-10 on its runner with the read-only role and measures there; only `result.json` and the log leave the runner, and `result.json` in the repository is the single source (its MLflow is thrown away). The photo reaches 2018-10, so the curve observed so far ends there.
 - [D-316](decisions.md#d-316), the check before measuring: the decisions of the photo, month by month and with no outcome, must equal those of the local rehearsal of 2014-01 to 2018-10; otherwise nothing is measured and the owner is told.
-- [D-317](decisions.md#d-317), the aim of the threshold (2026-12-13): the first run on the golden photo stopped at the check of D-310 (12.17%, 8.09% and 10.38% of shortfall, a gap of 5.26%; [E-203](errors.md#e-203)), because the volume changes from one month to the next. Counting, with no return, what each aim would have given showed that 1.1 x K fails too. The threshold of every investor now aims at 1.4 x K, the smallest aim on a grid of 0.1 that passes at half of both limits, and buying still stops at K.
+- [D-317](decisions.md#d-317), the aim of the threshold (2026-12-13): the first run on the golden photo stopped at the check of [D-310](decisions.md#d-310) (12.17%, 8.09% and 10.38% of shortfall, a gap of 5.26%; [E-203](errors.md#e-203)), because the volume changes from one month to the next. Counting, with no return, what each aim would have given showed that 1.1 x K fails too. The threshold of every investor now aims at 1.4 x K, the smallest aim on a grid of 0.1 that passes at half of both limits, and buying still stops at K.
 - [D-318](decisions.md#d-318), the photo is not built again: the measurement recomputes the thresholds of the model, grade and random investors at 1.4 x K from the scores the photo keeps (from a file of the rehearsal in the 19 months whose pair changed), after checking that they give back what the system stored. The model investor is no longer what the system bought; that is checked separately.
 - [D-319](decisions.md#d-319), the system aims at 1.4 x K from 2018-12; the history of the photo stays at K.
 
-Two smaller points of the implementation: the expected return the API serves uses the table of the rule loaded even when that rule belongs to another pair (the table depends only on the training set; only the threshold needs the very pair), and with no rule at all it is that of D-084. A loan whose outcome has not arrived when its cohort matures is left out of every investor, its note counted as idle.
+Two smaller points of the implementation: the expected return the API serves uses the table of the rule loaded even when that rule belongs to another pair (the table depends only on the training set; only the threshold needs the very pair), and with no rule at all it is that of [D-084](decisions.md#d-084). A loan whose outcome has not arrived when its cohort matures is left out of every investor, its note counted as idle.
 
-The tests of the workflow, T67, were approved on 2026-12-10 before being written, and those of the fingerprint, T68, on 2026-12-12. The changes to T61.6 and T64.1 for D-317, and T66.1, T66.2 and T66.8 to T66.11 for D-318, were approved on 2026-12-13.
+The tests of the workflow, T67, were approved on 2026-12-10 before being written, and those of the fingerprint, T68, on 2026-12-12. The changes to T61.6 and T64.1 for [D-317](decisions.md#d-317), and T66.1, T66.2 and T66.8 to T66.11 for [D-318](decisions.md#d-318), were approved on 2026-12-13.
 
 The tests of pull request 2, T63 to T66, and the changes to T16.8, T17.6, T18.1, T18.10, T18.15, T19.1, T21.1, T31.1, T32.1, T32.2 and T36.5 were approved on 2026-12-10 before being written.
 

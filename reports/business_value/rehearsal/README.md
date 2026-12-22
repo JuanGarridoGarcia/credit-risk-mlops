@@ -1,7 +1,7 @@
 # Fingerprint of the local rehearsal (2026-12-12)
 
 The full local rehearsal ran the system from 2014-01 to 2018-10 on the real data. It used
-images built from the branch of PR #71, plus the fix of E-109 from PR #72 from 2018-01
+images built from the branch of PR #71, plus the fix of [E-109](../../../docs/errors.md#e-109) from PR #72 from 2018-01
 onwards. The services had the sizes of an AWS build.
 
 `fingerprint-local-2018-10.json` holds one hash per month, 2014-02 to 2018-10, for each of

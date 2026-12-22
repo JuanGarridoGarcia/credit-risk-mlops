@@ -1,6 +1,6 @@
 # Data audit
 
-Step 0.2 of the playbook. Status: **draft**. Decisions 9.1 to 9.3, 9.7 and 9.8 taken on 2026-11-21 (D-013 to D-018); 9.4 to 9.6 deferred to the design of the simulation and decided on 2026-11-23 in F2 (D-040 to D-042).
+Step 0.2 of the playbook. Status: **draft**. Decisions 9.1 to 9.3, 9.7 and 9.8 taken on 2026-11-21 ([D-013](decisions.md#d-013) to [D-018](decisions.md#d-018)); 9.4 to 9.6 deferred to the design of the simulation and decided on 2026-11-23 in F2 ([D-040](decisions.md#d-040) to [D-042](decisions.md#d-042)).
 
 Every figure in this document is produced by [`notebooks/00_data_audit.ipynb`](../notebooks/00_data_audit.ipynb), which writes its tables to [`reports/data_audit/`](../reports/data_audit/). Nothing here is typed by hand from memory.
 
@@ -81,7 +81,7 @@ Result: **1,345,350 loans with a final outcome**, 268,599 of them bad (20.0%).
 **There is no charge-off date column.** It can be estimated:
 
 - The first missed payment is the month after `last_pymnt_d`.
-- Lending Club charged a loan off at about 150 days past due. The estimate used is **5 months after the last payment** (`last_pymnt_d` + 5), or issue + 5 when the loan never paid. (Corrected on 2026-11-23, E-013: this text first said "5 months after the first missed payment", which is one month later than what the notebook computes. The notebook's rule is the one supported by the data; see E-013.)
+- Lending Club charged a loan off at about 150 days past due. The estimate used is **5 months after the last payment** (`last_pymnt_d` + 5), or issue + 5 when the loan never paid. (Corrected on 2026-11-23, [E-013](errors.md#e-013): this text first said "5 months after the first missed payment", which is one month later than what the notebook computes. The notebook's rule is the one supported by the data; see [E-013](errors.md#e-013).)
 
 Checks:
 
@@ -89,7 +89,7 @@ Checks:
 - 4,015 bad loans had their last payment less than 5 months before the snapshot and were already charged off. So the 5-month lag is a typical value, not a fixed rule (a bankruptcy, for example, is charged off sooner). The estimate is capped at the snapshot.
 - The estimate has monthly precision, which is enough for monthly monitoring.
 
-**Consequence for D-003 (12-month early-warning metric): it is feasible.** 41% of bad 36-month loans and 36% of bad 60-month loans missed their first payment within 12 months of issue. In monitoring, the 12-month default rate of a monthly cohort is fully known about 17 months after issue (12 months plus the charge-off lag).
+**Consequence for [D-003](decisions.md#d-003) (12-month early-warning metric): it is feasible.** 41% of bad 36-month loans and 36% of bad 60-month loans missed their first payment within 12 months of issue. In monitoring, the 12-month default rate of a monthly cohort is fully known about 17 months after issue (12 months plus the charge-off lag).
 
 ### 4.3 Delay from issue to a final label (months)
 
@@ -128,14 +128,14 @@ Table: `resolved_by_vintage.csv`.
 ### 4.5 Realised net return and LGD (D-007)
 
 - `total_pymnt` equals principal + interest + late fees + recoveries for every loan (largest gap: 1 cent).
-- **Net realised return** per loan = `(total_pymnt - collection_recovery_fee - funded_amnt) / funded_amnt`. Median: +13.6% for good loans, -50.8% for bad loans. **D-007 is supported**, with two limitations: Lending Club's 1% investor service fee is not in the data, and there are no payment-by-payment dates, so only the total return (not an exact annualised one) can be computed.
+- **Net realised return** per loan = `(total_pymnt - collection_recovery_fee - funded_amnt) / funded_amnt`. Median: +13.6% for good loans, -50.8% for bad loans. **[D-007](decisions.md#d-007) is supported**, with two limitations: Lending Club's 1% investor service fee is not in the data, and there are no payment-by-payment dates, so only the total return (not an exact annualised one) can be computed.
 - **LGD** = `(EAD - total_rec_prncp - (recoveries - collection_recovery_fee)) / EAD`, EAD = `funded_amnt`. Mean 0.634, median 0.676. 86 loans fall outside [0, 1] (recoveries above what was owed; minimum -1.17).
 - **Recoveries keep arriving after charge-off**, and there is no recovery date. Share of bad loans with zero recoveries by charge-off year: about 1% up to 2013, 17% in 2015, 34% in 2018, 82% in 2019. So the LGD of recent charge-offs is overstated. Table: `lgd_by_chargeoff_year.csv`.
-- How long recoveries take (table: `recovery_by_months_since_chargeoff.csv`), net recovery as a share of the funded amount by months since charge-off: 2.7% at 0 to 5 months, 6.0% at 6 to 11, 7.1% at 12 to 23, 6.6% to 7.4% at 24 to 35, 8.3% to 8.5% at 36 to 59, 5.8% at 60 or more. Most of it has arrived after 12 months. The oldest charge-offs are also from another collection era, which a single snapshot cannot separate from age. Basis for D-017.
+- How long recoveries take (table: `recovery_by_months_since_chargeoff.csv`), net recovery as a share of the funded amount by months since charge-off: 2.7% at 0 to 5 months, 6.0% at 6 to 11, 7.1% at 12 to 23, 6.6% to 7.4% at 24 to 35, 8.3% to 8.5% at 36 to 59, 5.8% at 60 or more. Most of it has arrived after 12 months. The oldest charge-offs are also from another collection era, which a single snapshot cannot separate from age. Basis for [D-017](decisions.md#d-017).
 
 ## 5. Data quality
 
-Table: `quality.json`. Counts are on the loans in scope (after D-013).
+Table: `quality.json`. Counts are on the loans in scope (after [D-013](decisions.md#d-013)).
 
 | Check | Result | Proposal (validated in F2) |
 |---|---|---|
@@ -158,7 +158,7 @@ Table: `quality.json`. Counts are on the loans in scope (after D-013).
 
 ### 6.1 Volumes
 
-Lending Club grew from 251 loans in 2007 (after D-013) to 495,242 in 2018 (chart: `loans_per_month.png`, table: `loans_per_month.csv`).
+Lending Club grew from 251 loans in 2007 (after [D-013](decisions.md#d-013)) to 495,242 in 2018 (chart: `loans_per_month.png`, table: `loans_per_month.csv`).
 
 | Year | 2007 | 2008 | 2009 | 2010 | 2011 | 2012 | 2013 | 2014 | 2015 | 2016 | 2017 | 2018 |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -186,7 +186,7 @@ Table: `labels_at_start_date.csv`.
 
 ### 6.3 Where the business metric can be measured
 
-The business metric (D-007) needs the final outcome of every loan bought. At the snapshot that holds for 36-month loans listed up to 2015 (99.9% or more resolved) and for 60-month loans listed up to 2013. From 2016 on, outcomes are incomplete (section 4.4).
+The business metric ([D-007](decisions.md#d-007)) needs the final outcome of every loan bought. At the snapshot that holds for 36-month loans listed up to 2015 (99.9% or more resolved) and for 60-month loans listed up to 2013. From 2016 on, outcomes are incomplete (section 4.4).
 
 ## 7. Indirect discrimination: `addr_state` and zip code
 
@@ -202,22 +202,22 @@ Reading: the state adds a real but very small amount, below the 0.003 noise leve
 
 ## 8. Errors found during the audit and how they were solved
 
-Moved on 2026-11-22 to the project's error log (D-034): [E-001 to E-007 in `errors.md`](errors.md), now with how each one is prevented. Re-running this notebook in F1 found two more (E-010, E-011), fixed without changing any number.
+Moved on 2026-11-22 to the project's error log ([D-034](decisions.md#d-034)): [E-001 to E-007 in `errors.md`](errors.md), now with how each one is prevented. Re-running this notebook in F1 found two more ([E-010](errors.md#e-010), [E-011](errors.md#e-011)), fixed without changing any number.
 
 ## 9. Decisions to take
 
 | # | Decision | Options | Recommendation | Why |
 |---|---|---|---|---|
-| 9.1 | Status mapping | **Decided (D-013)**: as in 4.1, but the "does not meet the credit policy" loans are removed | | |
-| 9.2 | Columns dropped | **Decided (D-014, D-015)**: only fields proven in Browse Notes; `mths_since_recent_bc_dlq` dropped; free text not used in v1 | | |
-| 9.3 | Fields that start in 2012, 2015 or 2017 | **Decided (D-016)**: option (a); entry rule set with the retraining policy | | |
+| 9.1 | Status mapping | **Decided ([D-013](decisions.md#d-013))**: as in 4.1, but the "does not meet the credit policy" loans are removed | | |
+| 9.2 | Columns dropped | **Decided ([D-014](decisions.md#d-014), [D-015](decisions.md#d-015))**: only fields proven in Browse Notes; `mths_since_recent_bc_dlq` dropped; free text not used in v1 | | |
+| 9.3 | Fields that start in 2012, 2015 or 2017 | **Decided ([D-016](decisions.md#d-016))**: option (a); entry rule set with the retraining policy | | |
 | 9.4 | Training label rule (**deferred** to the simulation design) | Matured cohorts; known by T | **Matured cohorts** | Known by T inflates the bad rate from about 12% to 18%; the model would learn a biased level, and the PD must be calibrated for EL |
-| 9.5 | Simulation window (**deferred** to the simulation design) | First training 2014-01, replay 2014 to 2018; first training 2015-01; first training 2016-01 | **First training 2014-01, replay 2014-01 to 2018-12** | 2 million loans replayed and five years of monitoring and retraining. First model: 12,078 matured loans (about 1,460 defaults, after D-013 removed 2,230 old-policy loans), weak but realistic. Business metric final for 36-month loans listed 2014 to 2015 (445,743 loans); from 2016 it is reported as "observed so far" |
+| 9.5 | Simulation window (**deferred** to the simulation design) | First training 2014-01, replay 2014 to 2018; first training 2015-01; first training 2016-01 | **First training 2014-01, replay 2014-01 to 2018-12** | 2 million loans replayed and five years of monitoring and retraining. First model: 12,078 matured loans (about 1,460 defaults, after [D-013](decisions.md#d-013) removed 2,230 old-policy loans), weak but realistic. Business metric final for 36-month loans listed 2014 to 2015 (445,743 loans); from 2016 it is reported as "observed so far" |
 | 9.6 | Time-based split of the first model (**deferred** to the simulation design) | Train on matured cohorts except their last 6 issue months, validate on those 6 months, real test = the forward replay; or random split | **Out-of-time as described** | A random split mixes vintages and hides drift |
-| 9.7 | LGD labels | **Decided (D-017)**: only loans charged off at least 12 months before the training date | | |
-| 9.8 | `addr_state` and zip code | **Decided (D-018)**: neither is a feature; `addr_state` kept for fairness monitoring | | |
+| 9.7 | LGD labels | **Decided ([D-017](decisions.md#d-017))**: only loans charged off at least 12 months before the training date | | |
+| 9.8 | `addr_state` and zip code | **Decided ([D-018](decisions.md#d-018))**: neither is a feature; `addr_state` kept for fairness monitoring | | |
 
-Decided items are recorded in `decisions.md` (D-013 to D-018). When 9.4 to 9.6 are decided, `problem.md` section 7 is updated too (it says "matured or closed"; decision 9.4 refines it).
+Decided items are recorded in `decisions.md` ([D-013](decisions.md#d-013) to [D-018](decisions.md#d-018)). When 9.4 to 9.6 are decided, `problem.md` section 7 is updated too (it says "matured or closed"; decision 9.4 refines it).
 
 ## Appendix: full data dictionary
 

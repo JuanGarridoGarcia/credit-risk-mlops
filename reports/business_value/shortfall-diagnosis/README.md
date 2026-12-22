@@ -2,7 +2,7 @@
 
 On 2026-12-13 the workflow `business-value` (run 49169673521) restored the golden photo
 v49078162656 (commit 44330f7, 2018-10). Its fingerprint was identical to the local
-rehearsal over all 57 months, and then the check of the shortfall of K (D-310) failed, so
+rehearsal over all 57 months, and then the check of the shortfall of K ([D-310](../../../docs/decisions.md#d-310)) failed, so
 no return was computed and nothing was written:
 
 | | Model | Grade | Random | Limit |
@@ -38,8 +38,8 @@ gives back the failed run):
 | 1.4 | 2.24% | 1.52% | 0.53% | 0.83% | Passes, under half of both limits |
 | 1.5 | 1.45% | 1.47% | 0.00% | 0.02% | Passes |
 
-The fallback fixed in advance (1.1 x K, D-310) would not have passed. The aim chosen is 1.4 x K:
-the smallest aim on a grid of 0.1 that passes at half of both limits (D-317). The photo is
-not built again: the measurement recomputes the thresholds from the scores it keeps (D-318). The rows of
-1.1 were computed before the fix of E-204, so they may be one note off in some months;
+The fallback fixed in advance (1.1 x K, [D-310](../../../docs/decisions.md#d-310)) would not have passed. The aim chosen is 1.4 x K:
+the smallest aim on a grid of 0.1 that passes at half of both limits ([D-317](../../../docs/decisions.md#d-317)). The photo is
+not built again: the measurement recomputes the thresholds from the scores it keeps ([D-318](../../../docs/decisions.md#d-318)). The rows of
+1.1 were computed before the fix of [E-204](../../../docs/errors.md#e-204), so they may be one note off in some months;
 this does not change the verdict.
