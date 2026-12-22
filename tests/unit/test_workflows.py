@@ -455,10 +455,13 @@ def test_the_scan_checks_every_image_before_it_fails(tmp_path: Path) -> None:
     assert [c.split()[-1] for c in calls] == [f"credit-risk:{i}" for i in IMAGES]
     assert "Trivy blocks: serve" in run.stdout
     for call in calls:
-        assert "--severity HIGH,CRITICAL --exit-code 1" in call
+        # A finding with no fixed version anywhere does not block (E-146, D-265)...
+        assert "--severity HIGH,CRITICAL --ignore-unfixed --exit-code 1" in call
         assert "--ignorefile /work/.trivyignore.yaml" in call
-    # The same pinned Trivy as the weekly scan.
+    # ...and stays visible: the weekly scan shows it, with the same pinned Trivy.
     weekly = _runs(_steps(_load("security.yml")["jobs"]["image"]))
+    assert "--severity HIGH,CRITICAL" in weekly
+    assert "--ignore-unfixed" not in weekly
     pinned = re.search(r"aquasec/trivy:\S+@sha256:[0-9a-f]{64}", calls[0])
     assert pinned is not None
     assert pinned.group(0) in weekly

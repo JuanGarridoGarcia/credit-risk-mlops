@@ -69,7 +69,7 @@ Status of every step of the playbook. Updated in every pull request.
 | | 8.4 Review of the live site | Done | #97 | D-254, E-143: the real path up to T0 on every pull request (job `reproducibility` of `ci.yml`, tests T38.5 changed, T38.6, T22.2 changed); D-255 to D-257: the visit in four numbered steps, the signed band of the author, the gold ring of the loans where the system and the grade disagreed; tests T70.3, T70.6, T70.7 changed, T70.13 |
 | | 8.4 Second review of the live site | Done | #98 | D-258: the blue ring "Disagreed" with its filter and the frame of the grade on single loans, the band without signature, small titles only where they lead back, no buttons in the hero; tests T70.3, T70.4, T70.5, T70.7, T70.13 changed |
 | | 8.4 Review by first readers | Done | #99 | D-259: the band of the author right after the opening of the first page, with "orchestrated" in its title, "Data Scientist, PhD"; "the minimum return" instead of "the bar"; Lending Club explained at its first mention; tests T70.4, T70.5, T70.7, T70.13 changed |
-| | 8.5 The full demo in AWS | In review | PR after #99 | D-260 to D-263: the API serves the site live, with a password of its own; Telegram in AWS, only with the alerts of the session; tests T71.1 to T71.5, T32.11, T42.17, T43.18 new, and T32.4, T42.2, T42.13, T43.3, T43.4, T69.8, T70.6 changed. The session in AWS that measures it comes after the merge |
+| | 8.5 The full demo in AWS | In review | #100, #101 | D-260 to D-263: the API serves the site live, with a password of its own; Telegram in AWS, only with the alerts of the session; tests T71.1 to T71.5, T32.11, T42.17, T43.18 new, and T32.4, T42.2, T42.13, T43.3, T43.4, T69.8, T70.6 changed. The session in AWS that measures it comes after the merge |
 
 ---
 
@@ -201,7 +201,7 @@ Each integration test opens its own database connection, so B4 cannot break anot
 | secrets | gitleaks over the whole git history |
 | integration | Build `runtime` and `test` images (GitHub Actions layer cache), unit tests inside the image, `make test-integration` with the development values of `.env.example`, Postgres logs if something fails |
 
-**Scheduled** (D-029): `.github/workflows/security.yml` every Monday at 06:00 UTC: pip-audit (also on PRs that change `uv.lock`) and Trivy on the image (HIGH and CRITICAL). Since the project was frozen (D-235) both only report: a finding marks its job, never the run. Dependabot was removed then; before, it proposed uv, Docker, docker compose and GitHub Actions updates weekly (D-213, E-092, D-027). The gate of `publish` still blocks on HIGH and CRITICAL (D-135), so a change merged later must face the scan. Since E-134 the same gate (`ci/scan.sh`, `make scan`) also runs on every pull request, in the integration job, and scans the three images before it fails (D-240); the base image still takes the official patches of Debian, checked bit for bit against the photo (D-239).
+**Scheduled** (D-029): `.github/workflows/security.yml` every Monday at 06:00 UTC: pip-audit (also on PRs that change `uv.lock`) and Trivy on the image (HIGH and CRITICAL). Since the project was frozen (D-235) both only report: a finding marks its job, never the run. Dependabot was removed then; before, it proposed uv, Docker, docker compose and GitHub Actions updates weekly (D-213, E-092, D-027). The gate of `publish` still blocks on HIGH and CRITICAL findings that have a fixed version (D-135, D-265), so a change merged later must face the scan. Since E-134 the same gate (`ci/scan.sh`, `make scan`) also runs on every pull request, in the integration job, and scans the three images before it fails (D-240); the base image still takes the official patches of Debian, checked bit for bit against the photo (D-239).
 
 **First Trivy scan** (2026-11-22): 0 CRITICAL, 13 distinct HIGH findings, all in Debian packages of the base image. 12 have no fix in Debian yet; 1 (zlib, CVE-2026-85091) is fixed in Debian but not yet in the official Python image. All 13 are listed in `.trivyignore.yaml` with a reason and an expiry date: 2026-12-22 for the unfixed ones, 2026-12-06 for zlib (D-038). pip-audit: no known vulnerabilities.
 
@@ -988,7 +988,7 @@ Continuous integration checks every change; continuous delivery keeps every vers
                      v only if the four pass
                    publish (the only job that may write packages):
                      1. load those images; build nothing
-                     2. Trivy: a HIGH or CRITICAL not in .trivyignore.yaml -> stop (D-135)
+                     2. Trivy: a HIGH or CRITICAL with a fix, not in .trivyignore.yaml -> stop (D-135, D-265)
                      3. push ghcr.io/juangarridogarcia/credit-risk-{serve,train}:sha-abc1234
                         (a commit tag that holds another image -> stop; never rewritten)
                      4. pull them back by digest; they must be the tested images

@@ -352,7 +352,8 @@ jobs:
             }
             docker tag "$published" "credit-risk:$image"
           done
-      # A HIGH or CRITICAL finding not listed in .trivyignore.yaml publishes nothing (D-135).
+      # A HIGH or CRITICAL finding with a fix, not listed in .trivyignore.yaml, publishes
+      # nothing (D-135, D-265).
       - name: Trivy
         run: sh ci/scan.sh
       # Push the commit tag, pull back by digest, smoke test, then move main or add the

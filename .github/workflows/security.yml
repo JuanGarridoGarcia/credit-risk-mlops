@@ -56,7 +56,8 @@ jobs:
           ACTOR: ${{ github.actor }}
       - run: docker pull "$IMAGE"
       # Marks the job failed on HIGH or CRITICAL findings not listed in .trivyignore.yaml,
-      # without failing the run (D-235).
+      # without failing the run (D-235). It also shows the findings with no fix yet, which
+      # the gate of publish lets through (D-265).
       - name: Trivy
         run: >
           docker run --rm

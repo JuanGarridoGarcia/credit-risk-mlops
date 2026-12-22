@@ -142,7 +142,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-132](#d-132) | 2026-11-25 | 5.2 | Tags: the commit (`sha-abc1234`) and `main` on every merge, the version `X.Y.Z` on a release tag `vX.Y.Z` | Active |
 | [D-133](#d-133) | 2026-11-25 | 5.2 | Images are published by a fifth CI job, after the four pass on main, without building again | Active |
 | [D-134](#d-134) | 2026-11-25 | 5.2 | The smoke test asks the published images for a real prediction; `main` moves only if it passes | Active |
-| [D-135](#d-135) | 2026-11-25 | 5.2 | Trivy scans each image before it is published and blocks on HIGH or CRITICAL | Active |
+| [D-135](#d-135) | 2026-11-25 | 5.2 | Trivy scans each image before it is published and blocks on HIGH or CRITICAL | Active (amended by D-265) |
 | [D-136](#d-136) | 2026-11-25 | 5.2 | The published images are public | Active |
 | [D-137](#d-137) | 2026-11-25 | 6.1 | Scope of F6 and three pull requests: drift and metrics, dashboard and alerts, triggered retraining | Active |
 | [D-138](#d-138) | 2026-11-26 | 6.1 | The drift reference is the 12 months of listings before the champions' cutoff, renewed with each promotion | Active |
@@ -247,7 +247,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-237](#d-237) | 2026-12-20 | F7c | A drawn alert threshold always lies inside the axis of its panel | Active |
 | [D-238](#d-238) | 2026-12-20 | F7c | MLflow in AWS takes changes from the browser only through its own CloudFront address | Active |
 | [D-239](#d-239) | 2026-12-20 | F8 | During the freeze, the base image still takes the official patches of Debian, checked against the photo | Active |
-| [D-240](#d-240) | 2026-12-20 | F8 | The gate of Trivy also runs on every pull request, and scans every image before it fails | Active |
+| [D-240](#d-240) | 2026-12-20 | F8 | The gate of Trivy also runs on every pull request, and scans every image before it fails | Active (amended by D-265) |
 | [D-241](#d-241) | 2026-12-20 | F8 | The demo answers through read-only endpoints of the same API, which save nothing | Active |
 | [D-242](#d-242) | 2026-12-20 | F8 | The demo answers each loan with the models of its month, beside the champion of now | Active |
 | [D-243](#d-243) | 2026-12-20 | F8 | A visitor may change five values of a loan, inside the limits a person could have | Active |
@@ -272,6 +272,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-262](#d-262) | 2026-12-22 | F8 | The bot of Telegram is kept only in Parameter Store, written by hand once, and a session without it goes on | Active (completes D-148 in AWS) |
 | [D-263](#d-263) | 2026-12-22 | F8 | The phone gets every warning and error of the session, and nothing older than its database | Active (amends D-148) |
 | [D-264](#d-264) | 2026-12-22 | F8 | The documents state facts and reasons, in an impersonal voice | Active (amends D-033) |
+| [D-265](#d-265) | 2026-12-22 | F8 | The gate of Trivy blocks only on findings that have a fixed version | Active (amends D-135, D-240) |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -1738,7 +1739,7 @@ Date: 2026-11-25 · Step: 5.2 · Status: Active
 <a id="d-135"></a>
 ### D-135 Trivy scans each image before it is published and blocks on HIGH or CRITICAL
 
-Date: 2026-11-25 · Step: 5.2 · Status: Active
+Date: 2026-11-25 · Step: 5.2 · Status: Active (amended by D-265)
 
 - **Context**: an image carries Debian, Python and some 150 libraries; vulnerabilities (CVE) are found in them every week. Trivy already scanned rebuilt images every Monday (D-029).
 - **Decision**: `publish` runs Trivy on the images it is about to publish; a HIGH or CRITICAL finding not listed in `.trivyignore.yaml` (each exception with its reason and expiry date) publishes nothing. The Monday scan now scans the `main` images pulled from GHCR instead of rebuilding them.
@@ -2894,7 +2895,7 @@ Date: 2026-12-20 · Step: F8 (E-134) · Status: Active (amends D-235, applies D-
 <a id="d-240"></a>
 ### D-240 The gate of Trivy also runs on every pull request, and scans every image before it fails
 
-Date: 2026-12-20 · Step: F8 (E-134) · Status: Active (extends D-135)
+Date: 2026-12-20 · Step: F8 (E-134) · Status: Active (extends D-135; amended by D-265)
 
 - **Context**: Trivy ran only in the job `publish`, after the merge. Pull requests were green while the same images failed the gate on main, twice, and nobody looked (E-134). Its loop also stopped at the first image that failed, so the findings of the other two were never shown.
 - **Decision**: (A) the gate lives in one script, `ci/scan.sh` (also `make scan`), run by the integration job of every pull request once the three images are built, and again by `publish` before pushing. It scans the three images and only then fails, naming each image that blocks.
@@ -3177,6 +3178,17 @@ Date: 2026-12-22 · Step: F8, step 8.5 · Status: Active (amends D-033)
 - **Alternatives considered**: only for new entries, leaving the old ones (two voices in the same file).
 - **Why**: a reader looks for the reason of a decision; who spoke adds nothing.
 - **Consequences**: the rule that a decision is never rewritten holds for its content.
+
+<a id="d-265"></a>
+### D-265 The gate of Trivy blocks only on findings that have a fixed version
+
+Date: 2026-12-22 · Step: F8, step 8.5 (E-145, E-146) · Status: Active (amends D-135, D-240)
+
+- **Context**: main failed twice in one day on vulnerabilities published hours before, none with a fixed version. The only possible answer was one more exception, a pull request and another hour of CI, with the next finding free to stop it again. Of the 30 exceptions, 18 said only that there was no fix.
+- **Decision**: (A) `ci/scan.sh` passes `--ignore-unfixed` to Trivy: a HIGH or CRITICAL finding blocks when a fixed version exists and it is not listed in `.trivyignore.yaml`. The weekly scan of the published images does not pass it, so it shows every finding, with or without a fix.
+- **Alternatives considered**: (B) keep the rule and write five more exceptions: every finding is read by hand, but the same stop can come back the next day; (C) report and never block: nothing stops main, but an image with a serious flaw that already has a fix could be published unseen.
+- **Why**: a gate is useful when there is something to do about it. With this rule a block always means there is a version to update to, or a reason to write why it cannot be taken yet.
+- **Consequences**: 12 exceptions are left, all fixed at the source and waiting for an official image or binary. A serious finding with no fix no longer stops a publication: it is seen only in the weekly scan, which reports without failing (D-235). When Debian or a library publishes a fix, the gate blocks until it is taken, so main can still stop on a finding newer than its pull request. T22.2 covers it.
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle

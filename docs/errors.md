@@ -153,6 +153,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-143](#e-143) | 2026-12-21 | F8 | The weekly reproducibility check failed for two weeks: its reference still held the metrics the buy rule logged before the new rule | Minor |
 | [E-144](#e-144) | 2026-12-22 | F8 | The secret scan of CI stopped #100: the name of a password looked like a password, and the check before the push had looked at nothing | Minor |
 | [E-145](#e-145) | 2026-12-22 | F8 | A vulnerability published overnight in LightGBM stopped the images of #100 | Minor |
+| [E-146](#e-146) | 2026-12-22 | F8 | Five more vulnerabilities with no fix stopped the images again, on the run after #101 | Minor |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1617,6 +1618,16 @@ Date: 2026-12-22 · Step: F8 (found on the run of main after #100) · Severity: 
 - **Cause**: the finding entered the database of Trivy between the two runs. LightGBM up to 4.7.0, the newest release, does not check the node numbers of a model file, so a crafted file can write out of bounds while a prediction is explained. There is no fixed version.
 - **Fix**: an exception with its reason, until 2027-01-31, as for every finding with no fix (D-029, D-239). The system loads only the models it trained, from its own registry, and those files are pickles, which already need that trust; no endpoint takes a model.
 - **Prevention**: none for a finding published between two runs: the gate did its job (D-240). Every run of main is checked after the merge, which is how this one was found.
+
+<a id="e-146"></a>
+### E-146 Five more vulnerabilities with no fix stopped the images again, on the run after #101
+
+Date: 2026-12-22 · Step: F8 (found on the run of main after #101) · Severity: minor (nothing published was unsafe for this system; the images of the step 8.5 waited)
+
+- **Symptom**: the job `integration` of main (run 51010726498) passed its 186 tests and failed in its step Trivy, as after #100 (E-145): CVE-2026-146838 (glibc, in `serve` and `train`), and in `train` CVE-2026-144713 (Kerberos libraries) and CVE-2026-111182, CVE-2026-111186 and CVE-2026-120506 (orjson, a dependency of Prefect; the last one CRITICAL). The pull request had passed the same step.
+- **Cause**: the five entered the database of Trivy after the scan of the pull request, and none has a fixed version. The fix of E-145 was an exception for one finding; the cause was the rule itself, which also blocked on what cannot be fixed.
+- **Fix**: the gate blocks only on findings with a fixed version ([D-265](decisions.md#d-265)). The 18 exceptions that the rule makes unnecessary are removed. Checked on the three images: 34 findings, 12 with a fix, all 12 with their exception.
+- **Prevention**: T22.2 checks that the gate leaves out the findings with no fix and that the weekly scan still shows them.
 
 <a id="e-200"></a>
 ### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it
