@@ -101,7 +101,7 @@ make replay TO=2012-04
 <a href="http://localhost:8000/docs"><img src="docs/images/text/6-api.png" width="24.3%" alt="API at localhost:8000/docs"></a>
 <a href="http://localhost:5000"><img src="docs/images/text/6-mlflow.png" width="24.3%" alt="MLflow at localhost:5000"></a>
 <a href="http://localhost:4200"><img src="docs/images/text/6-prefect.png" width="24.3%" alt="Prefect at localhost:4200"></a>
-<a href="http://localhost:3000"><img src="docs/images/text/6-grafana.png" width="24.3%" alt="Grafana at localhost:3000, user admin"></a>
+<a href="http://localhost:3000"><img src="docs/images/text/6-grafana.png" width="24.3%" alt="Grafana at localhost:3000 (user admin)"></a>
 </p>
 
 <details>
