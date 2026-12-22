@@ -31,7 +31,7 @@ TFLINT := $(TF_RUN) -e TFLINT_PLUGIN_DIR=/infra/.tflint.d/plugins -e GITHUB_TOKE
 # Loads .env into the environment of a recipe line (the Python settings read it from there).
 LOAD_ENV := set -a && . ./.env && set +a
 
-.PHONY: help install lint format test build test-image up down test-integration test-e2e test-web test-reproducibility infra-check infra-drift aws-check aws-data aws-system-apply aws-system-outputs aws-system-destroy clean audit check data synthetic publish test-data migrate ingest snapshot diff-cover coverage notebooks train advance replay rollback exam exam-level exam-level-report calibrate features business-value scan
+.PHONY: help install lint format test build test-image up down test-integration test-e2e test-web test-reproducibility infra-check infra-drift aws-check aws-data aws-system-apply aws-system-outputs aws-system-destroy clean audit check data synthetic publish test-data migrate ingest snapshot diff-cover coverage notebooks train advance replay rollback exam exam-level exam-level-report calibrate features business-value scan readme-images
 
 help: ## List the available commands
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -46,6 +46,9 @@ lint: ## Check style, formatting, types and that uv.lock matches pyproject.toml
 	$(UV) ruff check .
 	$(UV) ruff format --check .
 	$(UV) mypy
+
+readme-images: ## Draw the pictures of the README again from docs/images/source/ and web/
+	$(UV) --with imagequant==1.1.6 python docs/images/source/draw.py
 
 format: ## Fix what can be fixed automatically (lint fixes and formatting)
 	$(UV) ruff check --fix .

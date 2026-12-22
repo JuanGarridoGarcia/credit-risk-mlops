@@ -1,6 +1,6 @@
 # The thresholds of the alerts
 
-Why each threshold of the monitoring alerts is what it is, the study that set them, and the exam they then passed or failed. The values live in [`src/credit_risk/monitoring/thresholds.toml`](../src/credit_risk/monitoring/thresholds.toml), each with its reason. The rules that turn them into alerts are in [`alerting.py`](../src/credit_risk/monitoring/alerting.py), explained in the [technical document](technical.md), F6, second pull request. Decisions D-149, D-150 and D-156 in the [decision log](decisions.md).
+Why each threshold of the monitoring alerts is what it is, the study that set them, and the exam they then passed or failed. The values live in [`src/credit_risk/monitoring/thresholds.toml`](../src/credit_risk/monitoring/thresholds.toml), each with its reason. The rules that turn them into alerts are in [`alerting.py`](../src/credit_risk/monitoring/alerting.py), explained in the [technical document](technical.md), F6, second pull request. Decisions [D-149](decisions.md#d-149), [D-150](decisions.md#d-150) and [D-156](decisions.md#d-156) in the [decision log](decisions.md).
 
 ## 1. What alerts, and how serious (D-149)
 
@@ -10,7 +10,7 @@ Why each threshold of the monitoring alerts is what it is, the study that set th
 | Drift of a prediction (PD, LGD, expected loss rate) | Yes | `prediction_drift`, warning | its PSI is above its threshold |
 | Early warning of a cohort | Yes | `early_warning`, warning | the whole 95% interval of observed / expected first-year defaults is above 1.0 |
 | Real performance of a matured cohort | Yes | `performance_drop`, error | the whole AUC interval is below the champion's validation AUC minus 0.01, or the whole calibration error interval is above 0.01, or the LGD level error is beyond 0.15 |
-| Level correction of a new LGD | Yes | `lgd_level_shift`, warning | the correction is beyond 0.15; the promotion goes on by the usual rules (D-151) |
+| Level correction of a new LGD | Yes | `lgd_level_shift`, warning | the correction is beyond 0.15; the promotion goes on by the usual rules ([D-151](decisions.md#d-151)) |
 
 A value equal to its threshold does not alert. Each alert is recorded once: a month run again adds nothing (T30.2).
 
@@ -20,10 +20,10 @@ The thresholds are set before the system starts, so they may use only what the s
 
 The models are the pair of champions trained at T0. The PD learns from loans listed up to about 2010-08 (the cohorts matured at T0), so the months from 2010-09 to 2013-12 are real history it never saw. On that history the study measures:
 
-- **Drift.** A pseudo cutoff every month from 2011-09. The reference of each is its 12 months before, as in production (D-138), and every later month up to 2013-12 is measured against it, at its lag (months after the reference). Next to each PSI goes its noise: the 99th percentile of the PSI of 200 samples of the same size drawn from the reference itself, what chance alone gives.
-- **Early warning.** Every cohort whose 17 months had passed by 2013-12, measured as the monitoring does (D-143).
+- **Drift.** A pseudo cutoff every month from 2011-09. The reference of each is its 12 months before, as in production ([D-138](decisions.md#d-138)), and every later month up to 2013-12 is measured against it, at its lag (months after the reference). Next to each PSI goes its noise: the 99th percentile of the PSI of 200 samples of the same size drawn from the reference itself, what chance alone gives.
+- **Early warning.** Every cohort whose 17 months had passed by 2013-12, measured as the monitoring does ([D-143](decisions.md#d-143)).
 - **Performance.** AUC and calibration error, with bootstrap intervals, of the last six 36-month cohorts matured by 2013-12, and their pooled value.
-- **LGD level.** The level correction (D-094) the baseline LGD needed at a pseudo cutoff every quarter from 2011-01.
+- **LGD level.** The level correction ([D-094](decisions.md#d-094)) the baseline LGD needed at a pseudo cutoff every quarter from 2011-01.
 
 `make calibrate` runs it (about a minute) on the database the exam leaves, and writes [`reports/thresholds/summary.json`](../reports/thresholds/summary.json) and the tables of section 5. Two runs give the same result, and the tables below are the ones it writes (T33.2).
 
@@ -33,17 +33,17 @@ The rules were written before the values were read, and T33.3 checks that the fi
 
 | Threshold | Rule | Value |
 |---|---|---|
-| PSI of the PD and of the expected loss rate | The smallest value of the grid 0.10, 0.15, 0.20, 0.25 that no month exceeded with a reference 0 to 2 months old. With the quarterly retraining (D-106) a reference is that old when it is replaced. | 0.25 (largest seen 0.219 and 0.217) |
+| PSI of the PD and of the expected loss rate | The smallest value of the grid 0.10, 0.15, 0.20, 0.25 that no month exceeded with a reference 0 to 2 months old. With the quarterly retraining ([D-106](decisions.md#d-106)) a reference is that old when it is replaced. | 0.25 (largest seen 0.219 and 0.217) |
 | PSI of the LGD | Same rule | 0.15 (largest seen 0.121) |
 | Early warning | The whole interval above 1.0: more first-year defaults than the PD expects, for sure. Chosen on 2026-11-26, knowing what it does on the history (section 4) | 1.0 |
-| AUC and calibration margins | The margins of a segment clearly worse at promotion (D-093). The champion's PD is Platt calibrated, so its validation calibration error is about 0, and the margin is measured from 0 | 0.01 and 0.01 |
+| AUC and calibration margins | The margins of a segment clearly worse at promotion ([D-093](decisions.md#d-093)). The champion's PD is Platt calibrated, so its validation calibration error is about 0, and the margin is measured from 0 | 0.01 and 0.01 |
 | LGD level error and level correction | The first value of the grid 0.05, 0.10, 0.15, 0.20 above every level correction seen | 0.15 (largest seen 0.134) |
 
 ## 4. What the study found
 
 **The drift of the predictions grows with the age of the reference.** The median PSI of the PD is 0.03 against a fresh reference and 0.34 against one 11 months old; chance alone gives about 0.004. A threshold on a stale reference would fire every month, which is why the rule looks only at lags 0 to 2.
 
-**The input variables move a lot, and that is why they never alert.** `initial_list_status` reaches a PSI of 2.4 and `int_rate` 1.5 against a fresh reference: Lending Club changed its products and its rates, and the predictions moved far less. An alert on them would ring every month (D-149).
+**The input variables move a lot, and that is why they never alert.** `initial_list_status` reaches a PSI of 2.4 and `int_rate` 1.5 against a fresh reference: Lending Club changed its products and its rates, and the predictions moved far less. An alert on them would ring every month ([D-149](decisions.md#d-149)).
 
 **The T0 model underestimates the early defaults of the newer cohorts.** The ratio of observed to expected first-year defaults is 0.75 to 1.1 on the cohorts of late 2010, and 1.2 to 1.4 on those of 2011-12 to 2012-07. With the threshold at 1.0 the early warning fires on 2011-04, alone, and on 7 of the last 8 cohorts. On the cohorts inside the PD's training period (2009-06 to 2010-08, checked apart) it fires once, on 2009-11. The cause is not known yet; this is a real gap the monitoring finds, not noise, and the exam shows what it does next.
 
@@ -164,9 +164,9 @@ Pair of champions at T0: PD 2, LGD 1. Data up to 2013-12.
 
 ## 6. The exam: 2014 to 2018 with the thresholds frozen
 
-`make exam` replays the simulation from an empty clock on a database of its own (`threshold_exam`), with the real number of trials and the API in a process of its own, as T17.9 does for 2014. It takes hours, so it resumes where it stopped (the cloud machine of the project is suspended when idle, so it runs as a task the session follows); `FRESH=1` starts it from nothing (E-066). T33.4 then checks that every month ran (no `flow_failed`), that every month with predictions has its drift, and that the alerts are exactly the ones below. In the column *What*, an early warning shows the lower end of the 95% interval of its ratio, the number the rule compares with 1.0.
+`make exam` replays the simulation from an empty clock on a database of its own (`threshold_exam`), with the real number of trials and the API in a process of its own, as T17.9 does for 2014. It takes hours, so it resumes where it stopped (the cloud machine of the project is suspended when idle, so it runs as a task the session follows); `FRESH=1` starts it from nothing ([E-066](errors.md#e-066)). T33.4 then checks that every month ran (no `flow_failed`), that every month with predictions has its drift, and that the alerts are exactly the ones below. In the column *What*, an early warning shows the lower end of the 95% interval of its ratio, the number the rule compares with 1.0.
 
-The exam ran on 2026-11-26, after E-065 (an LGD fault the exam itself found at 2016-04), from an empty clock: 60 months, 20 quarterly retrainings, no month failed.
+The exam ran on 2026-11-26, after [E-065](errors.md#e-065) (an LGD fault the exam itself found at 2016-04), from an empty clock: 60 months, 20 quarterly retrainings, no month failed.
 
 <!-- exam table: generated by make calibrate, do not edit -->
 | Month | Kind | Alerts | What |
@@ -220,7 +220,7 @@ Totals: prediction_drift 0, early_warning 35, performance_drop 20, lgd_level_shi
 
 ### 6.1 What the exam found
 
-**The thresholds raised no false alarm on the predictions or the LGD.** Over 59 served months, the largest PSI of the predictions was 0.066 for the PD, 0.098 for the LGD and 0.074 for the expected loss, against thresholds of 0.25, 0.15 and 0.25 (medians 0.012 to 0.016). The reference renewed at each promotion (D-138) keeps it fresh, as the study expected. The level of the LGD in matured cohorts stayed between 0.027 and 0.053, far from 0.15. The inputs moved as much as before (`int_rate` PSI 1.16 in 2017-10, `disbursement_method` 0.94 in 2018-07) and, as decided (D-149), never alerted.
+**The thresholds raised no false alarm on the predictions or the LGD.** Over 59 served months, the largest PSI of the predictions was 0.066 for the PD, 0.098 for the LGD and 0.074 for the expected loss, against thresholds of 0.25, 0.15 and 0.25 (medians 0.012 to 0.016). The reference renewed at each promotion ([D-138](decisions.md#d-138)) keeps it fresh, as the study expected. The level of the LGD in matured cohorts stayed between 0.027 and 0.053, far from 0.15. The inputs moved as much as before (`int_rate` PSI 1.16 in 2017-10, `disbursement_method` 0.94 in 2018-07) and, as decided ([D-149](decisions.md#d-149)), never alerted.
 
 **What did alert was the outcome: the PD underestimates default, more and more.** The prediction drift cannot see this: the predictions stay where they were while the borrowers change. Only the rules that look at real defaults can.
 
@@ -233,4 +233,4 @@ Totals: prediction_drift 0, early_warning 35, performance_drop 20, lgd_level_shi
 
 ### 6.2 What this says about the thresholds
 
-The values of D-156 are kept: they rang on a real and growing problem and stayed silent where nothing was wrong. Two things are worth saying plainly. First, the prediction drift was never close to its threshold, so in this period it added nothing; it stays as a guard against a broken input pipeline, which is the failure it is built for. Second, the early warning missed cohorts whose first year looked normal but whose lifetime default rate ended 9% to 32% above the predicted one: the gap in them opened after the first year, which a first-year signal cannot see, whatever its threshold. Lowering it would ring on noise too; with only 11 matured cohorts in the exam there is not enough evidence to move it, and moving it now would tune the thresholds on the exam, which D-150 forbids.
+The values of [D-156](decisions.md#d-156) are kept: they rang on a real and growing problem and stayed silent where nothing was wrong. Two things are worth saying plainly. First, the prediction drift was never close to its threshold, so in this period it added nothing; it stays as a guard against a broken input pipeline, which is the failure it is built for. Second, the early warning missed cohorts whose first year looked normal but whose lifetime default rate ended 9% to 32% above the predicted one: the gap in them opened after the first year, which a first-year signal cannot see, whatever its threshold. Lowering it would ring on noise too; with only 11 matured cohorts in the exam there is not enough evidence to move it, and moving it now would tune the thresholds on the exam, which [D-150](decisions.md#d-150) forbids.

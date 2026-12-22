@@ -1,6 +1,6 @@
 # Retraining on alerts and the level of the PD
 
-What step 6.3 changed and what the exam 2014 to 2018 showed with it. The code is [`src/credit_risk/level.py`](../src/credit_risk/level.py) and the tasks `trigger` and `level` of [`flows.py`](../src/credit_risk/flows.py). Decisions D-165 to D-172 in the [decision log](decisions.md); tests T36 in the [test catalogue](tests.md); the design in [technical.md](technical.md#step-63-retraining-on-alerts-and-the-level-of-the-pd).
+What step 6.3 changed and what the exam 2014 to 2018 showed with it. The code is [`src/credit_risk/level.py`](../src/credit_risk/level.py) and the tasks `trigger` and `level` of [`flows.py`](../src/credit_risk/flows.py). Decisions [D-165](decisions.md#d-165) to [D-172](decisions.md#d-172) in the [decision log](decisions.md); tests T36 in the [test catalogue](tests.md); the design in [technical.md](technical.md#step-63-retraining-on-alerts-and-the-level-of-the-pd).
 
 ## 1. The exam again
 
@@ -122,8 +122,8 @@ The trigger was asked in 40 months and retrained in 9.
 
 The trigger and the level work as designed; the level they reach is mixed.
 
-- **The trigger (D-165, D-172).** It was asked in 40 months out of the calendar and retrained in 9, each a whole cycle: an early warning (from 2017-09 also a drop of real performance), the retraining, the challenger judged by the usual rules and the level version promoted. In the other 31 months the champion's own factor was within the noise, or there was no outcome alert, and nothing retrained (for example 2016-02, with an early warning).
-- **The level versions (D-171).** 19 were registered and promoted, each with its factor, its interval and its evidence.
+- **The trigger ([D-165](decisions.md#d-165), [D-172](decisions.md#d-172)).** It was asked in 40 months out of the calendar and retrained in 9, each a whole cycle: an early warning (from 2017-09 also a drop of real performance), the retraining, the challenger judged by the usual rules and the level version promoted. In the other 31 months the champion's own factor was within the noise, or there was no outcome alert, and nothing retrained (for example 2016-02, with an early warning).
+- **The level versions ([D-171](decisions.md#d-171)).** 19 were registered and promoted, each with its factor, its interval and its evidence.
 - **The level itself.** The early-warning ratio of the cohorts it reaches, weighted by loans (1 is right):
 
 | Cohorts | Before | After |
@@ -139,7 +139,7 @@ The trigger and the level work as designed; the level they reach is mixed.
 
 **The correction follows the level with a delay of 17 to 22 months, so it helps while a trend lasts and hurts when the trend turns.** The cohorts of 2014 defaulted less than expected in their first year (ratio about 0.8), so the first factors, fitted in 2015-07 and 2015-10 on those cohorts, were below 1 (0.74 and 0.64) and lowered the PD. The cohorts listed from 2015-08 on defaulted more, with the PD already lowered. Each later correction measured the corrected champion and added a small step on top (the factor carried by the champion went 0.67, 0.74, 0.81), so it only went above 1 with the new model of 2016-10. Once the trend was steady, in 2017, the correction put the ratios between 1.00 and 1.09, against 1.30 to 1.43 without it.
 
-The design was kept as decided before the exam, and the result is recorded as it came (D-173). Changing it now would be choosing with the exam in view, and the exam would no longer test that change.
+The design was kept as decided before the exam, and the result is recorded as it came ([D-173](decisions.md#d-173)). Changing it now would be choosing with the exam in view, and the exam would no longer test that change.
 
 **A candidate for later, not tested: correct only upwards.** A factor below 1 would not be applied, so recent evidence could raise the PD but never lower it. It follows the prudence of credit risk (under-predicting the risk costs more than over-predicting it), not the exam, and in this exam it would have avoided the two factors below 1. It would need a test on a period other than 2014 to 2018.
 **A larger candidate for later, not started: a PD that learns from loans still running.** A survival (discrete-time hazard) model gives the probability of default in each month of a loan, given that it was still paying; a loan still paying today is a censored observation, not left out. Recent cohorts would then enter training with their first months, and the level would lag much less than with matured loans only. It is a phase of its own (a loan-by-month table, a new target, promotion and explanations adapted, an exam of its own), noted for after F7.
