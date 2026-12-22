@@ -1,4 +1,4 @@
-<a href="https://juangarridogarcia.github.io/credit-risk-mlops/"><img src="docs/images/cover.png" alt="Credit Risk on Autopilot. It trains, tests and deploys its own models. A credit risk system deployed on AWS with Terraform and CI/CD, by Juan Garrido García. Open the live demo."></a>
+<a href="https://juangarridogarcia.github.io/credit-risk-mlops/"><img src="docs/images/cover.png" alt="Autonomous Credit Risk. It trains, tests and deploys its own models. A credit risk system deployed on AWS with Terraform and CI/CD, by Juan Garrido García. Open the live demo."></a>
 
 <p align="center">
 <a href="https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/workflows/ci.yml"><img src="https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
