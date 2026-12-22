@@ -11,11 +11,11 @@
 </p>
 
 <p align="center">
-<a href="https://juangarridogarcia.github.io/credit-risk-mlops/"><img src="docs/images/buttons/demo.svg" alt="Open the live demo"></a>&nbsp;
-<a href="#deployed-not-just-trained"><img src="docs/images/buttons/architecture.svg" alt="Architecture"></a>&nbsp;
-<a href="#does-it-earn-more"><img src="docs/images/buttons/results.svg" alt="Results"></a>&nbsp;
-<a href="#run-it-yourself"><img src="docs/images/buttons/run.svg" alt="Run it"></a>&nbsp;
-<a href="docs/technical.md"><img src="docs/images/buttons/technical.svg" alt="Technical document"></a>
+<a href="https://juangarridogarcia.github.io/credit-risk-mlops/"><img src="docs/images/links/demo.svg" alt="Open the live demo"></a>&nbsp;
+<a href="#deployed-not-just-trained"><img src="docs/images/links/architecture.svg" alt="Architecture"></a>&nbsp;
+<a href="#does-it-earn-more"><img src="docs/images/links/results.svg" alt="Results"></a>&nbsp;
+<a href="#run-it-yourself"><img src="docs/images/links/run.svg" alt="Run it"></a>&nbsp;
+<a href="docs/technical.md"><img src="docs/images/links/technical.svg" alt="Technical document"></a>
 </p>
 
 Lending Club was a US website where anyone could lend money to other people, loan by loan. This system plays the investor. For every loan it estimates the chance of default and the loss if it happens, decides whether to buy it, waits for the outcome, and learns from it. Every month, on its own, with a new model going live only when it beats the one in service.
