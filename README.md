@@ -18,13 +18,15 @@
 <a href="docs/technical.md"><img src="docs/images/links/technical.svg" alt="Technical document"></a>
 </p>
 
-Lending Club was a US website where anyone could lend money to other people, loan by loan. This system plays the investor. For every loan it estimates the chance of default and the loss if it happens, decides whether to buy it, waits for the outcome, and learns from it. Every month, on its own, with a new model going live only when it beats the one in service.
+<a id="expert-led-ai-built"></a>
+
+### <img src="docs/images/sections/expert-led-ai-built.png" alt="Expert-led, AI-built">
 
 <img src="docs/images/author.png" alt="I made the decisions. I orchestrated the AI agents that wrote the code. Nothing taken on trust. I led this project as its technical expert, from the first design to the cloud. Juan Garrido García, Data Scientist, PhD.">
 
 <a id="deployed-not-just-trained"></a>
 
-## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/titles/deployed-not-just-trained-dark.svg"><img src="docs/images/titles/deployed-not-just-trained-light.svg" alt="Deployed, not just trained" width="388"></picture>
+### <img src="docs/images/sections/deployed-not-just-trained.png" alt="Deployed, not just trained">
 
 A model in a notebook helps nobody. This one is a service: it answers through an API, runs in the cloud, and is watched, retrained and rolled back like any other piece of software in production.
 
@@ -38,9 +40,9 @@ A model in a notebook helps nobody. This one is a service: it answers through an
 
 <a id="see-it-decide"></a>
 
-## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/titles/see-it-decide-dark.svg"><img src="docs/images/titles/see-it-decide-light.svg" alt="See it decide" width="184"></picture>
+### <img src="docs/images/sections/see-it-decide.png" alt="See it decide">
 
-Real loans, with the decision the system took at the time and what happened next. Move a slider and the models answer again.
+Lending Club was a US website where anyone could lend money to other people, loan by loan. The system plays the investor: for every loan it estimates the risk, decides whether to buy it, and learns from what happens next. These are real loans, with the decision it took at the time and how each one ended. Move a slider and the models answer again.
 
 <a href="https://juangarridogarcia.github.io/credit-risk-mlops/try.html"><img src="docs/images/demo-what-if.gif" alt="Moving the yearly income and the credit score of a real loan: the chance of default, the loss and the decision change."></a>
 
@@ -52,7 +54,7 @@ The public demo is precomputed by the real system. The full one, with its traini
 
 <a id="does-it-earn-more"></a>
 
-## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/titles/does-it-earn-more-dark.svg"><img src="docs/images/titles/does-it-earn-more-light.svg" alt="Does it earn more?" width="281"></picture>
+### <img src="docs/images/sections/does-it-earn-more.png" alt="Does it earn more?">
 
 Yes. The rival is the grade Lending Club shows every investor for free.
 
@@ -78,7 +80,7 @@ Both buy the same number of notes each month. The measurement shows only what th
 
 <a id="it-watches-itself"></a>
 
-## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/titles/it-watches-itself-dark.svg"><img src="docs/images/titles/it-watches-itself-light.svg" alt="It watches itself" width="238"></picture>
+### <img src="docs/images/sections/it-watches-itself.png" alt="It watches itself">
 
 - **Data.** Every delivery is checked against a contract before it touches a model. [Validation rules](docs/validation_rules.md)
 - **Drift and outcomes.** Dashboards follow the inputs, the predictions and the loans that end, and alerts reach a phone. [Alert thresholds](docs/thresholds.md)
@@ -87,7 +89,7 @@ Both buy the same number of notes each month. The measurement shows only what th
 
 <a id="run-it-yourself"></a>
 
-## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/titles/run-it-yourself-dark.svg"><img src="docs/images/titles/run-it-yourself-light.svg" alt="Run it yourself" width="223"></picture>
+### <img src="docs/images/sections/run-it-yourself.png" alt="Run it yourself">
 
 With [uv](https://docs.astral.sh/uv/), Docker and `make`, on a small made-up world:
 
@@ -124,13 +126,13 @@ Requirements, every command and the guide of AWS: [running the system](docs/runn
 
 <a id="honest-limits"></a>
 
-## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/titles/honest-limits-dark.svg"><img src="docs/images/titles/honest-limits-light.svg" alt="Honest limits" width="202"></picture>
+### <img src="docs/images/sections/honest-limits.png" alt="Honest limits">
 
 It lives the past: Lending Club no longer sells notes, so the system goes through its public file month by month, and never sees a month before its time. The outcomes are real, but nobody traded on these answers. The cloud is on demand, not always on. [Every limit, in full](docs/overview.md#limits-in-full).
 
 <a id="read-more"></a>
 
-## <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/titles/read-more-dark.svg"><img src="docs/images/titles/read-more-light.svg" alt="Read more" width="162"></picture>
+### <img src="docs/images/sections/read-more.png" alt="Read more">
 
 | Document | What it answers |
 |---|---|
