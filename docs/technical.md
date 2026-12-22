@@ -72,7 +72,8 @@ Status of every step of the playbook. Updated in every pull request.
 | | 8.4 Second review of the live site | Done | #98 | [D-258](decisions.md#d-258): the blue ring "Disagreed" with its filter and the frame of the grade on single loans, the band without signature, small titles only where they lead back, no buttons in the hero; tests T70.3, T70.4, T70.5, T70.7, T70.13 changed |
 | | 8.4 Review by first readers | Done | #99 | [D-259](decisions.md#d-259): the band of the author right after the opening of the first page, with "orchestrated" in its title, "Data Scientist, PhD"; "the minimum return" instead of "the bar"; Lending Club explained at its first mention; tests T70.4, T70.5, T70.7, T70.13 changed |
 | | 8.5 The full demo in AWS | In review | #100, #101 | [D-260](decisions.md#d-260) to [D-263](decisions.md#d-263): the API serves the site live, with a password of its own; Telegram in AWS, only with the alerts of the session; tests T71.1 to T71.5, T32.11, T42.17, T43.18 new, and T32.4, T42.2, T42.13, T43.3, T43.4, T69.8, T70.6 changed. The session in AWS that measures it comes after the merge |
-| | 8.6 The README | In review | | [D-266](decisions.md#d-266): a visual showcase, with the commands in `docs/running.md` and the summary in `docs/overview.md`; its pictures drawn by `make readme-images`; every mention of a decision or an error is a link; no test changed |
+| | 8.6 The README | Done | #103 | [D-266](decisions.md#d-266): a visual showcase, with the commands in `docs/running.md` and the summary in `docs/overview.md`; its pictures drawn by `make readme-images`; every mention of a decision or an error is a link; no test changed |
+| | 8.6 The publisher tries again | In review | | [D-267](decisions.md#d-267), [E-147](errors.md#e-147): a failure of the registry that passes by itself no longer leaves main without images; test T22.8 |
 
 ---
 

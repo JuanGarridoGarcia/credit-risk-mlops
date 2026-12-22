@@ -25,6 +25,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -36,6 +37,21 @@ from credit_risk import __version__
 ROOT: Final = Path(__file__).resolve().parent.parent
 #: Answers of a registry that mean "this tag does not exist" (not "I could not ask").
 _ABSENT: Final = ("not found", "manifest unknown", "name unknown")
+#: Failures of the registry or of the network that pass by themselves (E-108, E-147). Anything
+#: else, a permission for example, stops the publication at once.
+_PASSING: Final = (
+    "unknown blob",
+    "internal server error",
+    "bad gateway",
+    "service unavailable",
+    "gateway timeout",
+    "toomanyrequests",
+    "timeout",
+    "connection reset",
+    "unexpected eof",
+)
+#: Seconds before the second and the third try of a call to the registry (D-267).
+WAITS: Final = (5.0, 20.0)
 
 
 class PublishError(RuntimeError):
@@ -58,6 +74,26 @@ def _docker(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["docker", *args], capture_output=True, text=True, check=False)  # noqa: S603, S607
 
 
+def _registry(*args: str) -> subprocess.CompletedProcess[str]:
+    """A call to the registry, tried again when the failure is one that passes by itself.
+
+    Every call made this way can be repeated: a push sends the same image again, and the
+    others only read or put a tag where it already was to go.
+    """
+    done = _docker(*args)
+    for wait in WAITS:
+        failure = done.stderr.lower()
+        if done.returncode == 0 or not any(p in failure for p in _PASSING):
+            break
+        print(
+            f"publish: docker {args[0]} failed, trying again in {wait:g} s: {done.stderr.strip()}",
+            file=sys.stderr,
+        )
+        time.sleep(wait)
+        done = _docker(*args)
+    return done
+
+
 class Cli:
     """:class:`Docker` through the ``docker`` command."""
 
@@ -66,7 +102,7 @@ class Cli:
         return done.stdout.strip() if done.returncode == 0 else None
 
     def remote_digest(self, ref: str) -> str | None:
-        done = _docker("buildx", "imagetools", "inspect", "--format", "{{json .Manifest}}", ref)
+        done = _registry("buildx", "imagetools", "inspect", "--format", "{{json .Manifest}}", ref)
         if done.returncode == 0:
             digest: str = json.loads(done.stdout)["digest"]
             return digest
@@ -78,7 +114,7 @@ class Cli:
         self._ok(_docker("tag", source, target), f"tag {source} as {target}")
 
     def push(self, ref: str) -> str:
-        self._ok(_docker("push", "--quiet", ref), f"push {ref}")
+        self._ok(_registry("push", "--quiet", ref), f"push {ref}")
         digest = self.remote_digest(ref)
         if digest is None:
             raise PublishError(f"{ref} was pushed but the registry does not show it")
@@ -89,7 +125,7 @@ class Cli:
         # A carbon copy: by default a single plain manifest is wrapped in a new index, with
         # another digest (E-051).
         self._ok(
-            _docker(
+            _registry(
                 "buildx", "imagetools", "create", "--prefer-index=false", "--tag", target, source
             ),
             f"tag {source} as {target} in the registry",
@@ -100,7 +136,7 @@ class Cli:
         return digest
 
     def pull(self, ref: str) -> None:
-        self._ok(_docker("pull", "--quiet", ref), f"pull {ref}")
+        self._ok(_registry("pull", "--quiet", ref), f"pull {ref}")
 
     def remove(self, ref: str) -> None:
         _docker("image", "rm", ref)
