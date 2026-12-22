@@ -159,8 +159,8 @@ Changing what an approved test checks needs Juan's approval again. B6 fails if a
 | T68 The fingerprint of the decisions | F7b, pull request 4 | 4 | 2026-12-12 | [decisions.md, D-316](decisions.md#d-316) |
 | T69 The public demo: its API and its file | F8, step 8.2 (T69.16 to T69.18 from step 8.3) | 18 | 2026-12-20 | [decisions.md, D-241 to D-245, D-247](decisions.md#d-241) |
 | T70 The demo site | F8, step 8.3 (T70.12 from step 8.4) | 13 | 2026-12-21 (T70.3, T70.6, T70.7 changed and T70.13 added the same day for D-255 to D-257; T70.4, T70.5, T70.7, T70.13 changed for D-259) | [decisions.md, D-248 to D-252](decisions.md#d-248) |
-| T71 The live demo site | F8, step 8.5 | 4 | 2026-12-22 | [decisions.md, D-260](decisions.md#d-260) |
-| **Total** | | **403** | | |
+| T71 The live demo site | F8, step 8.5 | 5 | 2026-12-22 | [decisions.md, D-260](decisions.md#d-260) |
+| **Total** | | **404** | | |
 
 ## B Foundations
 
@@ -1034,7 +1034,7 @@ F8, step 8.3 ([D-248](decisions.md#d-248) to [D-252](decisions.md#d-252)). The f
 
 ## T71 The live demo site
 
-F8, step 8.5 ([D-260](decisions.md#d-260)). The same site, served by the API in a session of AWS, where Try it yourself asks the running models. T71.1 is against the image that goes to AWS; T71.2 against the API, the models and the database of the clock story, with the file of loans that same system made; T71.3 and T71.4 with the answers of the official file, where only delays and failures are made up.
+F8, step 8.5 ([D-260](decisions.md#d-260)). The same site, served by the API in a session of AWS, where Try it yourself asks the running models. T71.1 is against the image that goes to AWS; T71.2 against the API, the models and the database of the clock story, with the file of loans that same system made; T71.3 and T71.4 with the answers of the official file, where only delays and failures are made up. T71.5 is the same code without an image, on made-up models.
 
 | ID | What it checks | Functions | Kind | Runs in |
 |---|---|---|---|---|
@@ -1042,6 +1042,7 @@ F8, step 8.5 ([D-260](decisions.md#d-260)). The same site, served by the API in 
 | T71.2 | In a browser, on every loan of a file made by the system: the page opens on the stored answer; with the five sliders moved together it shows the chance of default, loss, expected loss, expected return and decision the API gives for exactly those changes, by the models of the loan's month; "Back to the real loan" brings the stored answer back | `tests/integration/test_clock.py::test_the_live_simulator_shows_what_the_models_of_the_loan_answer` | Integration | CI |
 | T71.3 | A late answer never replaces the last move, one question is asked at a time and what was passed on the way is not asked; when the API fails or nobody is at the address, the page says so and shows no number, decision or note, and "Ask again" recovers | `tests/web/test_live.py::test_the_last_move_wins_whatever_order_and_delay_the_answers_have`<br>`tests/web/test_live.py::test_when_the_system_does_not_answer_no_old_number_stays_as_if_it_were_new` | Browser | Workflow `site` |
 | T71.4 | Live, the five pages open with no error, are accessible and fit a phone and a laptop, and none asks the visitor to ask for a session; the simulator is accessible after a move and after a failure, and moves with the keyboard; the published site shows nothing of the live one and asks no API | `tests/web/test_live.py::test_every_page_of_the_live_site_opens_clean_is_accessible_and_fits`<br>`tests/web/test_live.py::test_the_live_simulator_is_accessible_when_it_moves_and_when_it_fails`<br>`tests/web/test_live.py::test_the_public_site_shows_nothing_of_the_live_one` | Browser | Workflow `site` |
+| T71.5 | With no folder of the site, the API starts, says so in its log, answers what it answers with it, and gives 404 to every page; with it, only the pages there at start are served, so one written later is not | `tests/unit/test_demo_api.py::test_without_the_site_the_api_starts_warns_and_answers_the_same` | Unit | CI, image |
 
 ## Change history
 
@@ -1174,3 +1175,4 @@ F8, step 8.5 ([D-260](decisions.md#d-260)). The same site, served by the API in 
 | 2026-12-21 | T70.3, T70.4, T70.5, T70.7, T70.13 | T70.3: the ring is blue, the legend names it "Disagreed" and its filter shows exactly those loans; T70.4 and T70.5: the box of the grade has the blue frame exactly on those loans; T70.7: the new sentence of the band; T70.13: no signature, and small lines above titles only with a link back. T70.3, T70.4 and T70.13 fail on the site before the change | [D-258](decisions.md#d-258). Approved by Juan |
 | 2026-12-21 | T70.4, T70.5, T70.7, T70.13 | T70.4 and T70.5: "the minimum return" instead of "the bar"; T70.7: the new title of the band of the author; T70.13: no page shows the word "bar", the band of the author comes right after the opening and starts within the first screen of a laptop, the byline says "Data Scientist, PhD". All four fail on the site before the change | [D-259](decisions.md#d-259). Approved by Juan |
 | 2026-12-22 | T71.1 to T71.4, T32.11, T42.17, T43.18, T32.4, T42.2, T42.13, T43.3, T43.4, T69.8, T70.6 | T71.1 to T71.4, T32.11, T42.17 and T43.18 new. T32.4: an error from before the database started is not sent; T42.2 and T43.3: every address asks for a password, the live site its own; T42.13: Telegram is in both sides; T43.4: the bot's parameters are not something left; T69.8: the pages of the live site; T70.6: the key `live`. All fail on the code before the change but T32.11, a guard on what Grafana already did | Step 8.5, the full demo in AWS; [D-260](decisions.md#d-260) to [D-263](decisions.md#d-263). Approved by Juan |
+| 2026-12-22 | T71.5 | New: nobody tested the API without the folder of the site, and the coverage of the changed lines was 83%, under the 90% asked: T71.1 runs in the image, where coverage is not measured | Step 8.5, after the first CI of #100. Approved by Juan |

@@ -69,7 +69,7 @@ Status of every step of the playbook. Updated in every pull request.
 | | 8.4 Review of the live site | Done | #97 | D-254, E-143: the real path up to T0 on every pull request (job `reproducibility` of `ci.yml`, tests T38.5 changed, T38.6, T22.2 changed); D-255 to D-257: the visit in four numbered steps, the signed band of the author, the gold ring of the loans where the system and the grade disagreed; tests T70.3, T70.6, T70.7 changed, T70.13 |
 | | 8.4 Second review of the live site | Done | #98 | D-258: the blue ring "Disagreed" with its filter and the frame of the grade on single loans, the band without signature, small titles only where they lead back, no buttons in the hero; tests T70.3, T70.4, T70.5, T70.7, T70.13 changed |
 | | 8.4 Review by first readers | Done | #99 | D-259: the band of the author right after the opening of the first page, with "orchestrated" in its title, "Data Scientist, PhD"; "the minimum return" instead of "the bar"; Lending Club explained at its first mention; tests T70.4, T70.5, T70.7, T70.13 changed |
-| | 8.5 The full demo in AWS | In review | PR after #99 | D-260 to D-263: the API serves the site live, with a password of its own; Telegram in AWS, only with the alerts of the session; tests T71, T32.11, T42.17, T43.18 new, and T32.4, T42.2, T42.13, T43.3, T43.4, T69.8, T70.6 changed. The session in AWS that measures it comes after the merge |
+| | 8.5 The full demo in AWS | In review | PR after #99 | D-260 to D-263: the API serves the site live, with a password of its own; Telegram in AWS, only with the alerts of the session; tests T71.1 to T71.5, T32.11, T42.17, T43.18 new, and T32.4, T42.2, T42.13, T43.3, T43.4, T69.8, T70.6 changed. The session in AWS that measures it comes after the merge |
 
 ---
 

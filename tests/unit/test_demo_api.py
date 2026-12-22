@@ -1,11 +1,15 @@
-"""T69.6 to T69.8: the read-only endpoints of the demo on made-up models (step 8.2).
+"""T69.6 to T69.8 and T71.5: the read-only endpoints of the demo on made-up models (step 8.2).
 
 The registry is a dictionary and the store keeps its promises in memory, as in T18; the
 same endpoints against the real Postgres and MLflow are in
 ``tests/integration/test_demo_api.py`` (T69.1 to T69.4).
 """
 
+import json
+import logging
+import shutil
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -189,3 +193,50 @@ def test_the_demo_opens_nothing_else(api: tuple[Api, TestClient]) -> None:
     assert set(mounts) == {"/assets", "/data"}
     assert all(isinstance(files, StaticFiles) for files in mounts.values())
     assert {"/demo/loans", "/demo/what-if"} <= RECORDED
+
+
+# T71.5
+def test_without_the_site_the_api_starts_warns_and_answers_the_same(
+    models: tuple[PDModel, LGDModel], tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    def answers(folder: Path) -> tuple[dict[str, Any], TestClient]:
+        with TestClient(Api(models, settings(site_dir=folder)).app) as client:
+            asked = {
+                "alive": client.get("/health/live"),
+                "no key": client.post("/predict", json=loan(LOAN)),
+                "scored": client.post("/predict", json=loan(LOAN), headers=PREDICT),
+                "what if": _what_if(client, {"fico": 700}),
+                "unknown": client.get("/none"),
+            }
+        # The id of a request is the only thing that changes from one call to the next.
+        own = {"request_id"}
+        return {
+            name: (a.status_code, {k: v for k, v in a.json().items() if k not in own})
+            for name, a in asked.items()
+        }, client
+
+    site = tmp_path / "web"
+    shutil.copytree("web", site)
+    with caplog.at_level(logging.WARNING):
+        with_site, client = answers(site)
+        assert "no demo site" not in caplog.text
+        without, bare = answers(tmp_path / "nothing")
+        assert f"no demo site in {tmp_path / 'nothing'}" in caplog.text
+    assert [status for status, _ in without.values()] == [200, 401, 200, 200, 404]
+    for name in ("alive", "no key", "what if", "unknown"):
+        assert without[name] == with_site[name], name
+    assert without["scored"][1]["pd"] == with_site["scored"][1]["pd"]
+    for page in ("/", "/index.html", "/data/site.json", "/assets/site.css"):
+        assert bare.get(page).status_code == 404, page
+
+    # With it, the pages are those there at start: one written later is not served.
+    pages = sorted(path.name for path in site.glob("*.html"))
+    assert len(pages) == 5
+    (site / "later.html").write_text("later")
+    for name in pages:
+        assert client.get(f"/{name}").content == (site / name).read_bytes(), name
+    assert client.get("/").content == (site / "index.html").read_bytes()
+    assert client.get("/later.html").status_code == 404
+    assert client.get("/data/site.json").json() == json.loads(
+        (site / "data" / "site.json").read_text()
+    ) | {"live": True}
