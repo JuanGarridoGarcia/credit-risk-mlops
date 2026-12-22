@@ -97,7 +97,7 @@ Pair of champions at T0: PD 2, LGD 1. Data up to 2013-12.
 | pd | 10 | 18 | 0.282 | 0.562 | 0.003 |
 | pd | 11 | 17 | 0.341 | 0.595 | 0.003 |
 
-**The input variables that moved most** with a reference 0 to 2 months old (they never alert, [D-149](decisions.md#d-149)):
+**The input variables that moved most** with a reference 0 to 2 months old (they never alert, D-149):
 
 | Variable | Largest PSI | Noise |
 | --- | --- | --- |

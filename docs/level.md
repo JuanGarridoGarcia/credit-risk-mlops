@@ -23,7 +23,7 @@ The trigger was asked in 40 months and retrained in 9.
 | 2018-06 | early_warning, performance_drop | promoted 42 (previous 41), promoted 43 (previous 42) |
 | 2018-08 | early_warning, performance_drop | promoted 46 (previous 45), promoted 47 (previous 46) |
 
-**Level versions** ([D-171](decisions.md#d-171)):
+**Level versions** (D-171):
 
 | Month | Version | Base | Factor | Low | High | Decision |
 | --- | --- | --- | --- | --- | --- | --- |
