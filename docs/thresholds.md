@@ -35,7 +35,7 @@ The rules were written before the values were read, and T33.3 checks that the fi
 |---|---|---|
 | PSI of the PD and of the expected loss rate | The smallest value of the grid 0.10, 0.15, 0.20, 0.25 that no month exceeded with a reference 0 to 2 months old. With the quarterly retraining (D-106) a reference is that old when it is replaced. | 0.25 (largest seen 0.219 and 0.217) |
 | PSI of the LGD | Same rule | 0.15 (largest seen 0.121) |
-| Early warning | The whole interval above 1.0: more first-year defaults than the PD expects, for sure. Chosen by Juan on 2026-11-26, knowing what it does on the history (section 4) | 1.0 |
+| Early warning | The whole interval above 1.0: more first-year defaults than the PD expects, for sure. Chosen on 2026-11-26, knowing what it does on the history (section 4) | 1.0 |
 | AUC and calibration margins | The margins of a segment clearly worse at promotion (D-093). The champion's PD is Platt calibrated, so its validation calibration error is about 0, and the margin is measured from 0 | 0.01 and 0.01 |
 | LGD level error and level correction | The first value of the grid 0.05, 0.10, 0.15, 0.20 above every level correction seen | 0.15 (largest seen 0.134) |
 

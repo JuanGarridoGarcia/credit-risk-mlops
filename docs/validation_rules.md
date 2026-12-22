@@ -1,6 +1,6 @@
 # Validation rules
 
-The catalogue of every data validation rule of the monthly load (playbook step 2.2): what each rule checks, its level, where it runs, why it exists and how many rows of the real file fail it. Every rule was approved by Juan before being written. The rule ids (`R1.1` ...) are the same in the code, in the run report and in the warnings table.
+The catalogue of every data validation rule of the monthly load (playbook step 2.2): what each rule checks, its level, where it runs, why it exists and how many rows of the real file fail it. Every rule was approved before being written. The rule ids (`R1.1` ...) are the same in the code, in the run report and in the warnings table.
 
 Related: [decision log](decisions.md) (D-053 to D-056), [technical document](technical.md) section 4, [data audit](data_audit.md).
 

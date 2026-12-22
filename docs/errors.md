@@ -34,7 +34,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-024](#e-024) | 2026-11-23 | 2.4 | The audit figure came out different on GitHub | Minor |
 | [E-025](#e-025) | 2026-11-23 | 2.4 | PR blocked: a required CI check was renamed | Minor |
 | [E-026](#e-026) | 2026-11-23 | 2.4 | Notebooks check failed on a Dependabot PR: the Kaggle secret was empty | Minor |
-| [E-027](#e-027) | 2026-11-24 | 3.2 | apt could not install `libgomp1` in the image build on Claude's cloud machine | Minor |
+| [E-027](#e-027) | 2026-11-24 | 3.2 | apt could not install `libgomp1` in the image build on the cloud machine | Minor |
 | [E-028](#e-028) | 2026-11-24 | 3.2 | The image size measured by B5 depends on how Docker stores images | Moderate |
 | [E-029](#e-029) | 2026-11-24 | 3.2 | The probability overflowed for an extreme input | Minor |
 | [E-030](#e-030) | 2026-11-24 | 3.2 | The bootstrap of the LGD gave intervals of zero width | Moderate |
@@ -171,7 +171,7 @@ Date: 2026-11-21 · Step: 0.2 · Severity: blocking
 - **Symptom**: the first F0 session could not find `KAGGLE_API_TOKEN`.
 - **Cause**: environment variables are read when the cloud machine starts; the token was added afterwards.
 - **Fix**: a new session for step 0.2.
-- **Prevention**: secrets are configured before a thread starts (recorded in the working rules). No automatic check is possible from inside the project.
+- **Prevention**: secrets are configured before a session starts. No automatic check is possible from inside the project.
 
 <a id="e-002"></a>
 ### E-002 Kaggle CLI blocked by the network allowlist
@@ -180,7 +180,7 @@ Date: 2026-11-21 · Step: 0.2 · Severity: blocking
 
 - **Symptom**: `kaggle` CLI failed with a proxy 403 on `api.kaggle.com`.
 - **Cause**: the new CLI (2.x, needed for the new token format) talks to `api.kaggle.com`, which was not in the network allowlist (only `kaggle.com`, `www.kaggle.com`, `storage.googleapis.com`).
-- **Fix**: `api.kaggle.com` added to the environment allowlist (approved by Juan).
+- **Fix**: `api.kaggle.com` added to the environment allowlist.
 - **Prevention**: the automated download step of F2 (step 2.1) fails fast with a clear message naming the host it could not reach.
 
 <a id="e-003"></a>
@@ -236,7 +236,7 @@ Date: 2026-11-21 · Step: 0.2 · Severity: minor
 <a id="e-008"></a>
 ### E-008 `docker build` could not download anything in the cloud machine
 
-Date: 2026-11-22 · Step: 1.2 · Severity: blocking, only in Claude's cloud machine (not in CI, not on a normal PC)
+Date: 2026-11-22 · Step: 1.2 · Severity: blocking, only in the cloud machine (not in CI, not on a normal PC)
 
 - **Symptom**: pulling `ghcr.io/astral-sh/uv` failed (DNS error on `pkg-containers.githubusercontent.com`), and steps inside the build could not reach PyPI.
 - **Cause**: the cloud machine reaches the internet only through a proxy that inspects TLS with its own certificate authority. Containers do not see the proxy and do not trust its certificate; the GitHub container registry's download host was not reachable at all.
@@ -298,7 +298,7 @@ Date: 2026-11-23 · Step: 2.1 · Severity: minor
 
 Date: 2026-11-23 · Step: 2.1 · Severity: minor (caught before any code was written)
 
-- **Symptom**: the audit (section 5) proposed turning `dti = 999` into missing, and Claude repeated it as the example of a cleaning rule. Checking `annual_inc = 0` at Juan's suggestion (look at related columns) showed that the 135 loans with `dti = 999` have annual incomes of only 15 to 3,600 dollars: 999 is a cap on an enormous ratio caused by an implausible income, not a code for "unknown".
+- **Symptom**: the audit (section 5) proposed turning `dti = 999` into missing, and it was repeated as the example of a cleaning rule. Checking the related columns (`annual_inc = 0`) showed that the 135 loans with `dti = 999` have annual incomes of only 15 to 3,600 dollars: 999 is a cap on an enormous ratio caused by an implausible income, not a code for "unknown".
 - **Cause**: the proposal was based on the value alone, without checking the columns it is computed from.
 - **Fix**: under the cleaning boundary (D-051), cleaning keeps `dti = 999` and `dti = -1` as they are; validation flags them and feature engineering (step 2.4) decides. The same check showed that all 1,667 loans with `annual_inc = 0` are joint applications with `annual_inc_joint` filled and, in 1,659 of them, `dti` empty (division by zero income): a real value, not a code.
 - **Prevention**: a value is treated as a code only if Lending Club's documentation says so; otherwise it is a validation rule. Every rule about a derived column is checked against the columns it is derived from.
@@ -359,8 +359,8 @@ Date: 2026-11-23 · Step: 2.1 · Severity: minor
 Date: 2026-11-23 · Step: 2.2 · Severity: major (caught before implementation)
 
 - **Symptom**: the first version of rules R4.1 and R4.2 (approved as group 4) listed the columns that "never came empty", measured on 2007 to 2018. A team at 2013-12 could not have known that: 4 columns complete through 2013 get empty values later (`num_rev_accts` 2015-10, `inq_last_6mths` 2016-01, `zip_code` 2017-01, one row each; `last_credit_pull_d` from 2014-08, 53 sporadic rows).
-- **Cause**: the same mistake Juan had caught for allowed values (D-056, option B): using knowledge of the file's future to define the contract.
-- **Fix**: found while implementing, before any code was merged, and approved by Juan: required columns come only from the history up to 2013-12 (complete through 2013, required from the month after their last gap); the 3 single rows became reviewed exceptions and `last_credit_pull_d` the dated change C9.
+- **Cause**: the same mistake as with the allowed values (D-056, option B): using knowledge of the file's future to define the contract.
+- **Fix**: found while implementing, before any code was merged: required columns come only from the history up to 2013-12 (complete through 2013, required from the month after their last gap); the 3 single rows became reviewed exceptions and `last_credit_pull_d` the dated change C9.
 - **Prevention**: test T4.16 runs the base contract alone over every real delivery and checks that it stops exactly at the months of the recorded changes, so a rule built from future data shows up as an unexplained stop. Every threshold chosen from data now says which months it was measured on.
 
 <a id="e-021"></a>
@@ -380,7 +380,7 @@ Date: 2026-11-23 · Step: 2.3 · Severity: minor
 
 - **Symptom**: test T5.13 expected the counts of the audit and of D-041/D-042 at T0 = 2014-01: 12,078 matured loans, train 7,745, validation 4,333 with 432 defaults, 2,230 old-policy loans. The version built from clean at T0 has 12,057: train 7,733 (1,019 defaults), validation 4,324 (429 defaults), 2,226 old-policy loans and 25 matured loans with no outcome yet.
 - **Cause**: the audit counted matured loans with their final status in the 2019-03 snapshot. 25 of them were resolved after T0, between 2014-02 and 2016-01 (21 of the current policy, 9 of them defaults; 4 of the old policy), so at T0 nobody could know their label. The same mistake as E-020: a figure computed with knowledge of the file's future.
-- **Fix**: T5.13 (approved by Juan) checks the counts known at T0 and reconciles them with the audit: the 21 and 4 loans are found in the later deliveries and added back give 12,078 and 2,230. The decisions keep their text; the numbers of the first model are those of technical.md, step 2.3. The difference does not change D-041 (still enough defaults for the first model).
+- **Fix**: T5.13 checks the counts known at T0 and reconciles them with the audit: the 21 and 4 loans are found in the later deliveries and added back give 12,078 and 2,230. The decisions keep their text; the numbers of the first model are those of technical.md, step 2.3. The difference does not change D-041 (still enough defaults for the first model).
 - **Prevention**: every count of a training set comes from a version built at its cutoff (T5.13, T5.14), never from the whole file.
 
 <a id="e-023"></a>
@@ -400,7 +400,7 @@ Date: 2026-11-23 · Step: 2.4 · Severity: minor
 
 - **Symptom**: the first full run of the Notebooks workflow (D-065) on GitHub executed the notebook without error and every table matched, but `reports/data_audit/loans_per_month.png` changed from 58,213 to 49,354 bytes; decoded, 38,719 pixels differed, spread over the whole plot.
 - **Cause**: the cloud machine where the figure was made has a system-wide `/etc/matplotlib/matplotlibrc` that sets the font to Inter (plus `figure.dpi` and text hinting). matplotlib reads it silently, so the committed figure used Inter while GitHub, without that file, used matplotlib's own DejaVu Sans. The figure depended on the machine's settings, not only on the code and the locked versions. Found by printing the GitHub image in the job log: same plot, different font. On the way, comparing pixels instead of bytes was tried and failed for the same reason.
-- **Fix**: the notebook calls `matplotlib.rcdefaults()` right after choosing the backend, so it ignores any machine settings. The figure was made again: the new file is byte-identical to the one GitHub produced. Independently, Juan decided to leave the PNG figures out of the comparison (`git diff --exit-code -- reports/data_audit ':(exclude)*.png'`): a figure only draws a table that is still compared, so a changed number is still caught, and a figure check is more likely to fail for reasons that are not errors. A failed run uploads its outputs as a workflow artifact, kept 14 days.
+- **Fix**: the notebook calls `matplotlib.rcdefaults()` right after choosing the backend, so it ignores any machine settings. The figure was made again: the new file is byte-identical to the one GitHub produced. Independently, the PNG figures were left out of the comparison (`git diff --exit-code -- reports/data_audit ':(exclude)*.png'`): a figure only draws a table that is still compared, so a changed number is still caught, and a figure check is more likely to fail for reasons that are not errors. A failed run uploads its outputs as a workflow artifact, kept 14 days.
 - **Prevention**: `rcdefaults()` makes every figure of the notebook independent of the machine. Every number shown in a figure is also written to a table in `reports/data_audit`, which is compared.
 
 <a id="e-025"></a>
@@ -420,17 +420,17 @@ Date: 2026-11-23 · Step: 2.4 · Severity: minor
 
 - **Symptom**: on Dependabot PR #4 (`psycopg` floor), the `Notebooks` workflow stopped at the E-023 guard: `KAGGLE_API_TOKEN` was empty, although the repository secret existed.
 - **Cause**: GitHub gives workflows started by Dependabot only the secrets stored as **Dependabot secrets**, never the Actions secrets, so a malicious dependency update cannot read them.
-- **Fix**: Juan added `KAGGLE_API_TOKEN` also as a Dependabot secret (Settings > Secrets and variables > Dependabot). PR #4 was then green and merged.
+- **Fix**: `KAGGLE_API_TOKEN` was added also as a Dependabot secret (Settings > Secrets and variables > Dependabot). PR #4 was then green and merged.
 - **Prevention**: the guard message, `docs/technical.md` and D-065 say that the secret must exist in both places.
 
 <a id="e-027"></a>
-### E-027 apt could not install `libgomp1` in the image build on Claude's cloud machine
+### E-027 apt could not install `libgomp1` in the image build on the cloud machine
 
 Date: 2026-11-24 · Step: 3.2 · Severity: minor
 
-- **Symptom**: building the images on Claude's cloud machine, `apt-get update` failed: first `405 Method Not Allowed`, then `403 Forbidden`, then `Could not load certificates from /run/secrets/extra_ca ... Permission denied`.
+- **Symptom**: building the images on the cloud machine, `apt-get update` failed: first `405 Method Not Allowed`, then `403 Forbidden`, then `Could not load certificates from /run/secrets/extra_ca ... Permission denied`.
 - **Cause**: three things in a row. The machine's proxy only tunnels HTTPS, and Debian's sources use plain HTTP; `deb.debian.org` was not on the machine's list of allowed hosts; and apt downloads as its own unprivileged user `_apt`, which cannot read a build secret mounted with the default mode (readable by root only).
-- **Fix**: `deb.debian.org` added to the allowed hosts of the cloud environment (approved by Juan). In the Dockerfile, only when the `extra_ca` secret is present (E-008), apt goes over HTTPS through the proxy with that CA, the secret is mounted with mode `0444` at `/run/extra_ca.pem` (outside `/run/secrets`: this step stays in the history of the shipped images, which B5 scans for secret words, and the CA is a public certificate), and the sources are restored to HTTP afterwards. Without the secret (CI, a normal PC) the step is the plain `apt-get install`.
+- **Fix**: `deb.debian.org` added to the allowed hosts of the cloud environment. In the Dockerfile, only when the `extra_ca` secret is present (E-008), apt goes over HTTPS through the proxy with that CA, the secret is mounted with mode `0444` at `/run/extra_ca.pem` (outside `/run/secrets`: this step stays in the history of the shipped images, which B5 scans for secret words, and the CA is a public certificate), and the sources are restored to HTTP afterwards. Without the secret (CI, a normal PC) the step is the plain `apt-get install`.
 - **Prevention**: the comment in the Dockerfile explains the three parts.
 
 <a id="e-028"></a>
@@ -439,8 +439,8 @@ Date: 2026-11-24 · Step: 3.2 · Severity: minor
 Date: 2026-11-24 · Step: 3.2 · Severity: moderate
 
 - **Symptom**: the first `serve` image measured 973 MB with `docker image inspect --format {{.Size}}` (the measure of B5), above its 800 MB budget (D-078), although its layers add up to 752 MB.
-- **Cause**: Docker reports `Size` differently by image store. With the containerd image store (the default of new Docker installs, used on Claude's cloud machine) it adds the compressed layers to the unpacked ones; with the classic store it is the unpacked size only. The same image gives two numbers, so a budget can pass in one place and fail in another. The 466 MB of the F2 image (D-052) was measured the first way: its layers add up to 356 MB.
-- **Fix**: B5 now measures the unpacked size as the sum of the image's layers (`docker history`), the same on every machine (change approved by Juan on 2026-11-24). Measured that way: `serve` 752 MB, `train` 1,229 MB, the F2 image 356 MB.
+- **Cause**: Docker reports `Size` differently by image store. With the containerd image store (the default of new Docker installs, used on the cloud machine) it adds the compressed layers to the unpacked ones; with the classic store it is the unpacked size only. The same image gives two numbers, so a budget can pass in one place and fail in another. The 466 MB of the F2 image (D-052) was measured the first way: its layers add up to 356 MB.
+- **Fix**: B5 now measures the unpacked size as the sum of the image's layers (`docker history`), the same on every machine (changed on 2026-11-24). Measured that way: `serve` 752 MB, `train` 1,229 MB, the F2 image 356 MB.
 - **Prevention**: B5 states which size it measures and why.
 
 <a id="e-029"></a>
@@ -470,7 +470,7 @@ Date: 2026-11-24 · Step: 3.2 · Severity: moderate
 
 - **Symptom**: at T0 the coefficients of `pub_rec` and of the credit history had the opposite sign to D-080, so the signs rule would block every promotion.
 - **Cause**: most likely overlap with other features (the grade, FICO, the number of accounts) and little own signal on 7,733 loans, so their coefficients fall on either side of zero depending on the sample.
-- **Fix**: D-092, chosen by Juan: the feature with the worst wrong sign is removed and the model refitted, until every sign holds. At T0 both features were removed.
+- **Fix**: D-092: the feature with the worst wrong sign is removed and the model refitted, until every sign holds. At T0 both features were removed.
 - **Prevention**: the removed features are logged in the run; T9.4 keeps checking the signs.
 
 <a id="e-032"></a>
@@ -480,7 +480,7 @@ Date: 2026-11-24 · Step: 3.3 · Severity: moderate
 
 - **Symptom**: the logistic regression beat the baseline clearly overall, yet was rejected because one quarter's calibration error was worse by less than one point, with an interval entirely below zero.
 - **Cause**: with enough loans, a paired bootstrap finds even a negligible difference "clear". The rule of D-081 had no notion of a difference too small to matter.
-- **Fix**: D-093, chosen by Juan: a segment blocks only if it is clearly worse by more than a margin (PD: 0.01 of AUC and of calibration error; LGD: 0.02 of calibration error).
+- **Fix**: D-093: a segment blocks only if it is clearly worse by more than a margin (PD: 0.01 of AUC and of calibration error; LGD: 0.02 of calibration error).
 - **Prevention**: T9.3 has a case clearly worse but within the margin, which passes.
 
 <a id="e-033"></a>
@@ -550,7 +550,7 @@ Date: 2026-11-24 · Step: 4.1 · Severity: moderate
 
 - **Symptom**: the full unit suite failed T1.11, "system code never touches the simulator", after the flow was written.
 - **Cause**: the flow had a `publish` task that called the simulator. D-043 keeps the simulated world (the only code that opens the 2019 file) apart from the system.
-- **Fix**: Juan decided D-105: publishing is not a task of the system's flow; the simulator runs before it. The flow starts from the deliveries that have arrived.
+- **Fix**: D-105: publishing is not a task of the system's flow; the simulator runs before it. The flow starts from the deliveries that have arrived.
 - **Prevention**: T1.11 did its job. New system modules are covered by it automatically, because it scans the whole installed package.
 
 <a id="e-040"></a>
@@ -600,7 +600,7 @@ Date: 2026-11-24 · Step: 5.1 · Severity: major
 
 - **Symptom**: T18.13 (20 clients without pause) gave p95 1,625 ms; one process answered about 14 requests a second.
 - **Cause**: two. (1) Scoring one loan took 31 ms: `Prepare.transform` and `cleaning.convert` call polars once per column (about 100 calls for one row), and the PD's model matrix was built three times (PD, explanation, and the LGD's own). (2) The measuring clients ran in the same Python process as the server (E-045).
-- **Fix**: `Prepare.transform` computes the numeric and gap columns in one polars call and the categories in numpy; `cleaning.convert` computes every mask in one call; the API builds the PD's matrix once and passes it to the PD and its explanation (`x` argument). Same values to the last bit (every model test unchanged and green). The LGD's linear model sums row by row, like the PD, so a loan gets exactly the same LGD alone or in a batch (T18.4). 12 ms of work a loan, 70 answers a second for one process. With 20 clients always waiting the p95 was still 364 ms: that test measured saturation, and Juan changed it to an open load (D-122).
+- **Fix**: `Prepare.transform` computes the numeric and gap columns in one polars call and the categories in numpy; `cleaning.convert` computes every mask in one call; the API builds the PD's matrix once and passes it to the PD and its explanation (`x` argument). Same values to the last bit (every model test unchanged and green). The LGD's linear model sums row by row, like the PD, so a loan gets exactly the same LGD alone or in a batch (T18.4). 12 ms of work a loan, 70 answers a second for one process. With 20 clients always waiting the p95 was still 364 ms: that test measured saturation, so it was changed to an open load (D-122).
 - **Prevention**: T18.13 runs in every CI and fails above 200 ms; it prints the capacity, recorded in technical.md.
 
 <a id="e-045"></a>
@@ -680,7 +680,7 @@ Date: 2026-11-25 · Step: 5.2 · Severity: minor
 
 - **Symptom**: the job `integration` of the pull request ended as `cancelled` ("The operation was canceled") at 25 minutes, after all its tests had passed (110 integration, 2 destructive), while it wrote the coverage summary.
 - **Cause**: `timeout-minutes: 25`, set in F3, left a few minutes of margin; the smoke test and the rehearsal of the publication (T22.3, T22.4) add about 4 minutes on the runners of GitHub, which are slower than the cloud machine (the integration tests took 14 minutes).
-- **Fix**: the limit is now 35 minutes. Juan chose on 2026-11-25 not to split the job into parallel ones, to keep a single build (D-133) and a single coverage (D-064).
+- **Fix**: the limit is now 35 minutes. The job was not split into parallel ones (2026-11-25), to keep a single build (D-133) and a single coverage (D-064).
 - **Prevention**: the limit's comment says what fills it; a limit hit with green tests shows as cancelled, not failed, and is read in the job's log.
 
 <a id="e-053"></a>
@@ -700,7 +700,7 @@ Date: 2026-11-25 · Step: 5.2 · Severity: minor
 
 - **Symptom**: on the run of main after the merge of #15, every test passed and the job `publish` stopped at its Trivy step: `credit-risk:serve (debian 13.7) Total: 4 (HIGH: 4)`. Nothing was pushed to GHCR and no tag moved.
 - **Cause**: two findings published after the weekly scan of Monday, both in OS packages of the official base image, none in our code or our Python packages: CVE-2026-107494 (OpenSSL, denial of service of a QUIC server; no fix in Debian yet) and CVE-2026-124851 (zstd, information disclosure; fixed in Debian, not yet in the official Python image). Scanned again on the cloud machine: serve and train show the same two and nothing else, also with the newest base image.
-- **Fix**: the base image moves to its digest of 2026-11-24 (Debian 13.8, OpenSSL 3.5.9), and the two findings enter `.trivyignore.yaml` with reason and expiry as D-029 and D-038 say (Juan chose on 2026-11-25 to keep D-038 now that the images are public, as nothing is deployed until F7): OpenSSL until 2026-12-22, zstd until 2026-12-06 (short on purpose). Neither is reachable: nothing speaks QUIC, nothing loads libzstd.
+- **Fix**: the base image moves to its digest of 2026-11-24 (Debian 13.8, OpenSSL 3.5.9), and the two findings enter `.trivyignore.yaml` with reason and expiry as D-029 and D-038 say (D-038 is kept, 2026-11-25, now that the images are public, as nothing is deployed until F7): OpenSSL until 2026-12-22, zstd until 2026-12-06 (short on purpose). Neither is reachable: nothing speaks QUIC, nothing loads libzstd.
 - **Prevention**: none needed; this is the brake of D-135 doing its job. New findings appear any day, so a publication can stop for a reason that did not exist when the pull request passed; the expiries force a review.
 
 <a id="e-055"></a>
@@ -721,7 +721,7 @@ Date: 2026-11-25 · Step: 5.2 · Severity: moderate
 - **Symptom**: the stack started from the images of `sha-ff1c554` pulled from GHCR without logging in, empty volumes, `make replay TO=2014-02`. The month 2014-01 trained and promoted PD, LGD and the buy rule; then the investor of 2014-02 sent its 15,269 listings to the API and bought none (`sim.invested`: scored 15,269, bought 0). Every prediction was stored with `rule_version` empty. The log of the clock said `API_URL or API_ADMIN_KEY not set: the API will notice by polling`.
 - **Cause**: the clock runs the monthly flow in its own process (D-107), and after a promotion the flow tells the API to reload with the admin key (D-111). In `docker-compose.yml` the worker had that key but the clock did not, so the notice was skipped. The investor of the next month started 10 seconds after the buy rule was promoted, and the API only loaded it by polling 50 seconds later. The integration tests of the clock set the key in the environment of the test process, so they never went through compose.
 - **Fix**: the clock service gets `API_ADMIN_KEY`, like the worker. Checked on the cloud machine with the same published images: with the clock recreated, the reload step of the flow, run inside it, reaches the API (`/admin/reload` answers); the investors of 2014-03 and 2014-04 bought 1,526 and 1,651 notes with buy rule 1.
-- **Prevention**: T22.6 reads compose: the services that run the monthly flow (worker and clock) have the admin key and no other service has it; a new service of the train image fails the test until someone decides whether it runs the flow. Juan chose this unit test over an integration test that would train a model in compose, slower in a job already close to its limit (E-052); a wrong key already leaves a `reload_failed` alert.
+- **Prevention**: T22.6 reads compose: the services that run the monthly flow (worker and clock) have the admin key and no other service has it; a new service of the train image fails the test until someone decides whether it runs the flow. This unit test was chosen over an integration test that would train a model in compose, slower in a job already close to its limit (E-052); a wrong key already leaves a `reload_failed` alert.
 
 <a id="e-057"></a>
 ### E-057 The Wilson interval of a cohort with no early default started a hair above zero, which the table refuses
@@ -801,7 +801,7 @@ Date: 2026-11-26 · Step: 6.2 (found on main) · Severity: moderate
 - **Symptom**: on main, after the merge of PR #20, the job `publish (GHCR)` failed: `smoke: FAILED: SmokeError('cannot pull Postgres: error while interpolating services.grafana.environment.GF_SECURITY_ADMIN_PASSWORD: required variable GRAFANA_ADMIN_PASSWORD is missing a value')`. Nothing was published and `main` in the registry stayed on the commit of #19, as D-134 intends.
 - **Cause**: the smoke test (`tests/smoke.py`, D-134) runs compose with an environment of its own, not `.env`. Compose reads the whole file before starting any service, and 6.2 added two variables it requires (`GRAFANA_ADMIN_PASSWORD`, `GRAFANA_DB_PASSWORD`, written `${...:?}`). The smoke test does not start Grafana, but compose refuses to interpolate the file without them. The publish job runs only on main, so the pull request could not show it.
 - **Fix**: the smoke test gives both a placeholder, as it already did for the keys of the worker and the clock. Reproduced with `docker compose config` and the smoke environment alone: it fails without them and passes with them.
-- **Prevention**: [T22.7](tests.md#t22-delivery), approved by Juan: every variable compose requires (`${NAME:?...}`) is set by the smoke test, so a new required variable fails in the pull request, not on main. Written, it also showed the two API keys of E-056 would have been caught the same way.
+- **Prevention**: [T22.7](tests.md#t22-delivery): every variable compose requires (`${NAME:?...}`) is set by the smoke test, so a new required variable fails in the pull request, not on main. Written, it also showed the two API keys of E-056 would have been caught the same way.
 
 <a id="e-065"></a>
 ### E-065 The exam stopped at 2016-04: the inner search of the LGD scored loans of a term the PD does not cover, and every error was NaN
@@ -811,7 +811,7 @@ Date: 2026-11-26 · Step: 6.2 (exam of the thresholds) · Severity: serious
 - **Symptom**: the monthly flow of 2016-04 of the exam failed in `train-lgd`: the 50 LightGBM trials ended `failed with value nan` and Optuna raised `ValueError: No trials are completed yet.` The clock stopped there with a `flow_failed` alert.
 - **Cause**: the LGD only predicts the terms the PD covers (D-100, D-101) and gives null (NaN) for any other term. At 2016-04 the PD covered only 36 months (too few 60-month defaults in its validation, D-070), but the first 60-month loans already had a known LGD inside the inner validation of the LGD (36 of 1,876 rows). The inner search scored every row, so one NaN made each RMSE NaN. The outer comparison already filtered to the covered terms (D-094); the inner search did not. The ridge search hid the same fault: `max` over NaN scores silently kept the first alpha of the grid.
 - **Fix**: `train_lgd` scores the inner search (and its early stopping) only on the rows of the covered terms, as validation is scored; training keeps every term, as before. Reproduced on the training set of 2016-04 of the exam: RMSE NaN before, 0.235 on the covered rows after. Every earlier cutoff is unchanged, because the uncovered rows only appear from 2016-04 (earlier they would have failed the same way).
-- **Prevention**: [T12.8](tests.md#t12-lgd), approved by Juan: made-up data with a term outside the covered ones in the inner validation; it fails on the code before the fix. The exam itself caught it, which is its purpose: the period 2014 to 2018 is the first time 60-month loans enter the LGD before the PD covers them.
+- **Prevention**: [T12.8](tests.md#t12-lgd): made-up data with a term outside the covered ones in the inner validation; it fails on the code before the fix. The exam itself caught it, which is its purpose: the period 2014 to 2018 is the first time 60-month loans enter the LGD before the PD covers them.
 
 <a id="e-066"></a>
 ### E-066 Starting the exam again from nothing kept the models of the previous exam in MLflow, and its first month failed
@@ -911,7 +911,7 @@ Date: 2026-12-01 · Step: 7.2 PR 2a (fixes PR #33) · Severity: major (caught be
 - **Symptom**: none in AWS: the base had not been applied yet. Writing the Terraform of the system against the policy of the role `credit-risk-github-apply` showed that three things it needs would be denied: the CloudFront distributions and their VPC origin (D-188), the private names of Cloud Map (D-196) and the kill switch (D-197).
 - **Cause**: the statement `OnlyIreland` denied every action asked outside `eu-west-1`, except the global services known when the base was designed (IAM, STS, Budgets, billing, support, account). CloudFront is global and its API is called in `us-east-1`; Cloud Map creates a private hosted zone of Route 53, another global service. And `iam:PassRole` only let the roles of the system go to ECS tasks, so neither Lambda nor EventBridge Scheduler could receive theirs. The base was designed before the system it serves, and its tests (T39.2) checked that the role stays in Ireland, not that it can do what the system needs.
 - **Fix**: `OnlyIreland` also exempts `cloudfront:*` and `route53:*`; `iam:PassRole` also allows `lambda.amazonaws.com` and `scheduler.amazonaws.com`; the boundary of the roles of the system lets the kill switch find and delete only what carries the tag `Stack=system`. New test T39.5 checks the exact list of exceptions, the services that may receive roles, and the tag condition of the kill switch.
-- **Prevention**: T39.5 fixes the list, so any widening is a visible change to a test that Juan approves. T45.1 checks that every action the policies of the system use is allowed by the boundary, so the next missing permission fails in the pull request, not in the first real `aws-up`. The first real run (T44) is the last check.
+- **Prevention**: T39.5 fixes the list, so any widening is a visible change to an approved test. T45.1 checks that every action the policies of the system use is allowed by the boundary, so the next missing permission fails in the pull request, not in the first real `aws-up`. The first real run (T44) is the last check.
 
 <a id="e-076"></a>
 ### E-076 T22.4 failed in the cloud machine before any image was published: it spoke to its registry before the registry listened
@@ -980,7 +980,7 @@ Date: 2026-12-01 · Step: 7.2 · Severity: minor
 
 - **Symptom**: on Dependabot's #37 (six Python packages up), every test passed and the job `dependencies (pip-audit)` failed: `semver 3.1.2 CVE-2026-140095, fix 3.1.3`.
 - **Cause**: a vulnerability published after the last scan, in `semver`, which the project does not use directly; Prefect requires it (`semver>=3.0.4`). #37 does not change it: main locks the same 3.1.2, so the weekly scan of Monday would have failed too.
-- **Fix**: `uv lock --upgrade-package semver==3.1.3`, the patch with the fix and nothing more (Juan chose it over 3.2.0, the newest, and over an exception with a date, since the fix exists). `make audit` finds nothing after it.
+- **Fix**: `uv lock --upgrade-package semver==3.1.3`, the patch with the fix and nothing more (chosen over 3.2.0, the newest, and over an exception with a date, since the fix exists). `make audit` finds nothing after it.
 - **Prevention**: none needed; pip-audit on every change of `uv.lock` and every Monday is the brake of D-029 doing its job.
 
 <a id="e-083"></a>
@@ -990,7 +990,7 @@ Date: 2026-12-01 · Step: 7.2 · Severity: major (no image of those two commits 
 
 - **Symptom**: the runs of CI for the merges of #38 and #39 into main ended as cancelled: `integration (image + Postgres)` was stopped at 35 minutes during its last tests, and `publish` was skipped, so GHCR has no image of either commit (`aws-up` runs the images of its commit). PR #40 was stopped the same way.
 - **Cause**: the same as E-070. The pull request of #38 passed with the job at about 32 minutes; on main the runners are slower and it went past 35. On main: about 6 minutes building the three images and 29 of tests, of which `test_flows` 10, the release and the smoke test 6, the photo of the system (T46, added by #38) about 2. #40 adds about 3 minutes the first time, pulling the new image of Grafana. Watching the length of the job was part of each pull request of F7 (E-070), and the margin left by #38 was not reported.
-- **Fix**: the limit is now 45 minutes (Juan chose it on 2026-12-01, to publish main again at once, over splitting the job in two parallel ones or first looking into `test_flows`; those are to study in step 7.3).
+- **Fix**: the limit is now 45 minutes (chosen on 2026-12-01, to publish main again at once, over splitting the job in two parallel ones or first looking into `test_flows`; those are to study in step 7.3).
 - **Prevention**: the limit still fails loudly when the job grows; the length of the job, on main and not only on the pull request, is reported in each pull request.
 
 <a id="e-084"></a>
@@ -1000,7 +1000,7 @@ Date: 2026-12-02 · Step: 7.2 · Severity: minor (nothing published; nothing ran
 
 - **Symptom**: on the run of main after the merge of #40, every job passed (`integration` in 31.5 minutes, E-083) and `publish` stopped at its Trivy step: `credit-risk:grafana (alpine 3.24.4) Total: 3 (HIGH: 3)`, the same finding in `busybox`, `busybox-binsh` and `ssl_client` 1.37.0-r31. `serve` and `train` were clean. Nothing was pushed to GHCR.
 - **Cause**: CVE-2026-140044, published after the scan of the evening before, in the Alpine of the official Grafana image, so also in 12.4.16: an information disclosure of the BusyBox web server, which nothing in the image runs. Alpine fixed it (1.37.0-r32); the official image of Grafana was not rebuilt yet.
-- **Fix**: an exception in `.trivyignore.yaml` with its reason, until 2026-12-15, short on purpose, as D-038 and E-054 do with fixes not yet in an official image (Juan chose it on 2026-12-02 over upgrading the package inside our image, which would make the build depend on the repositories of Alpine at that moment, and over waiting).
+- **Fix**: an exception in `.trivyignore.yaml` with its reason, until 2026-12-15, short on purpose, as D-038 and E-054 do with fixes not yet in an official image (chosen on 2026-12-02 over upgrading the package inside our image, which would make the build depend on the repositories of Alpine at that moment, and over waiting).
 - **Prevention**: none needed; this is the brake of D-135 doing its job, as in E-054.
 
 <a id="e-085"></a>
@@ -1010,7 +1010,7 @@ Date: 2026-12-03 · Step: 7.2 · Severity: major (security updates of the base i
 
 - **Symptom**: reviewing the Trivy exceptions due on 2026-12-06, the official `python:3.12.16-slim-trixie` had a newer digest than ours and no pull request of Dependabot proposed it. Dependabot never changed the `Dockerfile` (its history has only our commits), and #30 moved the digest of Postgres in compose but not in the `Dockerfile` (#42 aligned it by hand).
 - **Cause**: the `Dockerfile` names its four base images (Python, uv, dbmate, Postgres) as `ARG NAME=image@digest` and then `FROM ${NAME}`; Dependabot reads only images written in a `FROM` line, so it never sees them. The exceptions of `.trivyignore.yaml` said "Dependabot proposes the new digest", which was not true for these images. The `Dockerfile` of Grafana writes its image in `FROM` and gets its pull requests (#36).
-- **Fix**: on 2026-12-03 the newest digest of the Python image, checked by hand, still had the zstd finding and no longer the zlib one (in neither digest); Juan chose to extend zstd to 2026-12-20, with its reason corrected, and to remove zlib. Then each base image went into a `FROM` line of its own, and the `Makefile` and the tests read dbmate from it (D-209).
+- **Fix**: on 2026-12-03 the newest digest of the Python image, checked by hand, still had the zstd finding and no longer the zlib one (in neither digest); zstd was extended to 2026-12-20, with its reason corrected, and zlib was removed. Then each base image went into a `FROM` line of its own, and the `Makefile` and the tests read dbmate from it (D-209).
 - **Prevention**: the `Dockerfile` has no `ARG` with an image left; its header says why. T46.5 reads the `FROM postgres` line, and the `Makefile` and the integration tests stop if the `FROM ... AS dbmate` line is missing, so the lines cannot go back to `ARG` without a failure.
 
 <a id="e-086"></a>
@@ -1030,7 +1030,7 @@ Date: 2026-12-03 · Step: 7.2 · Severity: blocking (nothing could be created; f
 
 - **Symptom**: CloudShell in Ireland answered "Your project is assigned to Europe (Stockholm) eu-north-1"; in Stockholm it waited for the verification of the account. Adding the OpenID Connect provider of GitHub in the console of IAM answered "Feature not available. To use this feature, activate advanced features".
 - **Cause**: the account was opened with the new sign-up of AWS (projects, [AWS docs](https://docs.aws.amazon.com/accounts/latest/reference/project-regions.html)). It gives each project one region by the country of its address (Spain: Stockholm), and applies rules (service control policies) that cannot be changed: only that region, a short list of global services in us-east-1, and, on the free and paid plans, no identity providers in IAM (`iam:*Provider*`, [AWS docs](https://docs.aws.amazon.com/accounts/latest/reference/scps-and-rcps-for-projects.html)). D-180 (Ireland) and D-181 (OIDC) assumed a classic account.
-- **Fix**: Juan moved the account to the paid plan and activated the advanced features (D-210); the provider of GitHub was then created and deleted by hand. The system moved to Stockholm (D-211).
+- **Fix**: the account was moved to the paid plan and the advanced features were activated (D-210); the provider of GitHub was then created and deleted by hand. The system moved to Stockholm (D-211).
 - **Prevention**: the technical document says what kind of account the project needs and how to check it before the base (`bootstrap.sh`): the provider of GitHub can be created, and the region is Stockholm.
 
 <a id="e-088"></a>
@@ -1050,7 +1050,7 @@ Date: 2026-12-07 · Step: 7.2 · Severity: minor (a false alarm of a scheduled c
 
 - **Symptom**: the workflow `reproducibility` (T38.5) failed on main on 2026-12-07. Of its three checks, the champions and every metric of every run were the published ones; in the training set of T0, the version (the hash of its rows) and its sizes were the same, but `features_sha256`, the hash of the file `features.parquet`, was not.
 - **Cause**: Polars writes its own version in the header of every parquet file ("Polars version 2.1.0, build ..."); writing the same frame with 2.1.0 and 2.2.0 gives two different files. Dependabot #37 (merged 2026-12-02) moved Polars to 2.2.0; the last good run was on 2026-11-30. Pull requests do not run this check (D-176), so the first scheduled run after the update found it. T38.5 used the hash of the file as a proof of the same data, which is the job of the version.
-- **Fix**: T38.5 no longer compares the hash of the file; the version, the hash of the rows, proves the same training set (chosen by Juan over writing the reference again, which would fail at the next Polars, and over writing the parquet without the version, which would still depend on the library of zstd). The hash of the file keeps its own job: a training set stored on disk is checked against it before use, so a damaged or changed file is still refused.
+- **Fix**: T38.5 no longer compares the hash of the file; the version, the hash of the rows, proves the same training set (chosen over writing the reference again, which would fail at the next Polars, and over writing the parquet without the version, which would still depend on the library of zstd). The hash of the file keeps its own job: a training set stored on disk is checked against it before use, so a damaged or changed file is still refused.
 - **Prevention**: the reference of T38.5 holds only what describes the data and the models, nothing that describes the tools that wrote them.
 
 <a id="e-090"></a>
@@ -1060,7 +1060,7 @@ Date: 2026-12-09 · Step: 7.2 · Severity: minor (no image was published with it
 
 - **Symptom**: after merging #53, the job `publish (GHCR)` of main failed at Trivy on the images `serve` and `train`: CVE-2026-136270, HIGH, in `libc6` and `libc-bin` 2.41-12+deb13u5. Every test job passed, and the image of Grafana was clean.
 - **Cause**: the vulnerability was published on 2026-12-08, after the last good publication. Debian fixed it in 2.41-12+deb13u6, but the official `python:3.12.16-slim-trixie` image still carries deb13u5, also in its newest digest (Dependabot #47). It lets someone who already runs code in a container, and controls its environment, raise privileges through `OUTPUT_CHARSET` and a program with setuid.
-- **Fix**: an exception in `.trivyignore.yaml` with its reason, until 2026-12-20, short on purpose, as D-038 does with fixes not yet in the official image (Juan chose it on 2026-12-09 over upgrading glibc inside our image, which would make the build depend on the repositories of Debian at that moment). The pull requests of Dependabot wait until main publishes again.
+- **Fix**: an exception in `.trivyignore.yaml` with its reason, until 2026-12-20, short on purpose, as D-038 does with fixes not yet in the official image (chosen on 2026-12-09 over upgrading glibc inside our image, which would make the build depend on the repositories of Debian at that moment). The pull requests of Dependabot wait until main publishes again.
 - **Prevention**: none needed; this is the brake of D-135 doing its job, as in E-054 and E-084. D-038 is reviewed at the first real start of the system in AWS.
 
 <a id="e-091"></a>
@@ -1080,7 +1080,7 @@ Date: 2026-12-09 · Step: 7.2 · Severity: minor (no update was lost but `boto3`
 
 - **Symptom**: with D-212, Dependabot opened no pull request. Its log: "Handled error whilst updating boto3: dependency_file_not_resolvable", uv finding no versions that fit. The same error is in every run of the update of the Python packages since 2026-12-01 (six runs), each marked failed; no one saw it because the other pull requests were still opened.
 - **Cause**: `boto3` entered as a direct dependency with the storage in S3 (D-194), next to `s3fs`. Each `boto3` asks for the `botocore` of its own release, and `s3fs`, through `aiobotocore`, allows only a narrow range of `botocore`. So `boto3` can move only when `aiobotocore` moves; Dependabot tries to move it alone and uv finds no solution.
-- **Fix**: Dependabot no longer proposes `boto3` (an `ignore` with its reason in `.github/dependabot.yml`, chosen by Juan). When Dependabot moves `s3fs`, uv moves `boto3` with it in the same lock. pip-audit still checks it every Monday (D-029).
+- **Fix**: Dependabot no longer proposes `boto3` (an `ignore` with its reason in `.github/dependabot.yml`). When Dependabot moves `s3fs`, uv moves `boto3` with it in the same lock. pip-audit still checks it every Monday (D-029).
 - **Prevention**: a run of Dependabot that fails is a real failure again, not a constant one. The logs of Dependabot are in the Actions tab of the repository (runs named after each ecosystem).
 
 <a id="e-093"></a>
@@ -1090,7 +1090,7 @@ Date: 2026-12-10 · Step: 7.2 · Severity: blocking (no workflow could reach AWS
 
 - **Symptom**: after `bootstrap.sh` ran in the project account, the first run of `infra-drift` (T39.4) failed: "Not authorized to perform sts:AssumeRoleWithWebIdentity". The identity provider and the role existed, with the expected conditions.
 - **Cause**: CloudTrail of the account showed the subject of the token: `repo:JuanGarridoGarcia@93251195/credit-risk-mlops@1465395100:ref:refs/heads/main`. GitHub writes the fixed number of the owner and of the repository after each name; the roles asked for `repo:JuanGarridoGarcia/credit-risk-mlops:...` (D-181), so the condition never matched. The tests of T39.2 simulate AWS and checked the condition against the same text, so they could not see it.
-- **Fix**: both roles ask for the subject with the numbers (chosen by Juan over accepting both forms, which would let a repository created later with the same name enter). The numbers never change nor are reused. T39.2 checks the new text. `bootstrap.sh` runs again from CloudShell to change the two roles.
+- **Fix**: both roles ask for the subject with the numbers (chosen over accepting both forms, which would let a repository created later with the same name enter). The numbers never change nor are reused. T39.2 checks the new text. `bootstrap.sh` runs again from CloudShell to change the two roles.
 - **Prevention**: `infra-drift` is the real check of the entry of GitHub and runs every Monday. When a role of GitHub is refused, CloudTrail (`lookup-events` with `AssumeRoleWithWebIdentity`) shows the subject the token brought.
 
 <a id="e-094"></a>
@@ -1098,7 +1098,7 @@ Date: 2026-12-10 · Step: 7.2 · Severity: blocking (no workflow could reach AWS
 
 Date: 2026-12-10 · Step: 7.2 · Severity: minor (no cost: only the data bucket was created, which costs nothing by the hour)
 
-- **Symptom**: the first run of `aws-data` (started by Claude with Juan's approval) created the data bucket and then stopped at `make data`: "Failed to spawn: kaggle". Its alert opened issue #58 with the generic text of the workflows of the system ("the system may still be on"); nothing was on.
+- **Symptom**: the first run of `aws-data` created the data bucket and then stopped at `make data`: "Failed to spawn: kaggle". Its alert opened issue #58 with the generic text of the workflows of the system ("the system may still be on"); nothing was on.
 - **Cause**: `make data` runs `kaggle` through uv, and `kaggle` is only in the dependency group `notebooks` (D-024). The workflow installed the default groups (`uv sync --frozen`). Locally and in the reproducibility check `make install` installs every group, so it always worked there; `aws-data` had never run, as the AWS account did not exist yet, and T43.7 reads what the workflow does with the file, not what it installs.
 - **Fix**: `aws-data` installs the group `notebooks` too (`uv sync --frozen --group notebooks`), as the workflow of the notebooks does.
 - **Prevention**: T43.9 checks that every workflow that runs `make data` first installs a group that holds `kaggle`, read from `pyproject.toml`.
@@ -1108,7 +1108,7 @@ Date: 2026-12-10 · Step: 7.2 · Severity: minor (no cost: only the data bucket 
 
 Date: 2026-12-10 · Step: 7.2 · Severity: blocking (no system could start; found by the first real `aws-up`, before anything was created)
 
-- **Symptom**: the first `aws-up` (started by Claude with Juan's approval, 2 hours from T0) stopped at `terraform plan`: "not authorized to perform: iam:ListPolicies" on `data.aws_iam_policy.boundary`. Nothing was created and nothing cost money.
+- **Symptom**: the first `aws-up` (2 hours from T0) stopped at `terraform plan`: "not authorized to perform: iam:ListPolicies" on `data.aws_iam_policy.boundary`. Nothing was created and nothing cost money.
 - **Cause**: the system reads the boundary policy of the base (D-181), which every role of the system must carry, through a data source looked up by its name and path. To find a policy by name, the AWS provider of Terraform lists every policy of the account (`iam:ListPolicies`) and filters them. The apply role may only get a policy it names (`iam:GetPolicy`), on purpose: it does not need to see the rest of the account. The tests of Terraform simulate AWS, so a missing permission cannot show there.
 - **Fix**: the data source reads the policy by its ARN, built from the account and the fixed path and name the base gives it. By ARN the provider only calls `iam:GetPolicy`, which the apply role has. The base does not change, so `bootstrap.sh` does not run again.
 - **Prevention**: T45.4 checks that the system reads the boundary by its ARN, the path and name the base gives it, and never by name. The first real `aws-up` is the check of the rest of the permissions; each new one it finds gets its entry here.
@@ -1128,9 +1128,9 @@ Date: 2026-12-10 · Step: 7.2 · Severity: major (nothing was on, but the hourly
 
 Date: 2026-12-10 · Step: 7.2 · Severity: blocking (no system could start; the run destroyed what it had created, at a cost of cents)
 
-- **Symptom**: the second real `aws-up` (2 hours from T0, started by Claude with Juan's approval) created 63 of its 113 resources in a minute and stopped: "Specified ReservedConcurrentExecutions for function decreases account's UnreservedConcurrentExecution below its minimum value of [10]". Its destroy on failure removed all 63.
+- **Symptom**: the second real `aws-up` (2 hours from T0) created 63 of its 113 resources in a minute and stopped: "Specified ReservedConcurrentExecutions for function decreases account's UnreservedConcurrentExecution below its minimum value of [10]". Its destroy on failure removed all 63.
 - **Cause**: the kill switch (D-197) reserved one concurrent run of Lambda, so that two copies never ran at once. AWS gives a new account 10 concurrent runs of Lambda in all, not the 1,000 of the documentation, and always keeps 10 of them unreserved, so nothing can be reserved. The tests of Terraform simulate AWS and cannot see the limits of an account.
-- **Fix**: the kill switch reserves nothing (chosen by Juan). Two runs at once are harmless: each one only stops or deletes what is still there, and a resource already gone does not stop the rest (T45.2).
+- **Fix**: the kill switch reserves nothing. Two runs at once are harmless: each one only stops or deletes what is still there, and a resource already gone does not stop the rest (T45.2).
 - **Prevention**: T42.8 checks the function reserves no concurrency. The limits of a real account are seen only by the first real runs (T44, T47), each new one documented here.
 
 <a id="e-098"></a>
@@ -1140,7 +1140,7 @@ Date: 2026-12-10 · Step: 7.2 · Severity: major (no cost, but every turn off wo
 
 - **Symptom**: after the destroy of E-097 ("63 destroyed"), the check that nothing is left (T43.4) listed 14 rules of security groups, one security group and the ECS cluster, all with the tags of the system, and opened the alert. `aws-down`, run 3 minutes later, listed the same. The checks by kind (NAT, address, database, load balancer, active cluster) found nothing.
 - **Cause**: the log of Terraform shows each of them destroyed, and the VPC with them. The check searches by tags through the Resource Groups Tagging API, which is eventually consistent: it keeps listing a deleted resource for a while (minutes or more; AWS gives no bound), and an ECS cluster or a task definition that is INACTIVE keeps its tags. The test with moto could not see it, as moto answers the search from what exists.
-- **Fix**: each resource the search finds is asked again to its own service (EC2 for the network, ECS, the load balancer, Lambda, Parameter Store), and dropped only when that service says it is gone or INACTIVE. A kind the check does not know how to ask, or an answer that is not "not found", still counts as left, so nothing real is ever dropped (chosen by Juan).
+- **Fix**: each resource the search finds is asked again to its own service (EC2 for the network, ECS, the load balancer, Lambda, Parameter Store), and dropped only when that service says it is gone or INACTIVE. A kind the check does not know how to ask, or an answer that is not "not found", still counts as left, so nothing real is ever dropped.
 - **Prevention**: T43.4 runs the check with a search that still lists deleted resources: those its service has deleted are dropped, what still exists and what cannot be asked stays.
 
 <a id="e-099"></a>
@@ -1150,7 +1150,7 @@ Date: 2026-12-10 · Step: 7.2 · Severity: major (a session could cost up to an 
 
 - **Symptom**: while watching the first real sessions, `aws-ttl` had not run for more than eight hours. Its history shows 18 runs in eight days (2026-12-02 to 2026-12-10), two or three a day at random times, although its schedule is every hour at minute 23.
 - **Cause**: GitHub runs scheduled workflows on a best-effort basis: under load it delays them, and drops the runs it cannot fit; its documentation gives no bound. D-184 took the hourly turn-off as the main way to end a session, and the kill switch (D-197) waited an hour after the end to give GitHub its chance. With GitHub this late, the kill switch was in fact the turn-off, an hour late.
-- **Fix**: the kill switch runs when the session ends, not an hour later (chosen by Juan). It stops on time everything that costs by the hour; `aws-ttl` removes what is left, which costs nothing at rest, whenever GitHub runs it. A chunk of the photo ends by its own job before its 6 hours, so the kill switch never meets a running build.
+- **Fix**: the kill switch runs when the session ends, not an hour later. It stops on time everything that costs by the hour; `aws-ttl` removes what is left, which costs nothing at rest, whenever GitHub runs it. A chunk of the photo ends by its own job before its 6 hours, so the kill switch never meets a running build.
 - **Prevention**: T45.1 checks the schedule runs at the end itself. A schedule of GitHub is never the only guard of money: what must happen on time runs inside AWS.
 
 <a id="e-100"></a>
@@ -1160,7 +1160,7 @@ Date: 2026-12-10 · Step: 7.2 · Severity: blocking (no system could finish star
 
 - **Symptom**: the third real `aws-up` (2 hours from T0, with the new buy rule of F7b) created all 113 resources of the system in 15 minutes, with no error from AWS. The next command of the same step, `terraform output`, failed: "ExpiredTokenException: Token expired". The destroy removed all 113 in 13 minutes and the check found nothing left.
 - **Cause**: `ci/aws-token.sh` asked GitHub for its token once, at the start of each step, and its comment said it was valid for an hour. The hour is that of the role AWS gives in exchange; the token of GitHub itself expires about 10 minutes after it is signed. Every new process that talks to AWS trades the token again: the second Terraform command of the step, after an apply of 15 minutes, found it expired. A long Python step would fail the same way when it renews its hour of AWS, so a chunk of the photo (6 hours) could never have finished.
-- **Fix**: `ci/aws-token.sh` writes the first token, fails the step if GitHub refuses it, and leaves a process in the background that asks for a new one every 4 minutes while the step runs (chosen by Juan). Each new token replaces the last whole, by a rename, in a folder of its own; Terraform mounts that folder, since a file mounted in Docker keeps showing its first copy (checked by hand with Docker). A new step stops the renewal of the last.
+- **Fix**: `ci/aws-token.sh` writes the first token, fails the step if GitHub refuses it, and leaves a process in the background that asks for a new one every 4 minutes while the step runs. Each new token replaces the last whole, by a rename, in a folder of its own; Terraform mounts that folder, since a file mounted in Docker keeps showing its first copy (checked by hand with Docker). A new step stops the renewal of the last.
 - **Prevention**: T43.11 runs the script against a fake GitHub: the token is renewed, whole, after the command that sourced it; one renewal at a time; a refusal fails the step; Terraform mounts the folder.
 
 <a id="e-101"></a>
@@ -1170,7 +1170,7 @@ Date: 2026-12-10 · Step: 7.2 · Severity: blocking (no system could finish star
 
 - **Symptom**: the fourth real `aws-up` (2 hours from T0, images `sha-78ee6c9`) created the system in 16 minutes, migrated the database and started the services. The wait gave up after its 18 minutes: "not healthy after 1080 s: api". The other five services were fine. The destroy removed all 113 resources, and the check after it listed about 20 stopped tasks of the API (E-102), so ECS had started a new API task about once a minute.
 - **Cause**: not known for certain, because the destroy deletes the log groups and the tasks with everything they said, and the workflow printed nothing of them before. The likely cause: the services behind the load balancer had no grace period, so a new task counted as unhealthy as soon as the load balancer's checks failed (5 failures 15 s apart, about 75 s). The API loads its champions from MLflow before it answers `/health/live`, on half a vCPU; if that takes longer, ECS kills the task and starts another, which starts from zero again.
-- **Fix**: two parts (chosen by Juan). First, when a session fails or is cancelled, a step before the destroy prints what ECS and the logs say: each service with its tasks, deployments and last events; each stopped task with its reason and the exit code of its container; and the last lines of the logs of the two newest tasks of each service in trouble. It never stops the destroy: a call that fails is written down, the step may fail, and the destroy runs anyway. Second, the four services behind the load balancer get 300 s of grace: a failed health check of a new task counts only after 5 minutes.
+- **Fix**: two parts. First, when a session fails or is cancelled, a step before the destroy prints what ECS and the logs say: each service with its tasks, deployments and last events; each stopped task with its reason and the exit code of its container; and the last lines of the logs of the two newest tasks of each service in trouble. It never stops the destroy: a call that fails is written down, the step may fail, and the destroy runs anyway. Second, the four services behind the load balancer get 300 s of grace: a failed health check of a new task counts only after 5 minutes.
 - **Prevention**: T43.12 checks the diagnosis against a fake ECS and fake logs (events, more than a page of stopped tasks, logs only of the services in trouble, a failing call does not stop the rest) and its place in the workflow; T42.10 checks the grace of the four services. If the next run still fails, its log says why.
 
 <a id="e-102"></a>
@@ -1244,7 +1244,7 @@ Date: 2026-12-12 · Step: 7.2 · Severity: minor (main had no images for 40 minu
 - **Symptom**: after PR #71 merged, every job of CI on main passed, Trivy found nothing, and then `publish (GHCR)` stopped: `publish: cannot push ghcr.io/juangarridogarcia/credit-risk-serve:sha-9ad24b2: unknown blob`.
 - **Cause**: the registry of GitHub lost track of a layer while the first image was being pushed. Nothing in the diff touched the images or the publisher.
 - **Fix**: the failed job was run again once, and it published the three images. The publisher stops at the first image that fails and can be run again safely, since it never writes over the tag of a commit ([D-132](decisions.md#d-132)), so nothing half done was left.
-- **Prevention**: none in the code for now. If the registry fails like this again, the publisher could retry a push by itself; that is a decision for Juan.
+- **Prevention**: none in the code for now. If the registry fails like this again, the publisher could retry a push by itself; that would be a new decision.
 
 <a id="e-109"></a>
 ### E-109 In the local rehearsal, the business value of 2018-01 failed: loans paid off in their month of issue had no month to be paid in
@@ -1253,7 +1253,7 @@ Date: 2026-12-12 · Step: 7.2 · Severity: blocking (every build of the photo wo
 
 - **Symptom**: the full rehearsal on this machine (real data, the images of PR #71, the sizes of AWS) lived 2014-01 to 2017-12 without an error. In 2018-01 the cohort of 2014-08 matured, and the task `business` failed: `ValueError: the last payment is not after the month of issue`, from `value.note_flows`. Nothing ran in AWS.
 - **Cause**: the cash flows of a note are rebuilt month by month from the month of issue to `last_pymnt_d` (D-301). Some loans were paid off in their month of issue, with a little interest (5,500 $ lent, 5,528.39 $ back): `last_pymnt_d` is the month of issue, so the note had no month to be paid in, and the code refused it. They are not errors of the data. The made-up loans of T60 never had this shape. Run on every resolved loan of the final file (1,348,099, cleaned as the system cleans them), it is the only case that fails: 8,965 loans (0.66%), with no other error and no annual return that is not a number. The single measurement of F7b (window 2015-02 to 2015-10) uses the same function, so it would have failed too.
-- **Fix**: chosen by Juan. Such a payment counts in the month after issue, the first a monthly calendar allows: no loan is left out, and the note lives one month. Recoveries, if any, come 5 months after that, as for any other loan. A last payment before the month of issue, which the file never has, is still refused.
+- **Fix**: Such a payment counts in the month after issue, the first a monthly calendar allows: no loan is left out, and the note lives one month. Recoveries, if any, come 5 months after that, as for any other loan. A last payment before the month of issue, which the file never has, is still refused.
 - **Prevention**: T60.8 (by hand: a loan paid off in its month of issue, also charged off after that payment, and a last payment before issue refused) and T60.9 (a data test: every resolved loan of the real file gets its flows and a finite annual return). The full local rehearsal, which found it at no cost, goes on from 2018-01 to 2018-10 before the next build.
 
 <a id="e-110"></a>
@@ -1264,7 +1264,7 @@ Date: 2026-12-12 · Step: 7.2 · Severity: minor (estimates only: up to about 0.
 - **Symptom**: while choosing the database for the build (D-215), the official price list of Stockholm showed a line no estimate had counted: the CPU credits of T4g databases.
 - **Cause**: RDS runs T4g instances in unlimited mode: when the database uses more CPU than its baseline for longer than its credits last, each extra vCPU-hour costs 0.075 USD. A db.t4g.micro has 2 vCPU, so a busy micro can cost up to about 0.135 USD an hour, not 0.016. The estimates of D-184, D-205 and of each session took only the price of the instance.
 - **Fix**: every estimate from D-214 on counts the credits (a build: about 0.62 USD an hour, 0.72 with credits); the estimates of the demos were small enough that the change does not alter any decision taken.
-- **Prevention**: no automatic check can read a bill before it exists. The rule is written in the "where can money escape" review that every change with AWS money gets before Juan sees it: every line of the official price list of each resource, not only its hourly price. The budget of D-184 still warns at 25, 50 and 100 %.
+- **Prevention**: no automatic check can read a bill before it exists. The rule is written in the "where can money escape" review that every change with AWS money gets before it is approved: every line of the official price list of each resource, not only its hourly price. The budget of D-184 still warns at 25, 50 and 100 %.
 
 <a id="e-111"></a>
 ### E-111 A watch of the build that failed would have passed: its failure was lost inside an echo
@@ -1283,7 +1283,7 @@ Date: 2026-12-12 · Step: 7.2 · Severity: blocking (found before any run: the w
 
 - **Symptom**: in T46.12, run on this machine with the train image, both builds ended well (two whole photos, the resumed one identical), but their output held none of the lines `build: month ... done` or `build: starting with ...`, only the last `print`.
 - **Cause**: the driver imports `credit_risk.flows`, which imports Prefect, and Prefect puts its own handler on the root logger, at level WARNING, when it is imported. `logging.basicConfig` does nothing when the root logger already has a handler, so the level INFO asked for afterwards never took effect, and every INFO line was dropped. The watch of `aws-golden` decides whether the build lives by reading those lines in CloudWatch (D-219): with none, it would have taken a healthy build for a stuck one. The same cause drops the INFO lines of `flows serve`, `clock serve` and the measurement of `business_value`; nothing reads those, so it only cost lines in their logs.
-- **Fix**: chosen by Juan, for every command, not the build alone. Each command line sets up its logs with one function, `credit_risk.logs.setup`, which calls `logging.basicConfig(..., force=True)`: force replaces the handler of Prefect. A command of the build adds the time to each line.
+- **Fix**: for every command, not the build alone. Each command line sets up its logs with one function, `credit_risk.logs.setup`, which calls `logging.basicConfig(..., force=True)`: force replaces the handler of Prefect. A command of the build adds the time to each line.
 - **Prevention**: T46.12 found it, which is what it was written for. T49.1 runs a process with Prefect imported, before or after the setup, and checks that a line of the build is written (and that the old setup loses it). T49.2 keeps the rule for the whole code: only `logs.py` calls `basicConfig`, and every command line calls `logs.setup`.
 
 <a id="e-113"></a>
@@ -1339,7 +1339,7 @@ Date: 2026-12-14 · Step: 7.3 (PR #79) · Severity: minor
 <a id="e-118"></a>
 ### E-118 The panel "Last month processed" of Grafana always showed No data: a stat panel shows numbers, and the month is text
 
-Date: 2026-12-14 · Step: 7.3 (found by Juan in T47.3) · Severity: minor (only what a person can see)
+Date: 2026-12-14 · Step: 7.3 (found in T47.3) · Severity: minor (only what a person can see)
 
 - **Symptom**: in the demo from the photo, the dashboard "System" showed "No data" in "Last month processed", although the months had been loaded. It had been so since F6.
 - **Cause**: the query returns the month as text (`to_char`), and a stat panel of Grafana shows only numeric fields unless it is told which field to show. T32.2 checks that every query runs and returns its columns, not that the panel shows them.
@@ -1351,7 +1351,7 @@ Date: 2026-12-14 · Step: 7.3 (found by Juan in T47.3) · Severity: minor (only 
 
 Date: 2026-12-14 · Step: 7.3 (T47.3, session 49247804153) · Severity: blocking (the live month of a demo never ends)
 
-- **Symptom**: T47.2 passed (the photo restored in 17.6 minutes, the champions of 2018-10 served). In T47.3 Juan advanced the clock to 2018-11: publish 5 seconds, invest 6.6 minutes, then the monthly flow loaded in 77 seconds and monitored in 97, and after 6.5 minutes of the business task, at 09:50:50 UTC, Prefect received a termination signal. ECS had stopped the clock and the worker with "Task failed container health checks" (exit 137), and the month was cancelled.
+- **Symptom**: T47.2 passed (the photo restored in 17.6 minutes, the champions of 2018-10 served). In T47.3 the clock was advanced to 2018-11: publish 5 seconds, invest 6.6 minutes, then the monthly flow loaded in 77 seconds and monitored in 97, and after 6.5 minutes of the business task, at 09:50:50 UTC, Prefect received a termination signal. ECS had stopped the clock and the worker with "Task failed container health checks" (exit 137), and the month was cancelled.
 - **Cause**: their health checks asked the Prefect server for their deployments, with 4 seconds of timeout, every 15 seconds, 10 failures in a row allowed: the server did not answer for about two and a half minutes, and ECS killed two containers that were working. Why the server was slow is not confirmed: its own CPU stayed under 27%, while the db.t4g.micro had no CPU credits left from the restore on and 80 to 100 MB of memory free; the metrics stop at 09:46, and the logs went with the session. The photo had never run on the micro.
 - **Fix**: no health check asks another service (D-222): the worker and the clock write a file of their own once their deployments exist, and their health check reads only that. Demos from the photo have the database the photo was built on (D-223).
 - **Prevention**: T42.12 refuses any health check of compose or ECS that names another service, a URL or a network call; T16.12, T16.10 and T17.8 check the file. A rerun of T47.3 in AWS confirms the fix.
@@ -1359,7 +1359,7 @@ Date: 2026-12-14 · Step: 7.3 (T47.3, session 49247804153) · Severity: blocking
 <a id="e-120"></a>
 ### E-120 In AWS the panels of the API in Grafana were empty: on the micro database their queries hit the 30 second limit
 
-Date: 2026-12-14 · Step: 7.3 (found by Juan in T47.3) · Severity: major (a dashboard that shows nothing in a demo)
+Date: 2026-12-14 · Step: 7.3 (found in T47.3) · Severity: major (a dashboard that shows nothing in a demo)
 
 - **Symptom**: in the same demo, the panels "Latency of the predictions" and "Answers by status" of the dashboard "API" showed "No data", although the API had answered every month of the photo.
 - **Cause**: very likely the limit of 30 seconds of `grafana_reader` (D-155): the panels read `serving.requests`, which in the photo holds every request since 2014, on a micro with no CPU credits and little memory. On this machine, with the same images, every panel returned data through the API of Grafana. Not confirmed in AWS: the session was destroyed before it could be checked.
@@ -1470,9 +1470,9 @@ Date: 2026-12-14 · Step: F7c (audit of the code, family "leftover state") · Se
 <a id="e-131"></a>
 ### E-131 In AWS the two panels of the API showed "No data" again: the browser ignored their own time
 
-Date: 2026-12-20 · Step: F7c (found by Juan in the demo session in AWS, T47.3) · Severity: major (a dashboard that shows nothing in a demo)
+Date: 2026-12-20 · Step: F7c (found in the demo session in AWS, T47.3) · Severity: major (a dashboard that shows nothing in a demo)
 
-- **Symptom**: after the live month 2018-11, "Latency of the predictions" and "Answers by status" still showed "No data", while `serving.requests` held 2,242 rows of the last two days (read by Juan through Explore). With the time picker on "Last 7 days" they showed them.
+- **Symptom**: after the live month 2018-11, "Latency of the predictions" and "Answers by status" still showed "No data", while `serving.requests` held 2,242 rows of the last two days (read through Explore). With the time picker on "Last 7 days" they showed them.
 - **Cause**: the panels had their own time (`timeFrom: 7d`) inside a dashboard of fixed time (2013 to 2019, D-152). Grafana 13.3.2 ignores the time of a panel when the time of the dashboard is fixed, so the page asked for 2013 to 2019. Reproduced locally with the same image and a real browser; with a relative time of the dashboard, the time of the panel is applied. The cause guessed in E-120 (a slow database) was wrong, and the check of every panel in the local rehearsal (F7c) sent the 7 days itself to the API of Grafana, so it could not see it.
 - **Fix**: a dashboard of its own for the API, in real time (D-236).
 - **Prevention**: T32.8 opens the five dashboards in a real browser and checks the time each page asks for and that the panels of the requests get the request of a moment ago; T32.9, no panel has a time of its own and each dashboard has one kind of time. Lesson: what a person sees is checked in a browser, not through the API behind it.
@@ -1490,7 +1490,7 @@ Date: 2026-12-20 · Step: F7c (found in the demo session in AWS) · Severity: mi
 <a id="e-133"></a>
 ### E-133 In AWS the pages of runs and models of MLflow failed
 
-Date: 2026-12-20 · Step: F7c (found by Juan in the demo session in AWS) · Severity: major (the interface of MLflow unusable in a demo; the system itself unaffected)
+Date: 2026-12-20 · Step: F7c (found in the demo session in AWS) · Severity: major (the interface of MLflow unusable in a demo; the system itself unaffected)
 
 - **Symptom**: the list of runs of an experiment answered "Request error INTERNAL_ERROR" and the page of models "You do not have permission to access this resource". The API, the worker and the clock used MLflow as usual.
 - **Cause**: MLflow 3.18 refuses with 403 every POST to its API whose `Origin` is neither localhost nor in `MLFLOW_SERVER_CORS_ALLOWED_ORIGINS`, and its pages search with POST. The browser came from the address of CloudFront. Locally it comes from localhost, allowed by default, so no test or rehearsal saw it; the clients of the system send no `Origin`.
@@ -1500,7 +1500,7 @@ Date: 2026-12-20 · Step: F7c (found by Juan in the demo session in AWS) · Seve
 <a id="e-134"></a>
 ### E-134 The images of main were not published after #90 and #91: new vulnerabilities blocked the gate, and nobody saw it
 
-Date: 2026-12-20 · Step: F8 (found by Juan on the run of main after #91) · Severity: major (the fixes of #91 in the Grafana image never reached GHCR; the next `aws-up` would have run the images of 124aad5)
+Date: 2026-12-20 · Step: F8 (found on the run of main after #91) · Severity: major (the fixes of #91 in the Grafana image never reached GHCR; the next `aws-up` would have run the images of 124aad5)
 
 - **Symptom**: the job `publish (GHCR)` of main failed in its step Trivy after the merge of #90 (run 50611135643) and of #91 (run 50656040150). The pull requests were green, because Trivy runs only before a publication. The first failure went unnoticed for eight hours.
 - **Cause**: 9 new HIGH findings in the Debian packages of the `serve` image (dpkg, glibc, sqlite three times, zstd, shadow), two of them because their exceptions expired that very day (2026-12-20). The step stops at the first image that fails, so the findings of `train` (krb5, and the Go of dbmate) and of the Grafana image (busybox, and the Go of Grafana and its plugin) were only seen by scanning them locally: 21 findings in all. The exceptions of the other entries expired on 2026-12-22, two days later, which would have blocked every publication again. D-235 froze the versions but kept the gate blocking, without planning for the findings that keep appearing.
@@ -1590,7 +1590,7 @@ Date: 2026-12-21 · Step: F8 (8.3, before the pull request) · Severity: minor (
 <a id="e-143"></a>
 ### E-143 The weekly reproducibility check failed for two weeks: its reference still held the metrics the buy rule logged before the new rule
 
-Date: 2026-12-21 · Step: F8 (found by Juan on main) · Severity: minor (no result changed; the check was blind for two weeks)
+Date: 2026-12-21 · Step: F8 (found on main) · Severity: minor (no result changed; the check was blind for two weeks)
 
 - **Symptom**: the scheduled workflow `reproducibility` failed on 2026-12-15 and again on 2026-12-21, both times in T38.5 on the run `buy rule pd v2 lgd v1`: the reference expected `net_return` with its interval, the system logged 42 other metrics. The first failure went unseen.
 - **Cause**: the new buy rule (D-309, F7b PR #60, 2026-12-10) logs the shares `a` and `c` by grade with their intervals instead of the old net return. Nothing in a pull request runs the real path up to T0, so the stale reference in `reports/reproducibility/t0.json` was only met by the weekly run, days later; the alternative (C) rejected in D-176 had named exactly this risk for the weekly run alone. Everything else matched: the training set of T0, the champions and every metric of every PD and LGD run.
@@ -1674,7 +1674,7 @@ Date: 2026-12-14 · Step: F7b · Severity: minor (it stopped the measurement bef
 
 - **Symptom**: the run 49186363471, after #77, stopped: "loans on the edge of a threshold taken from a file: ['2015-02 grade', '2015-08 grade']".
 - **Cause**: the score of the grade investor uses the PD and LGD of the grade only, so it takes about 37 values, one per sub-grade (1,733 loans share one value in 2015-01). Its threshold always sits on a value shared by hundreds of loans of the month. The guard (E-205) did its job: a difference at the twelfth decimal between the file and the photo could have left a whole sub-grade out. It was designed with continuous scores in mind, like the model's.
-- **Fix**: Juan: no decision of money turns on the ninth decimal. The measurement rounds every score and threshold of the three investors to 5 decimals and decides on them (`pair_change.DECIMALS`); the check against the photo compares to 5 decimals; the guard is removed. A sub-grade gets the same value in the file and in the photo, and its ties are bought (at or above the threshold) as the system does. A few model and random loans less than 0.00001 below a threshold now tie with it, the same rule for the three investors. What the system bought is still checked on the exact scores.
+- **Fix**: no decision of money turns on the ninth decimal. The measurement rounds every score and threshold of the three investors to 5 decimals and decides on them (`pair_change.DECIMALS`); the check against the photo compares to 5 decimals; the guard is removed. A sub-grade gets the same value in the file and in the photo, and its ties are bought (at or above the threshold) as the system does. A few model and random loans less than 0.00001 below a threshold now tie with it, the same rule for the three investors. What the system bought is still checked on the exact scores.
 - **Prevention**: before writing a check on scores, look at how they are distributed: some are discrete.
 
 <a id="e-207"></a>
@@ -1685,4 +1685,4 @@ Date: 2026-12-14 · Step: F7b · Severity: major (three official runs failed one
 - **Symptom**: the run 49193232609, after #78, passed the fingerprint, the files, the shortfall check and the holdout, then failed in the months after it: "the thresholds of the system do not give back what it bought".
 - **Cause**: two. (1) The system buys among every eligible loan of the month, of 36 and 60 months; the measurement looks only at the 36 month loans (D-305), and the check of the purchases used that set too. In 2015 every eligible loan was of 36 months, so it passed; from 2016 a 60 month loan bought takes a place of K, and the check bought a 36 month loan in its place. (2) The checks of the months after the holdout ran after the holdout's outcomes were read, so a failure there came late, and each failure cost a pull request, its CI and a run on GitHub.
 - **Fix**: the purchases are checked on every eligible loan of both terms, as the system bought them; the investors still decide among the 36 month loans. Every check of every month (holdout and later) runs first, before any outcome (`checks`); `--checks-only` runs them alone and reads nothing. Before the next official run, `--checks-only` ran on the local rehearsal, whose decisions equal the photo's.
-- **Prevention**: a single-use run gets a dry run of all its checks on the rehearsal first, the same code up to the point where it would read outcomes (suggested by the coordinator, approved by Juan). T66.13 and T66.14.
+- **Prevention**: a single-use run gets a dry run of all its checks on the rehearsal first, the same code up to the point where it would read outcomes. T66.13 and T66.14.

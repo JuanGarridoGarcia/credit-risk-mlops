@@ -14,7 +14,7 @@ A production system (MLOps) for a Lending Club credit risk model. For every loan
 
 ## Authorship
 
-Designed by **Juan Garrido García**: every design decision in this repository was taken by him after debating the alternatives (see the [decision log](docs/decisions.md)), and every test was approved by him before it was written. Implemented with AI agents.
+Designed and directed by **Juan Garrido García**, implemented with AI agents. Every design decision was weighed against its alternatives ([decision log](docs/decisions.md)), and every test was approved before it was written ([test catalogue](docs/tests.md)).
 
 ## The problem
 

@@ -1,6 +1,6 @@
 # Problem definition
 
-Step 0.1 of the playbook. Status: **approved by Juan on 2026-11-20**. Every decision below was taken by Juan on 2026-11-20 unless marked as a proposal.
+Step 0.1 of the playbook. Status: **approved on 2026-11-20**. Every decision below was taken on that date unless marked as a proposal.
 
 ## 1. Business context
 
@@ -103,7 +103,7 @@ Consequences:
 | Explainability | Every prediction can be explained by feature contributions | Credit scoring is high-risk under the EU AI Act; an investor wants to know why | SHAP per prediction (step 3.5); model card |
 | Latency | API p95 below 200 ms for a single loan | A slow score is useless at listing time | Load test (step 5.1) |
 | Cost | Close to zero during development | Personal project | Everything in Docker until AWS (step 7.2); AWS budget alerts |
-| Indirect discrimination | `addr_state` and the zip code prefix are reviewed as possible proxies for protected attributes | Discrimination in credit is illegal even if the model never sees the protected attribute | Analysis in step 0.2; Juan decides whether they stay |
+| Indirect discrimination | `addr_state` and the zip code prefix are reviewed as possible proxies for protected attributes | Discrimination in credit is illegal even if the model never sees the protected attribute | Analysis in step 0.2; to decide whether they stay |
 | No information from the future | Every feature must exist at listing time | Otherwise the model looks good in validation and fails in production | Availability column in the data dictionary (step 0.2); anti-leakage test (step 2.4) |
 
 ## 9. Known risks

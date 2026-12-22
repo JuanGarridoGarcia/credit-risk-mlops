@@ -1,6 +1,6 @@
 # Business value: how much the models earn against not using them
 
-Phase F7b, between F7 (cloud) and F8 (public demo). Designed by Juan on 2026-12-10, one decision at a time ([D-300](decisions.md#d-300) to [D-311](decisions.md#d-311)). This file is the **pre-registration** of the measurement: the investors, the buy rule, the window, the uncertainty and the criterion for "the model wins" are fixed here, merged into main with a date, **before** the result is computed. The result will be reported as measured, whatever it is.
+Phase F7b, between F7 (cloud) and F8 (public demo). Designed on 2026-12-10 ([D-300](decisions.md#d-300) to [D-311](decisions.md#d-311)). This file is the **pre-registration** of the measurement: the investors, the buy rule, the window, the uncertainty and the criterion for "the model wins" are fixed here, merged into main with a date, **before** the result is computed. The result will be reported as measured, whatever it is.
 
 ## Contents
 
@@ -110,14 +110,14 @@ Choosing this window is not looking ahead. The simulated investor decides each m
 
 | PR | Content |
 |---|---|
-| 0 | This design (pre-registration), with pull request 1 in the same pull request at Juan's request |
+| 0 | This design (pre-registration), with pull request 1 in the same pull request |
 | 1 | The metric and the ladder in `credit_risk.value`: dollars and IRR, the four investors and the monthly threshold, the shortfall of K, the bootstrap and the criterion (tests T60 to T62) |
 | 2 | The new rule in the system: corrected expected return estimated at each training, the monthly threshold, the API, the simulated investor, the buy rule in MLflow |
 | 3 | The single measurement on 2015-02 to 2015-10, the README, the Grafana panel |
 
 Order with F7: the golden photo of 2014 to 2018-10 ([D-199](decisions.md#d-199) to [D-206](decisions.md#d-206)) holds the purchases of the rule in force. F7 does not build it until PR 2 is merged, so it is built once, in AWS, with the new rule. That build replays 2015 with the new rule, so it is part of the single measurement: PR 2 and the criterion must be merged before. F7 keeps working on what does not depend on the rule.
 
-Numbering of this phase: decisions from D-300, errors from E-200, tests from T60, so as not to clash with F7. Every test is approved by Juan before it is written.
+Numbering of this phase: decisions from D-300, errors from E-200, tests from T60, so as not to clash with F7. Every test is approved before it is written.
 
 ## 10. Known limits
 
@@ -129,7 +129,7 @@ Numbering of this phase: decisions from D-300, errors from E-200, tests from T60
 
 ## 11. Details decided for the implementation
 
-Decided by Juan on 2026-12-10, one at a time, after the nine above:
+Decided on 2026-12-10, after the nine above:
 
 - [D-309](decisions.md#d-309), the score: `expected return = I x [(1 - PD) x a + PD x c] - PD x LGD`, with `I` the scheduled interest, `a` the share of it collected on average by loans that paid (prepayments cut it) and `c` the share collected by loans that defaulted, before defaulting. `a` and `c` by grade and term, F and G together, estimated on the closed loans of each champion's training set and stored with the buy rule. D-084 was the case `a = 1`, `c = 0`.
 - [D-310](decisions.md#d-310), the shortfall of K: the mean monthly shortfall of each investor at most 5%, and the money invested by model and grade within 2%. If either fails, nothing is measured. Both checks use scores and counts only, never returns. The fallback fixed here, an aim of 1.1 x K, was replaced by D-317 after the check failed on the golden photo.
@@ -146,11 +146,11 @@ Decided by Juan on 2026-12-10, one at a time, after the nine above:
 
 Two smaller points of the implementation: the expected return the API serves uses the table of the rule loaded even when that rule belongs to another pair (the table depends only on the training set; only the threshold needs the very pair), and with no rule at all it is that of D-084. A loan whose outcome has not arrived when its cohort matures is left out of every investor, its note counted as idle.
 
-The tests of the workflow, T67, were approved by Juan on 2026-12-10 before being written, and those of the fingerprint, T68, on 2026-12-12. The changes to T61.6 and T64.1 for D-317, and T66.1, T66.2 and T66.8 to T66.11 for D-318, were approved on 2026-12-13.
+The tests of the workflow, T67, were approved on 2026-12-10 before being written, and those of the fingerprint, T68, on 2026-12-12. The changes to T61.6 and T64.1 for D-317, and T66.1, T66.2 and T66.8 to T66.11 for D-318, were approved on 2026-12-13.
 
-The tests of pull request 2, T63 to T66, and the changes to T16.8, T17.6, T18.1, T18.10, T18.15, T19.1, T21.1, T31.1, T32.1, T32.2 and T36.5 were approved by Juan on 2026-12-10 before being written.
+The tests of pull request 2, T63 to T66, and the changes to T16.8, T17.6, T18.1, T18.10, T18.15, T19.1, T21.1, T31.1, T32.1, T32.2 and T36.5 were approved on 2026-12-10 before being written.
 
-The tests of pull request 1, T60 to T62, were approved by Juan on 2026-12-10 before being written ([tests.md](tests.md)).
+The tests of pull request 1, T60 to T62, were approved on 2026-12-10 before being written ([tests.md](tests.md)).
 
 ## 12. Result
 
