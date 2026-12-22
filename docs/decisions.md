@@ -42,7 +42,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-032](#d-032) | 2026-11-22 | 1.3 | Branch protection of `main`, no bypass, no required approval | Active |
 | [D-033](#d-033) | 2026-11-22 | 1.4 | Decision log format: index plus one card per decision | Active |
 | [D-034](#d-034) | 2026-11-22 | 1.4 | Error log format; F0 errors moved into it | Active |
-| [D-035](#d-035) | 2026-11-22 | 1.4 | README as showcase, `docs/technical.md` as manual | Active |
+| [D-035](#d-035) | 2026-11-22 | 1.4 | README as showcase, `docs/technical.md` as manual | Active (amended by [D-266](#d-266)) |
 | [D-036](#d-036) | 2026-11-22 | 1.4 | Repository documents in English | Active |
 | [D-037](#d-037) | 2026-11-22 | 1.1 | Work branch named by the system | Active |
 | [D-038](#d-038) | 2026-11-22 | 1.3 | Base image patch not yet published upstream: wait for the official image | Active |
@@ -273,6 +273,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-263](#d-263) | 2026-12-22 | F8 | The phone gets every warning and error of the session, and nothing older than its database | Active (amends [D-148](#d-148)) |
 | [D-264](#d-264) | 2026-12-22 | F8 | The documents state facts and reasons, in an impersonal voice | Active (amends [D-033](#d-033)) |
 | [D-265](#d-265) | 2026-12-22 | F8 | The gate of Trivy blocks only on findings that have a fixed version | Active (amends [D-135](#d-135), [D-240](#d-240)) |
+| [D-266](#d-266) | 2026-12-22 | F8 | The README is a visual showcase; the commands and the summary of the project have their own documents | Active (amends [D-035](#d-035)) |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -641,7 +642,7 @@ Date: 2026-11-22 · Step: 1.4 · Status: Active
 <a id="d-035"></a>
 ### D-035 README as showcase, `docs/technical.md` as manual
 
-Date: 2026-11-22 · Step: 1.4 · Status: Active
+Date: 2026-11-22 · Step: 1.4 · Status: Active (amended by [D-266](#d-266))
 
 - **Context**: A reader of the README (recruiter, interviewer) gives it 1 to 3 minutes; a technical reviewer needs every detail.
 - **Decision**: README in nine parts: what it is (with live CI badge), authorship, problem, architecture, results, key decisions grouped by theme (framing, no leakage, fairness, architecture, engineering, modelling), how to run it, status by phase, repository map. `docs/technical.md`: tracking sheet plus one section per playbook step.
@@ -3189,6 +3190,17 @@ Date: 2026-12-22 · Step: F8, step 8.5 ([E-145](errors.md#e-145), [E-146](errors
 - **Alternatives considered**: (B) keep the rule and write five more exceptions: every finding is read by hand, but the same stop can come back the next day; (C) report and never block: nothing stops main, but an image with a serious flaw that already has a fix could be published unseen.
 - **Why**: a gate is useful when there is something to do about it. With this rule a block always means there is a version to update to, or a reason to write why it cannot be taken yet.
 - **Consequences**: 12 exceptions are left, all fixed at the source and waiting for an official image or binary. A serious finding with no fix no longer stops a publication: it is seen only in the weekly scan, which reports without failing ([D-235](#d-235)). When Debian or a library publishes a fix, the gate blocks until it is taken, so main can still stop on a finding newer than its pull request. T22.2 covers it.
+
+<a id="d-266"></a>
+### D-266 The README is a visual showcase; the commands and the summary of the project have their own documents
+
+Date: 2026-12-22 · Step: F8, step 8.6 · Status: Active (amends [D-035](#d-035))
+
+- **Context**: the README had grown with every phase until it held the pitch, the manual of every command, the guide of AWS and the summary of the decisions at once, with no picture and no way into the live demo.
+- **Decision**: (A) the README shows the project in one visit: a cover that opens the live demo, who led it and how, the architecture and the deployment first, the demo, the result, how it is watched and the block to run it. The commands and the guide of AWS move to [`docs/running.md`](running.md); the problem, the parts, the first results, the decisions by theme, the limits in full and the map of the repository, to [`docs/overview.md`](overview.md). The pictures live in `docs/images/`. The README gives no count of tests, decisions or errors.
+- **Alternatives considered**: (B) keep the README as it was and add pictures at the top: less work, but the pictures lead into a manual; (C) a short README that only links to the site: nothing to keep in step, but whoever reads only the repository sees nothing.
+- **Why**: a first visit lasts a minute or two and decides whether there is a second one. Counts change with every pull request and say little without their context.
+- **Consequences**: the three blocks the tests read (`e2e`, `repro` and `business-value`) stay in the README, so its commands are still the ones run on every pull request. The table of the state by phase is gone: the [tracking sheet](technical.md#1-tracking-sheet) has it. A change in the look of the site or in the architecture needs its picture drawn again, which no test checks.
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle

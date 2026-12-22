@@ -1,6 +1,6 @@
 # Technical document
 
-The full detail of the project, one section per step of the playbook: what was built, how, which numbers came out, which decisions and errors happened, and how it was checked. The README is the short version; this is the manual. Format decided in [D-035](decisions.md#d-035).
+The full detail of the project, one section per step of the playbook: what was built, how, which numbers came out, which decisions and errors happened, and how it was checked. The README is the showcase, [the project in one read](overview.md) the summary and [running the system](running.md) the commands; this is the manual. Format decided in [D-035](decisions.md#d-035) and [D-266](decisions.md#d-266).
 
 Related documents: [problem definition](problem.md), [data audit](data_audit.md), [decision log](decisions.md), [error log](errors.md), [validation rules](validation_rules.md), [test catalogue](tests.md).
 
@@ -72,6 +72,7 @@ Status of every step of the playbook. Updated in every pull request.
 | | 8.4 Second review of the live site | Done | #98 | [D-258](decisions.md#d-258): the blue ring "Disagreed" with its filter and the frame of the grade on single loans, the band without signature, small titles only where they lead back, no buttons in the hero; tests T70.3, T70.4, T70.5, T70.7, T70.13 changed |
 | | 8.4 Review by first readers | Done | #99 | [D-259](decisions.md#d-259): the band of the author right after the opening of the first page, with "orchestrated" in its title, "Data Scientist, PhD"; "the minimum return" instead of "the bar"; Lending Club explained at its first mention; tests T70.4, T70.5, T70.7, T70.13 changed |
 | | 8.5 The full demo in AWS | In review | #100, #101 | [D-260](decisions.md#d-260) to [D-263](decisions.md#d-263): the API serves the site live, with a password of its own; Telegram in AWS, only with the alerts of the session; tests T71.1 to T71.5, T32.11, T42.17, T43.18 new, and T32.4, T42.2, T42.13, T43.3, T43.4, T69.8, T70.6 changed. The session in AWS that measures it comes after the merge |
+| | 8.6 The README | In review | | [D-266](decisions.md#d-266): a visual showcase, with the commands in `docs/running.md` and the summary in `docs/overview.md`; every mention of a decision or an error is a link; no test changed |
 
 ---
 
@@ -222,7 +223,7 @@ Each integration test opens its own database connection, so B4 cannot break anot
 
 ### Step 1.4 Documentation skeleton
 
-- `README.md`: showcase in nine parts ([D-035](decisions.md#d-035)).
+- `README.md`: the showcase ([D-035](decisions.md#d-035), [D-266](decisions.md#d-266)).
 - `docs/technical.md`: this document.
 - `docs/decisions.md`: index and one card per decision ([D-033](decisions.md#d-033)); [D-001](decisions.md#d-001) to [D-018](decisions.md#d-018) converted with their text unchanged (checked automatically: every cell of the old table appears in the new file).
 - `docs/errors.md`: index and one card per error ([D-034](decisions.md#d-034)).
@@ -1364,7 +1365,7 @@ A photo is consistent only between months, when no flow runs, which is when the 
 
 ### Step 7.3: Final documentation
 
-The README is rewritten for a first reader ([D-221](decisions.md#d-221) is the only new decision of the step): five facts with their links, the problem, the final architecture, the results as measured, one line per key decision, how to run it, and its limitations. Everything else stays here and in the logs. The decision and error logs were reviewed for statuses, links and the index of each. The check of every stage of the MLOps guide against the project is kept outside the repository.
+The README is rewritten for a first reader ([D-221](decisions.md#d-221) is the only new decision of the step): five facts with their links, the problem, the final architecture, the results as measured, one line per key decision, how to run it, and its limitations (that README became [the project in one read](overview.md) and [running the system](running.md) in step 8.6, [D-266](decisions.md#d-266)). Everything else stays here and in the logs. The decision and error logs were reviewed for statuses, links and the index of each. The check of every stage of the MLOps guide against the project is kept outside the repository.
 
 **One version of uv** ([D-221](decisions.md#d-221), [E-116](errors.md#e-116)). Reviewing Dependabot showed the three places of uv had drifted (workflows 0.13.9, image 0.13.13, `uv_build` 0.13.12): Dependabot moves the image and the backend but cannot see a variable of a workflow. Now `[tool.uv] required-version` in `pyproject.toml` is the one version: `setup-uv` reads it in every workflow, uv refuses to run with another, and T37.2 holds the image and `uv_build` on it.
 
