@@ -1,4 +1,4 @@
-"""T30.1 to T30.3: the alerts of the monitoring inside the month, in ``ops.alerts`` (D-147,
+"""T30.1 to T30.4: the alerts of the monitoring inside the month, in ``ops.alerts`` (D-147,
 D-149, D-156).
 
 Postgres only, like ``test_monitoring.py``: the reference of the pair is a made-up set of
@@ -192,7 +192,14 @@ def test_the_kinds_of_alert_of_the_code_are_exactly_those_the_database_accepts(
                 "SELECT kind, severity FROM ops.alerts WHERE message = %s", (f"guard {tag}",)
             ).fetchall()
         )
+        # What is delivered is stored with the words of the phone; an info has none (D-268).
+        phone = cursor.execute(
+            "SELECT kind, headline, sentence FROM ops.alerts WHERE message = %s", (f"guard {tag}",)
+        ).fetchall()
     assert found == alerts.KINDS
+    for kind, headline, sentence in phone:
+        delivered = alerts.KINDS[kind] != "info"
+        assert (bool(headline), bool(sentence)) == (delivered, delivered), kind
 
 
 # T34.3

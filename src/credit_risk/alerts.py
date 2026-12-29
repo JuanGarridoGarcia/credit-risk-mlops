@@ -5,7 +5,8 @@ rollback; from F5 a champion the API could not load and a reload notice that did
 reach the API (D-111); from F6 the drift of a prediction, an early warning, a drop of
 real performance and a large level correction of a new LGD (D-149, D-151), decided by
 :mod:`credit_risk.monitoring.alerting`. They are only recorded here; Grafana reads the
-table and sends the warnings and errors on to Telegram (D-147, D-148). A verdict on a
+table and sends the warnings and errors on to Telegram (D-147, D-148), with the plain words
+of :mod:`credit_risk.phone` (D-268). A verdict on a
 registered version, or a monitoring signal of a month, is recorded once, however many
 times its month runs (unique indexes, D-101, D-145).
 """
@@ -18,6 +19,7 @@ from typing import Any, Final
 
 import psycopg
 
+from credit_risk import phone
 from credit_risk.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -75,12 +77,21 @@ class Alert:
 
 def record(alert: Alert, conn: psycopg.Connection[Any] | None = None) -> bool:
     """Write ``alert``; return False when the same verdict was already recorded."""
-    values = {**asdict(alert), "severity": alert.severity, "details": json.dumps(alert.details)}
+    headline, sentence = phone.words(alert)
+    values = {
+        **asdict(alert),
+        "severity": alert.severity,
+        "details": json.dumps(alert.details),
+        "headline": headline,
+        "sentence": sentence,
+    }
     query = """
         INSERT INTO ops.alerts
-            (kind, severity, period, flow, task, model, version, previous, message, details)
+            (kind, severity, period, flow, task, model, version, previous, message, details,
+             headline, sentence)
         VALUES (%(kind)s, %(severity)s, %(period)s, %(flow)s, %(task)s, %(model)s,
-                %(version)s, %(previous)s, %(message)s, %(details)s)
+                %(version)s, %(previous)s, %(message)s, %(details)s,
+                %(headline)s, %(sentence)s)
         ON CONFLICT DO NOTHING
     """
     own = conn is None

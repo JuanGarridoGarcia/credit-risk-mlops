@@ -155,6 +155,7 @@ The question for each entry is not "who did it" but "what was missing in the sys
 | [E-145](#e-145) | 2026-12-22 | F8 | A vulnerability published overnight in LightGBM stopped the images of #100 | Minor |
 | [E-146](#e-146) | 2026-12-22 | F8 | Five more vulnerabilities with no fix stopped the images again, on the run after #101 | Minor |
 | [E-147](#e-147) | 2026-12-22 | F8 | The registry of GitHub answered "unknown blob" again and the images of main were not published | Minor |
+| [E-148](#e-148) | 2026-12-29 | F8 | The alerts reached the phone, but nobody could read them: Grafana's default text | Minor |
 | [E-200](#e-200) | 2026-12-10 | F7b | In CI, T65.5 failed inside the test image: the dashboards were not copied into it | Minor |
 | [E-201](#e-201) | 2026-12-10 | F7b | With the database down the API answered 500 instead of 503: it reads the threshold of the month before saving | Major |
 | [E-202](#e-202) | 2026-12-10 | F7b | The measurement left out loans with no known outcome before deciding the purchases, which changed what each investor bought | Major |
@@ -1639,6 +1640,16 @@ Date: 2026-12-22 · Step: F8, step 8.6 (after PR #103) · Severity: minor (main 
 - **Cause**: the same as in [E-108](#e-108): the registry lost a layer while it was being pushed. PR #103 changed only documents and pictures.
 - **Fix**: the failed job was run again.
 - **Prevention**: [D-267](decisions.md#d-267): the publisher repeats by itself a call to the registry that fails for a reason that passes, up to three times (T22.8). If the registry fails for longer than that, the job still stops and has to be run again by hand.
+
+<a id="e-148"></a>
+### E-148 The alerts reached the phone, but nobody could read them: Grafana's default text
+
+Date: 2026-12-29 · Step: F8, step 8.5 (first session with the bot) · Severity: minor (every alert arrived, on time and once)
+
+- **Symptom**: the four alerts of the session arrived within the minute, each as a long block: `**Firing**` with its asterisks, `Value: A=1, B=1`, every label with its technical name and two links of several lines.
+- **Cause**: the contact point of Telegram had no `message`, so Grafana used its default text, written for engineers. The tests delivered to a webhook and read its labels, never the text a person reads.
+- **Fix**: [D-268](decisions.md#d-268): a headline and one plain sentence, the same for both channels.
+- **Prevention**: T32.4 compares the whole text that Grafana delivers, symbols that Telegram refuses included, and T32.11 checks that the bot sends that same text. How it looks on a phone is seen in the next session in AWS.
 
 <a id="e-200"></a>
 ### E-200 In CI, T65.5 failed inside the test image: the dashboards were not copied into it

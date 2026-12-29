@@ -275,6 +275,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-265](#d-265) | 2026-12-22 | F8 | The gate of Trivy blocks only on findings that have a fixed version | Active (amends [D-135](#d-135), [D-240](#d-240)) |
 | [D-266](#d-266) | 2026-12-22 | F8 | The README is a visual showcase; the commands and the summary of the project have their own documents | Active (amends [D-035](#d-035)) |
 | [D-267](#d-267) | 2026-12-22 | F8 | The publisher repeats a call to the registry that fails for a reason that passes | Active |
+| [D-268](#d-268) | 2026-12-29 | F8 | The message of the phone is a headline and one plain sentence, written by the code beside each alert | Active (amends [D-148](#d-148)) |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -3213,6 +3214,17 @@ Date: 2026-12-22 · Step: F8, step 8.6 ([E-108](errors.md#e-108), [E-147](errors
 - **Alternatives considered**: (B) leave it and run the job again by hand: no code, but the badge of the README stays red for a failure that is not of the project; (C) run the whole job again from the workflow: it would also hide a failure of the smoke test, which must never be tried until it passes.
 - **Why**: repeating these calls is safe, because a push sends the same image and the others only read or move a tag to where it was going. The checks of the publisher do not change: the image pulled back must still be the one tested.
 - **Consequences**: a real outage of the registry still stops the publication, after 25 seconds more. T22.8 covers it.
+
+<a id="d-268"></a>
+### D-268 The message of the phone is a headline and one plain sentence, written by the code beside each alert
+
+Date: 2026-12-29 · Step: F8, step 8.6 ([E-148](errors.md#e-148)) · Status: Active (amends [D-148](#d-148))
+
+- **Context**: Telegram had only been tried with a webhook in its place. The first real messages, in the session of 2026-12-29, were the default text of Grafana: labels, technical names and links of several lines, with its marks of bold shown as asterisks.
+- **Decision**: (A) a headline, the month and one sentence that anyone understands, with its number and its limit, and a short link to the dashboard that explains it. `credit_risk/phone.py` holds the words of every kind that is delivered; `alerts.record` writes them in two new columns of `ops.alerts` (`headline`, `sentence`), and Grafana only puts them together (`grafana/provisioning/alerting/templates.yaml`), the same text for Telegram and for the webhook of the tests.
+- **Alternatives considered**: (B) a headline and a card of values (cohort, term, value, limit): more exact, but it has to be decoded; (C) the technical message without the labels: the least work, and still written for who knows the code. For where the words live: in the template of Grafana, where they could only be tested by reading the template and would need every value as a label.
+- **Why**: an alert is read in two seconds, on a phone, to decide whether to open the dashboard. The exact message, with versions and intervals, stays in the dashboard and in the logs.
+- **Consequences**: a new kind of alert needs its words, or T30.5 fails. An alert is never lost for its words: if they cannot be made, its technical message is sent and the log says so. If Grafana itself cannot read the database, the phone says that. The photos made before the change have the two columns empty, and their alerts are never sent ([D-263](#d-263)).
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle

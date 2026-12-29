@@ -1,0 +1,23 @@
+# The message of the phone (D-268): the headline and the month, one plain sentence, and a
+# short link to the dashboard that explains it. The words are written by the code beside each
+# alert (src/credit_risk/phone.py) and reach here as labels of the rule. Telegram reads it as
+# HTML and refuses a message with a loose "<" or "&", so both are escaped. A message carries
+# one alert (policies.yaml), so the common labels are its labels. Without a headline it is
+# Grafana itself that speaks: its rule could not read the database.
+apiVersion: 1
+
+templates:
+  - orgId: 1
+    name: credit-risk-phone
+    template: |-
+      {{ define "credit_risk.escaped" }}{{ reReplaceAll ">" "&gt;" (reReplaceAll "<" "&lt;" (reReplaceAll "&" "&amp;" .)) }}{{ end }}
+      {{ define "credit_risk.phone" -}}
+      {{ if .CommonLabels.headline -}}
+      {{ if eq .CommonLabels.severity "error" }}🔴{{ else }}🟠{{ end }} <b>{{ template "credit_risk.escaped" .CommonLabels.headline }}</b>{{ if .CommonLabels.month }} · {{ .CommonLabels.month }}{{ end }}
+      {{ template "credit_risk.escaped" .CommonLabels.sentence }}
+      <a href="{{ reReplaceAll "/+d/" "/d/" (printf "%s/d/credit-risk-%s" .ExternalURL .CommonLabels.board) }}">Open the dashboard</a>
+      {{- else -}}
+      🔴 <b>Grafana cannot read the alerts</b>
+      The database did not answer. New alerts may arrive late.
+      {{- end }}
+      {{- end }}
