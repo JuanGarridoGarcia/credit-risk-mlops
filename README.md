@@ -87,7 +87,7 @@ https://github.com/user-attachments/assets/05ec06ca-9733-46fe-a720-13d781a59ec7
 
 <a id="run-it-yourself"></a>
 
-### <picture><source media="(max-width: 600px)" srcset="docs/images/text/6-run-phone.png"><img src="docs/images/text/6-run.png" alt="Run it yourself, no AWS needed. The whole system runs on your own computer, with no AWS account and no access keys. With uv, Docker and make, these commands start it on a small made-up world. They are tested, exactly as written, on every pull request."></picture>
+### <picture><source media="(max-width: 600px)" srcset="docs/images/text/6-run-phone.png"><img src="docs/images/text/6-run.png" alt="Run it yourself, no AWS needed. The whole system runs on your own computer, with no AWS account and no access keys. With uv, Docker and make, these commands start it with made-up loans that the project writes itself, so no data has to be downloaded. The real ones are just below."></picture>
 
 <!-- e2e:start -->
 ```bash
@@ -109,9 +109,9 @@ make replay TO=2012-04
 </p>
 
 <details>
-<summary>On the real file, up to the first trained models</summary>
+<summary>With the real loans of Lending Club, up to the first trained models</summary>
 
-It needs a Kaggle token in `KAGGLE_API_TOKEN`. A clean machine follows these commands on every pull request and checks that every metric comes out the same.
+`make data` downloads the public file from Kaggle, with a free token in `KAGGLE_API_TOKEN`. A clean machine follows these commands, and the ones above, on every pull request, and checks here that every metric comes out the same.
 
 <!-- repro:start -->
 ```bash
