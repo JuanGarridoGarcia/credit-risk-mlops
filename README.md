@@ -30,6 +30,8 @@
 
 <img src="docs/images/architecture.png" alt="Architecture in three parts. CI/CD: pull request, quality gates in GitHub Actions, Docker images and Terraform. AWS: CloudFront and a load balancer in front of the API, the MLflow registry, Grafana, Prefect, the training worker and the clock on ECS Fargate, with RDS PostgreSQL, S3, Secrets Manager and a kill switch. The MLOps loop: new loans, validate, score, decide, monitor, retrain, challenge and deploy.">
 
+<a href="docs/technical.md#step-72-cloud-and-infrastructure-as-code-the-system"><picture><source media="(max-width: 600px)" srcset="docs/images/text/capture-aws-phone.png"><img src="docs/images/text/capture-aws.png" alt="The whole system, running in AWS: the API, the clock, Grafana, MLflow, Prefect and the worker, each one active in Amazon ECS. It is created from code and removed after the demo."></picture></a>
+
 <a href="docs/technical.md#third-pull-request-versioned-images-in-a-registry"><picture><source media="(max-width: 600px)" srcset="docs/images/text/2-path-phone.png"><img src="docs/images/text/2-path.png" alt="From a pull request to the cloud, one path. The images that pass the tests are the ones published and deployed, never built again."></picture></a>
 <a href="docs/technical.md#step-72-cloud-and-infrastructure-as-code-the-system"><picture><source media="(max-width: 600px)" srcset="docs/images/text/2-click-phone.png"><img src="docs/images/text/2-click.png" alt="One click up, one click down. Terraform creates the whole system in AWS and destroys it, and a kill switch turns it off if nobody does."></picture></a>
 <a href="docs/technical.md#7-f5-deployment"><picture><source media="(max-width: 600px)" srcset="docs/images/text/2-live-phone.png"><img src="docs/images/text/2-live.png" alt="New models go live by themselves. A challenger that wins is promoted and the API swaps to it without a restart. One command brings the old one back."></picture></a>
@@ -77,6 +79,11 @@ Both buy the same number of notes each month. The measurement shows only what th
 <a id="it-watches-itself"></a>
 
 ### <picture><source media="(max-width: 600px)" srcset="docs/images/text/5-watch-phone.png"><img src="docs/images/text/5-watch.png" alt="It watches itself. Models get old. The system notices, says so and trains the next one."></picture>
+
+<img src="docs/images/aws-month.gif" alt="A month passes, in a real run in AWS: new loans arrive, every loan gets a score and the best are bought. Then the system loads the news of the month, compares its predictions with what happened, works out what the purchases earn, decides if it needs new models and sets the minimum return of the next month.">
+
+<a href="docs/thresholds.md"><picture><source media="(max-width: 600px)" srcset="docs/images/text/capture-drift-phone.png"><img src="docs/images/text/capture-drift.png" alt="Every month, against its limits. Two panels of Grafana: how much the new predictions differ from the old ones, and the first-year defaults against the expected ones, each with its limit as a dashed line."></picture></a>
+<a href="docs/technical.md#7-f5-deployment"><picture><source media="(max-width: 600px)" srcset="docs/images/text/capture-registry-phone.png"><img src="docs/images/text/capture-registry.png" alt="Every model stays on record. The registry in MLflow: each version with its data, its code and the champion it replaced. Only the champion decides."></picture></a>
 
 <a href="docs/validation_rules.md"><picture><source media="(max-width: 600px)" srcset="docs/images/text/5-data-phone.png"><img src="docs/images/text/5-data.png" alt="Data. Every delivery is checked against a contract before it touches a model."></picture></a>
 <a href="docs/thresholds.md"><picture><source media="(max-width: 600px)" srcset="docs/images/text/5-drift-phone.png"><img src="docs/images/text/5-drift.png" alt="Drift and outcomes. Dashboards follow the inputs, the predictions and the loans that end, and alerts reach a phone."></picture></a>

@@ -276,6 +276,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-266](#d-266) | 2026-12-22 | F8 | The README is a visual showcase; the commands and the summary of the project have their own documents | Active (amends [D-035](#d-035)) |
 | [D-267](#d-267) | 2026-12-22 | F8 | The publisher repeats a call to the registry that fails for a reason that passes | Active |
 | [D-268](#d-268) | 2026-12-29 | F8 | The message of the phone is a headline and one plain sentence, written by the code beside each alert | Active (amends [D-148](#d-148)) |
+| [D-269](#d-269) | 2026-12-29 | F8 | The README shows real captures of a session in AWS, drawn from files of the repository | Active (extends [D-266](#d-266)) |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -3225,6 +3226,17 @@ Date: 2026-12-29 · Step: F8, step 8.6 ([E-148](errors.md#e-148)) · Status: Act
 - **Alternatives considered**: (B) a headline and a card of values (cohort, term, value, limit): more exact, but it has to be decoded; (C) the technical message without the labels: the least work, and still written for who knows the code. For where the words live: in the template of Grafana, where they could only be tested by reading the template and would need every value as a label.
 - **Why**: an alert is read in two seconds, on a phone, to decide whether to open the dashboard. The exact message, with versions and intervals, stays in the dashboard and in the logs.
 - **Consequences**: a new kind of alert needs its words, or T30.5 fails. An alert is never lost for its words: if they cannot be made, its technical message is sent and the log says so. If Grafana itself cannot read the database, the phone says that. The photos made before the change have the two columns empty, and their alerts are never sent ([D-263](#d-263)).
+
+<a id="d-269"></a>
+### D-269 The README shows real captures of a session in AWS, drawn from files of the repository
+
+Date: 2026-12-29 · Step: F8, step 8.6 · Status: Active (extends [D-266](#d-266))
+
+- **Context**: the README said that the system runs in AWS, watches itself and keeps every model on record, and showed it only with drawings. The cloud is on demand ([D-178](#d-178)), so a visitor cannot open it to check.
+- **Decision**: (A) three captures of the session of 2026-12-29, framed like the rest of the README: the services in Amazon ECS under "Deployed, not just trained"; two panels of Grafana and the model registry under "It watches itself". There, an animation goes through one month in Prefect, one step at a time, each with its plain words. The captures are kept cropped in `docs/images/source/captures/`, and `make readme-images` draws the pictures and the animation from them.
+- **Alternatives considered**: (B) the captures as they come, whole: no work, but at the width of a README nobody can read them; (C) the animation cut from the recording of the screen: smoother, but several times heavier, with waits in between and no way to draw it again.
+- **Why**: a capture of the real system proves in seconds what a drawing only claims.
+- **Consequences**: the captures belong to one day and do not follow later changes of the dashboards. The crops leave out the number of the AWS account and the addresses of the session. The panel of the four investors is not shown, as in [D-320](#d-320).
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle
