@@ -31,7 +31,23 @@ body{background:transparent;font-family:Inter;color:#0b2b26}
 .s .ic{background:#fff;width:40px;height:40px}
 .s b{display:block;font-size:16.5px;font-weight:600}
 .s span.u{font-size:13.5px;color:#a9d5c5}
-@media(max-width:600px){.o{padding:20px 20px 22px}
+.iv{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.iv>div{background:#fff;border:1.5px solid #cfe0d8;border-top:6px solid #a9c4bb;border-radius:12px;padding:18px 22px 20px}
+.iv>.y{border-top-color:#0b7a57}
+.iv i{font:700 25px/1 Caveat;color:#d9542f}
+.iv h3{font:700 24px/1.25 Fraunces;margin-top:4px}
+.iv p{font-size:17px;line-height:1.5;color:#3c5a52;margin-top:8px}
+.iv p b,.ft b{color:#0b2b26;font-weight:600}
+.ex{background:#fff;border:1.5px solid #cfe0d8;border-radius:12px;padding:16px 22px 18px;margin-top:16px}
+.ex table{width:100%;border-collapse:collapse;font-size:17px}
+.ex td,.ex th{padding:10px 8px;border-top:1.5px solid #e3efe9;text-align:center;width:27%}
+.ex tr:first-child>*{border-top:0;font:700 21px Fraunces}
+.ex td:first-child,.ex th:first-child{text-align:left;width:46%;padding-left:0}
+.ex .up{color:#0b7a57;font-weight:700}
+.ex .dn{color:#d9542f;font-weight:700}
+.ft{font-size:17px;line-height:1.5;color:#3c5a52;margin-top:16px}
+@media(max-width:600px){.iv{grid-template-columns:1fr}.iv h3{font-size:25px}.iv i{font-size:28px}.iv p,.ft,.ex table{font-size:18.5px}.ex{padding:14px 16px}.ex td,.ex th{padding:10px 4px}
+.o{padding:20px 20px 22px}
 .hd{flex-wrap:wrap;gap:12px}
 .t{font-size:32px;flex:1}
 .n{flex-basis:100%;margin:0;font-size:29px}
@@ -74,6 +90,16 @@ section{margin-bottom:24px}
 <section><div class="o" data-name="4-earn"><div class=hd><div class=c>4</div>
 <div class=t>Does it earn more?</div>
 <div class=n>measured once, rules fixed before</div></div><p class=l><em>Yes.</em> The rival is the grade Lending Club shows every investor for free.</p></div></section>
+<section><div class="o" data-name="4-investors"><div class=iv>
+<div><i>investor 1</i><h3>Goes by the grade</h3><p>Lending Club sorts its loans <b>from A to G</b>. With the same grade, the same risk for everyone, so this investor takes the loan that pays more.</p></div>
+<div class=y><i>investor 2</i><h3>Goes by the system</h3><p>The models look at <b>the person behind the grade</b>: income, debts, credit history. Each loan gets its own risk, and has to pay enough for it.</p></div></div>
+<div class=ex><table><tr><th>Two real loans, both grade C</th><th>Loan A</th><th>Loan B</th></tr>
+<tr><td>Interest it pays</td><td>12.69%</td><td>14.65%</td></tr>
+<tr><td>Risk, going by the grade</td><td>14.3%</td><td>14.3%</td></tr>
+<tr><td>Risk, going by the system</td><td>8.9%</td><td>22.7%</td></tr>
+<tr><td>Who buys it</td><td>investor 2</td><td>investor 1</td></tr>
+<tr><td>What happened to 25&nbsp;$</td><td class=up>earned 4.75&nbsp;$</td><td class=dn>lost 20.46&nbsp;$</td></tr></table></div>
+<p class=ft>One example proves nothing, and the system also gets some wrong. So both invested <b>the same money, every month</b>, in thousands of loans the system had never seen:</p></div></section>
 <section><div class="rr" data-name="4-rules"><div class=r><span class="ic"><svg viewBox="0 0 24 24" stroke="#0b7a57" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z M8.5 12l2.5 2.5 4.5-5"/></svg></span><div class=x><h3>Rules first, result after</h3><p>The period and what counts as winning were written down before looking, and the test was run once. Returns are not adjusted for risk.</p></div><p class=pm>The period and what counts as winning were written down before looking, and the test was run once. Returns are not adjusted for risk.</p><div class="k ">Read the rules</div></div></div></section>
 <section><div class="o" data-name="5-watch"><div class=hd><div class=c>5</div>
 <div class=t>It watches itself</div>

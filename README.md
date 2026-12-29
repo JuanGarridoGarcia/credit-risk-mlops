@@ -60,6 +60,8 @@ https://github.com/user-attachments/assets/05ec06ca-9733-46fe-a720-13d781a59ec7
 
 ### <picture><source media="(max-width: 600px)" srcset="docs/images/text/4-earn-phone.png"><img src="docs/images/text/4-earn.png" alt="Does it earn more? Yes. The rival is the grade Lending Club shows every investor for free."></picture>
 
+<picture><source media="(max-width: 600px)" srcset="docs/images/text/4-investors-phone.png"><img src="docs/images/text/4-investors.png" alt="Two investors. Investor 1 goes by the grade: Lending Club sorts its loans from A to G, and with the same grade, the same risk for everyone, so this investor takes the loan that pays more. Investor 2 goes by the system: the models look at the person behind the grade, and each loan has to pay enough for its own risk. An example with two real loans, both grade C. Loan A pays 12.69%, the system sees a risk of 8.9%, investor 2 buys it and 25 $ earned 4.75 $. Loan B pays 14.65%, the system sees a risk of 22.7%, investor 1 buys it and 25 $ lost 20.46 $. By the grade, both have a risk of 14.3%. One example proves nothing, so both invested the same money, every month, in thousands of loans the system had never seen."></picture>
+
 <img src="docs/images/result.png" alt="Yearly return from February to October 2015: 4.82% buying what the system picks, 3.93% buying by the grade of Lending Club.">
 
 <a href="docs/business_value.md"><picture><source media="(max-width: 600px)" srcset="docs/images/text/4-rules-phone.png"><img src="docs/images/text/4-rules.png" alt="Rules first, result after. The period and what counts as winning were written down before looking, and the test was run once. Returns are not adjusted for risk."></picture></a>
