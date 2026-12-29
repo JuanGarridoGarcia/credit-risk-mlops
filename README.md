@@ -18,6 +18,12 @@
 <a href="docs/technical.md"><img src="docs/images/text/button-technical.png" height="44" alt="Technical document"></a>
 </p>
 
+<a id="the-whole-system"></a>
+
+### <picture><source media="(max-width: 600px)" srcset="docs/images/text/0-video-phone.png"><img src="docs/images/text/0-video.png" alt="The whole system in three minutes. How it decides on a real loan, lives a month in AWS, trains its own models and watches itself. And, at the end, whether it earns more."></picture>
+
+https://github.com/user-attachments/assets/05ec06ca-9733-46fe-a720-13d781a59ec7
+
 <a id="expert-led-ai-built"></a>
 
 ### <picture><source media="(max-width: 600px)" srcset="docs/images/text/1-expert-led-phone.png"><img src="docs/images/text/1-expert-led.png" alt="Expert-led, AI-built"></picture>
@@ -77,8 +83,6 @@ Both buy the same number of notes each month. The measurement shows only what th
 <a id="it-watches-itself"></a>
 
 ### <picture><source media="(max-width: 600px)" srcset="docs/images/text/5-watch-phone.png"><img src="docs/images/text/5-watch.png" alt="It watches itself. Models get old. The system notices, says so and trains the next one."></picture>
-
-https://github.com/user-attachments/assets/05ec06ca-9733-46fe-a720-13d781a59ec7
 
 <a href="docs/validation_rules.md"><picture><source media="(max-width: 600px)" srcset="docs/images/text/5-data-phone.png"><img src="docs/images/text/5-data.png" alt="Data. Every delivery is checked against a contract before it touches a model."></picture></a>
 <a href="docs/thresholds.md"><picture><source media="(max-width: 600px)" srcset="docs/images/text/5-drift-phone.png"><img src="docs/images/text/5-drift.png" alt="Drift and outcomes. Dashboards follow the inputs, the predictions and the loans that end, and alerts reach a phone."></picture></a>
