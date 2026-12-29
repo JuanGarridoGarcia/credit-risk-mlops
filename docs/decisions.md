@@ -276,7 +276,7 @@ Rules: a decision is never deleted or rewritten. If it changes, a new decision s
 | [D-266](#d-266) | 2026-12-22 | F8 | The README is a visual showcase; the commands and the summary of the project have their own documents | Active (amends [D-035](#d-035)) |
 | [D-267](#d-267) | 2026-12-22 | F8 | The publisher repeats a call to the registry that fails for a reason that passes | Active |
 | [D-268](#d-268) | 2026-12-29 | F8 | The message of the phone is a headline and one plain sentence, written by the code beside each alert | Active (amends [D-148](#d-148)) |
-| [D-269](#d-269) | 2026-12-29 | F8 | The README shows real captures of a session in AWS, drawn from files of the repository | Active (extends [D-266](#d-266)) |
+| [D-269](#d-269) | 2026-12-29 | F8 | The README says first that the system runs with no AWS, and apart, that the one in AWS is private | Active (extends [D-266](#d-266)) |
 | [D-300](#d-300) | 2026-12-10 | F7b | The business value is measured on a ladder of four investors: random, grade, model, oracle | Active |
 | [D-301](#d-301) | 2026-12-10 | F7b | The business value is given in dollars on 100,000 $ and as an annual return | Active |
 | [D-302](#d-302) | 2026-12-10 | F7b | Every investor buys exactly K notes a month | Active |
@@ -3228,15 +3228,15 @@ Date: 2026-12-29 · Step: F8, step 8.6 ([E-148](errors.md#e-148)) · Status: Act
 - **Consequences**: a new kind of alert needs its words, or T30.5 fails. An alert is never lost for its words: if they cannot be made, its technical message is sent and the log says so. If Grafana itself cannot read the database, the phone says that. The photos made before the change have the two columns empty, and their alerts are never sent ([D-263](#d-263)).
 
 <a id="d-269"></a>
-### D-269 The README shows real captures of a session in AWS, drawn from files of the repository
+### D-269 The README says first that the system runs with no AWS, and apart, that the one in AWS is private
 
 Date: 2026-12-29 · Step: F8, step 8.6 · Status: Active (extends [D-266](#d-266))
 
-- **Context**: the README said that the system runs in AWS, watches itself and keeps every model on record, and showed it only with drawings. The cloud is on demand ([D-178](#d-178)), so a visitor cannot open it to check.
-- **Decision**: (A) three captures of the session of 2026-12-29, framed like the rest of the README: the services in Amazon ECS under "Deployed, not just trained"; two panels of Grafana and the model registry under "It watches itself". There, an animation goes through one month in Prefect, one step at a time, each with its plain words. The captures are kept cropped in `docs/images/source/captures/`, and `make readme-images` draws the pictures and the animation from them.
-- **Alternatives considered**: (B) the captures as they come, whole: no work, but at the width of a README nobody can read them; (C) the animation cut from the recording of the screen: smoother, but several times heavier, with waits in between and no way to draw it again.
-- **Why**: a capture of the real system proves in seconds what a drawing only claims.
-- **Consequences**: the captures belong to one day and do not follow later changes of the dashboards. The crops leave out the number of the AWS account and the addresses of the session. The panel of the four investors is not shown, as in [D-320](#d-320).
+- **Context**: "Run it yourself" came after several sections about AWS and did not say where its commands run. It could be read as if they needed access to the AWS account of the project, which nobody else has.
+- **Decision**: (A) the section opens saying that the whole system runs on the reader's own computer, with no AWS account and no access keys, and says that the links to `localhost` open once it is running. A row of its own says that the system in AWS is private and off most of the time ([D-178](#d-178)), and how to ask for a live session.
+- **Alternatives considered**: (B) remove the section and leave the commands to [`docs/running.md`](running.md): shorter, but it hides that anyone can run the project, which few portfolios offer and every pull request proves (T38.3).
+- **Why**: a reader decides in seconds whether to try it, and must not take a private account for a requirement.
+- **Consequences**: only words change: the commands of the block and the tests that read them stay as they were.
 
 <a id="d-300"></a>
 ### D-300 The business value is measured on a ladder of four investors: random, grade, model, oracle

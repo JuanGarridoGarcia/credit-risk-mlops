@@ -2,8 +2,7 @@
 
 GitHub shows no font of its own choice in a README, so its text is drawn: edit the HTML here,
 run ``make readme-images``, and copy the new words to the ``alt`` of the picture in README.md.
-The logos are from Simple Icons 13.21 (CC0). ``captures/`` holds real captures of a session in AWS,
-cropped.
+The logos are from Simple Icons 13.21 (CC0).
 """
 
 import functools
@@ -120,33 +119,16 @@ def drawings(browser: Browser) -> None:
         save(png, IMAGES / f"{name}.png", rounded=True, dithering=dithering)
 
 
-def month(browser: Browser) -> None:
-    """The animation: a month of the system in AWS, one step at a time."""
-    page = page_of(browser, WIDE, 520, 1)
-    page.goto((SOURCE / "month.html").as_uri(), wait_until="networkidle")
-    frames, times = [], []
-    for step in range(page.evaluate("STEPS.length")):
-        times.append(page.evaluate("k => show(k)", step))
-        frames.append(Image.open(BytesIO(page.screenshot())).convert("RGB"))
-    every = Image.new("RGB", (WIDE, 520 * len(frames)))
-    for position, frame in enumerate(frames):
-        every.paste(frame, (0, 520 * position))
-    palette = every.quantize(128, Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
-    first, *rest = [frame.quantize(palette=palette, dither=Image.Dither.NONE) for frame in frames]
-    path = IMAGES / "aws-month.gif"
-    first.save(path, save_all=True, append_images=rest, duration=times, loop=0, optimize=True)
-
-
-def pieces(browser: Browser, source: str) -> None:
-    """Every piece of a page, wide and for phones."""
+def text(browser: Browser) -> None:
+    """Every piece of text, wide and for phones."""
     for width, suffix in ((WIDE, ""), (PHONE, "-phone")):
         page = page_of(browser, width, 800, 2)
-        page.goto((SOURCE / source).as_uri(), wait_until="networkidle")
+        page.goto((SOURCE / "text.html").as_uri(), wait_until="networkidle")
         # One at a time at the top of the page: further down, half pixels blur the edges.
         page.add_style_tag(content="section { display: none } section.on { display: block }")
         show = "(e, on) => e.closest('section').classList.toggle('on', on)"
-        names = "[data-name]" if width == WIDE else "[data-name]:not([data-wide])"
-        for piece in page.locator(names).all():
+        pieces = "[data-name]" if width == WIDE else "[data-name]:not([data-wide])"
+        for piece in page.locator(pieces).all():
             name = piece.get_attribute("data-name")
             piece.evaluate(show, True)
             save(piece.screenshot(omit_background=True), IMAGES / "text" / f"{name}{suffix}.png")
@@ -160,9 +142,7 @@ def main() -> None:
         screens(browser, url)
         what_if(browser, url)
         drawings(browser)
-        month(browser)
-        pieces(browser, "text.html")
-        pieces(browser, "captures.html")
+        text(browser)
         browser.close()
 
 
