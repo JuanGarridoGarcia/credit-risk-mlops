@@ -18,6 +18,12 @@
 <a href="docs/technical.md"><img src="docs/images/text/button-technical.png" height="44" alt="Technical document"></a>
 </p>
 
+<a id="the-whole-system"></a>
+
+### <picture><source media="(max-width: 600px)" srcset="docs/images/text/0-video-phone.png"><img src="docs/images/text/0-video.png" alt="The whole system in three minutes. How it decides on a real loan, lives a month in AWS, trains its own models and watches itself. And, at the end, whether it earns more."></picture>
+
+https://github.com/user-attachments/assets/05ec06ca-9733-46fe-a720-13d781a59ec7
+
 <a id="expert-led-ai-built"></a>
 
 ### <picture><source media="(max-width: 600px)" srcset="docs/images/text/1-expert-led-phone.png"><img src="docs/images/text/1-expert-led.png" alt="Expert-led, AI-built"></picture>
@@ -34,7 +40,7 @@
 <a href="docs/technical.md#step-72-cloud-and-infrastructure-as-code-the-system"><picture><source media="(max-width: 600px)" srcset="docs/images/text/2-click-phone.png"><img src="docs/images/text/2-click.png" alt="One click up, one click down. Terraform creates the whole system in AWS and destroys it, and a kill switch turns it off if nobody does."></picture></a>
 <a href="docs/technical.md#7-f5-deployment"><picture><source media="(max-width: 600px)" srcset="docs/images/text/2-live-phone.png"><img src="docs/images/text/2-live.png" alt="New models go live by themselves. A challenger that wins is promoted and the API swaps to it without a restart. One command brings the old one back."></picture></a>
 <a href="docs/technical.md#step-72-cloud-and-infrastructure-as-code-the-base-of-the-account"><picture><source media="(max-width: 600px)" srcset="docs/images/text/2-keys-phone.png"><img src="docs/images/text/2-keys.png" alt="No access keys, anywhere. GitHub enters AWS with OpenID Connect, and each service holds only the permissions it needs."></picture></a>
-<a href="#run-it-yourself"><picture><source media="(max-width: 600px)" srcset="docs/images/text/2-laptop-phone.png"><img src="docs/images/text/2-laptop.png" alt="Same code on a laptop. The system in the cloud is the one you can start with docker compose in a few minutes."></picture></a>
+<a href="#run-it-yourself"><picture><source media="(max-width: 600px)" srcset="docs/images/text/2-laptop-phone.png"><img src="docs/images/text/2-laptop.png" alt="Same code on a laptop. The whole system also starts on your computer with docker compose, with no AWS account."></picture></a>
 
 <a id="see-it-decide"></a>
 
@@ -53,6 +59,8 @@
 <a id="does-it-earn-more"></a>
 
 ### <picture><source media="(max-width: 600px)" srcset="docs/images/text/4-earn-phone.png"><img src="docs/images/text/4-earn.png" alt="Does it earn more? Yes. The rival is the grade Lending Club shows every investor for free."></picture>
+
+<picture><source media="(max-width: 600px)" srcset="docs/images/text/4-investors-phone.png"><img src="docs/images/text/4-investors.png" alt="Two investors. Investor 1 goes by the grade: Lending Club sorts its loans from A to G, and with the same grade, the same risk for everyone, so this investor takes the loan that pays more. Investor 2 goes by the system: the models look at the person behind the grade, and each loan has to pay enough for its own risk. An example with two real loans, both grade C. Loan A pays 12.69%, the system sees a risk of 8.9%, investor 2 buys it and 25 $ earned 4.75 $. Loan B pays 14.65%, the system sees a risk of 22.7%, investor 1 buys it and 25 $ lost 20.46 $. By the grade, both have a risk of 14.3%. One example proves nothing, so both invested the same money, every month, in thousands of loans the system had never seen."></picture>
 
 <img src="docs/images/result.png" alt="Yearly return from February to October 2015: 4.82% buying what the system picks, 3.93% buying by the grade of Lending Club.">
 
@@ -85,7 +93,7 @@ Both buy the same number of notes each month. The measurement shows only what th
 
 <a id="run-it-yourself"></a>
 
-### <picture><source media="(max-width: 600px)" srcset="docs/images/text/6-run-phone.png"><img src="docs/images/text/6-run.png" alt="Run it yourself. With uv, Docker and make, on a small made-up world. These commands, exactly as written, are tested on every pull request."></picture>
+### <picture><source media="(max-width: 600px)" srcset="docs/images/text/6-run-phone.png"><img src="docs/images/text/6-run.png" alt="Run it yourself, no AWS needed. The whole system runs on your own computer, with no AWS account and no access keys. With uv, Docker and make, these commands start it with made-up loans that the project writes itself, so no data has to be downloaded. The real ones are just below."></picture>
 
 <!-- e2e:start -->
 ```bash
@@ -97,6 +105,8 @@ make replay TO=2012-04
 ```
 <!-- e2e:end -->
 
+<picture><source media="(max-width: 600px)" srcset="docs/images/text/6-open-phone.png"><img src="docs/images/text/6-open.png" alt="Once it is running, everything opens in your browser, on your own computer:"></picture>
+
 <p align="center">
 <a href="http://localhost:8000/docs"><img src="docs/images/text/6-api.png" width="24.3%" alt="API at localhost:8000/docs"></a>
 <a href="http://localhost:5000"><img src="docs/images/text/6-mlflow.png" width="24.3%" alt="MLflow at localhost:5000"></a>
@@ -105,9 +115,9 @@ make replay TO=2012-04
 </p>
 
 <details>
-<summary>On the real file, up to the first trained models</summary>
+<summary>With the real loans of Lending Club, up to the first trained models</summary>
 
-It needs a Kaggle token in `KAGGLE_API_TOKEN`. A clean machine follows these commands on every pull request and checks that every metric comes out the same.
+`make data` downloads the public file from Kaggle, with a free token in `KAGGLE_API_TOKEN`. A clean machine follows these commands, and the ones above, on every pull request, and checks here that every metric comes out the same.
 
 <!-- repro:start -->
 ```bash
@@ -121,7 +131,8 @@ make replay TO=2014-01
 
 </details>
 
-<a href="docs/running.md"><picture><source media="(max-width: 600px)" srcset="docs/images/text/6-all-phone.png"><img src="docs/images/text/6-all.png" alt="Every command, and AWS. What to install, the real file, the published images, the phone alerts and the guide of AWS."></picture></a>
+<a href="https://www.linkedin.com/in/juan-garrido-garc%C3%ADa-phd/"><picture><source media="(max-width: 600px)" srcset="docs/images/text/6-aws-phone.png"><img src="docs/images/text/6-aws.png" alt="And the one in AWS? It is private and off most of the time. A live session opens it, with the training runs, the registry, the dashboards and the alerts. Ask for a live session."></picture></a>
+<a href="docs/running.md"><picture><source media="(max-width: 600px)" srcset="docs/images/text/6-all-phone.png"><img src="docs/images/text/6-all.png" alt="Every command. What to install, the real file, the published images, the phone alerts and how AWS is set up."></picture></a>
 
 <a id="honest-limits"></a>
 
