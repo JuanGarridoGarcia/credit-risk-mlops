@@ -15,6 +15,7 @@ import threading
 import time
 import uuid
 from collections.abc import Iterator
+from datetime import date
 from typing import Any, ClassVar
 
 import httpx
@@ -23,6 +24,7 @@ import pytest
 from psycopg import errors
 from pydantic import SecretStr
 
+from credit_risk.alerts import Alert, record
 from credit_risk.monitoring import grafana
 from credit_risk.settings import Settings
 
@@ -35,6 +37,8 @@ DASHBOARDS = {
     "credit-risk-system", "credit-risk-data", "credit-risk-model", "credit-risk-business",
     "credit-risk-api",
 }  # fmt: skip
+#: What both channels send: the template of the phone (D-268).
+PHONE = '{{ template "credit_risk.phone" . }}'
 #: How long a new alert may take to reach the receiver (T32.4).
 DELIVERY_SECONDS = 120
 #: Evaluations of the rule after the first delivery during which nothing must repeat.
@@ -212,16 +216,21 @@ def test_a_new_warning_reaches_the_channel_once(
 ) -> None:
     tag = uuid.uuid4().hex[:8]
     with psycopg.connect(settings.postgres_conninfo(), autocommit=True) as conn:
+        # Written by the code of the system, words of the phone included. The task has what
+        # Telegram would refuse in a message: a loose "<" and "&".
+        found = (
+            Alert(
+                "task_killed", f"test of delivery {tag}", period=date(2015, 3, 1),
+                task="a<b & c", version=tag,
+            ),
+            Alert("rejected", f"test of delivery {tag} info", version=tag),
+        )  # fmt: skip
+        assert all(record(alert, conn) for alert in found)
         warning, info = (
             conn.execute(
-                "INSERT INTO ops.alerts (kind, severity, period, message, details)"
-                " VALUES (%s, %s, '2015-03-01', %s, %s) RETURNING alert_id",
-                (kind, severity, f"test of delivery {tag} {kind}", json.dumps(details)),
+                "SELECT alert_id FROM ops.alerts WHERE message = %s", (alert.message,)
             ).fetchone()[0]  # type: ignore[index]
-            for kind, severity, details in (
-                ("early_warning", "warning", {"signal": f"test-{tag}"}),
-                ("rejected", "info", {}),
-            )
+            for alert in found
         )
         # As the alerts a photo brings: raised within the last 7 days, but before this
         # database started (D-263).
@@ -238,9 +247,19 @@ def test_a_new_warning_reaches_the_channel_once(
                 assert time.monotonic() < deadline, "the warning never reached the channel"
                 time.sleep(1)
             (sent,) = _sent(receiver, warning)
-            assert sent["labels"]["kind"] == "early_warning"
-            assert sent["labels"]["severity"] == "warning"
+            assert sent["labels"]["kind"] == "task_killed"
+            assert sent["labels"]["severity"] == "error"
             assert f"test of delivery {tag}" in sent["annotations"]["summary"]
+            # The whole text of the phone (D-268): nothing else, no label, one short link.
+            (text,) = [
+                message["message"] for message in receiver if _sent([message], warning)
+            ]  # fmt: skip
+            assert text == (
+                "🔴 <b>A step died</b> · Mar 2015\n"
+                'The step "a&lt;b &amp; c" stopped without saying why: it ran out of memory, or'
+                " its container was stopped.\n"
+                f'<a href="{_url()}/d/credit-risk-system">Open the dashboard</a>'
+            )
             time.sleep(QUIET_SECONDS)  # three more evaluations of the rule
             assert len(_sent(receiver, warning)) == 1, "sent once, not at every evaluation"
             assert _sent(receiver, info) == [], "an info is only shown, never sent"
@@ -259,8 +278,9 @@ def test_without_telegram_grafana_starts_and_the_other_channel_works(
     with _admin() as client:
         assert client.get("/api/health").status_code == 200
         points = client.get("/api/v1/provisioning/contact-points").json()
-        types = {p["type"] for p in points if p["name"] == "credit-risk"}
-        assert types == {"webhook"}, "no Telegram without its secrets"
+        ours = [p for p in points if p["name"] == "credit-risk"]
+        assert {p["type"] for p in ours} == {"webhook"}, "no Telegram without its secrets"
+        assert ours[0]["settings"]["message"] == PHONE
         found = {d["uid"] for d in client.get("/api/search", params={"type": "dash-db"}).json()}
         assert found >= DASHBOARDS
     assert receiver is not None  # the delivery itself: T32.4, in this same state
@@ -289,6 +309,10 @@ def test_with_the_bot_grafana_sends_to_its_chat_and_never_writes_its_token(
             assert bot["type"] == "telegram"
             assert bot["settings"]["chatid"] == "42"
             assert bot["disableResolveMessage"] is True
+            # The text that T32.4 reads, sent as HTML and with no preview of its link.
+            assert bot["settings"]["message"] == PHONE
+            assert bot["settings"]["parse_mode"] == "HTML"
+            assert bot["settings"]["disable_web_page_preview"] is True
             assert token not in json.dumps(points)
             # It tries to send: with a bot that does not exist, or with no way out, it
             # fails and says so, and even then the token is not in what it writes.

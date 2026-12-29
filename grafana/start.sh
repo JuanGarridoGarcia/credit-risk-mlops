@@ -3,12 +3,14 @@
 # hands over to the image's own start. The file is written inside the container only,
 # never in the repository, so the token is never in git. Telegram when its token and
 # chat are set; a webhook when GRAFANA_WEBHOOK_URL is set (the tests' receiver, T32.4).
-# With neither, Grafana starts without a channel and without the policy: the dashboards
-# work the same.
+# Both send the same text, that of templates.yaml (D-268), so what the tests read is what
+# the phone shows. With neither, Grafana starts without a channel and without the policy:
+# the dashboards work the same.
 set -eu
 target=/etc/grafana/provisioning/alerting
 mkdir -p "$target"
 cp /etc/grafana/alerting/rules.yaml "$target/rules.yaml"
+cp /etc/grafana/alerting/templates.yaml "$target/templates.yaml"
 receivers=""
 if [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_ID:-}" ]; then
   receivers="$receivers
@@ -17,7 +19,10 @@ if [ -n "${TELEGRAM_BOT_TOKEN:-}" ] && [ -n "${TELEGRAM_CHAT_ID:-}" ]; then
         disableResolveMessage: true
         settings:
           bottoken: '${TELEGRAM_BOT_TOKEN}'
-          chatid: '${TELEGRAM_CHAT_ID}'"
+          chatid: '${TELEGRAM_CHAT_ID}'
+          parse_mode: HTML
+          disable_web_page_preview: true
+          message: '{{ template \"credit_risk.phone\" . }}'"
 fi
 if [ -n "${GRAFANA_WEBHOOK_URL:-}" ]; then
   receivers="$receivers
@@ -26,7 +31,8 @@ if [ -n "${GRAFANA_WEBHOOK_URL:-}" ]; then
         disableResolveMessage: true
         settings:
           url: '${GRAFANA_WEBHOOK_URL}'
-          httpMethod: POST"
+          httpMethod: POST
+          message: '{{ template \"credit_risk.phone\" . }}'"
 fi
 # Grafana keeps what it provisioned in its database (the volume): a channel no longer
 # set is deleted explicitly, or it would stay from an earlier start.
