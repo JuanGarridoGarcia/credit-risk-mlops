@@ -78,6 +78,8 @@ Both buy the same number of notes each month. The measurement shows only what th
 
 ### <picture><source media="(max-width: 600px)" srcset="docs/images/text/5-watch-phone.png"><img src="docs/images/text/5-watch.png" alt="It watches itself. Models get old. The system notices, says so and trains the next one."></picture>
 
+https://github.com/user-attachments/assets/05ec06ca-9733-46fe-a720-13d781a59ec7
+
 <a href="docs/validation_rules.md"><picture><source media="(max-width: 600px)" srcset="docs/images/text/5-data-phone.png"><img src="docs/images/text/5-data.png" alt="Data. Every delivery is checked against a contract before it touches a model."></picture></a>
 <a href="docs/thresholds.md"><picture><source media="(max-width: 600px)" srcset="docs/images/text/5-drift-phone.png"><img src="docs/images/text/5-drift.png" alt="Drift and outcomes. Dashboards follow the inputs, the predictions and the loans that end, and alerts reach a phone."></picture></a>
 <a href="docs/technical.md#step-63-retraining-on-alerts-and-the-level-of-the-pd"><picture><source media="(max-width: 600px)" srcset="docs/images/text/5-retrain-phone.png"><img src="docs/images/text/5-retrain.png" alt="Retraining. Every quarter, or sooner when real outcomes show the champion is missing."></picture></a>
