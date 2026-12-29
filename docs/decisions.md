@@ -3234,7 +3234,7 @@ Date: 2026-12-29 · Step: F8, step 8.6 · Status: Active (extends [D-266](#d-266
 
 - **Context**: "Run it yourself" came after several sections about AWS and did not say where its commands run. It could be read as if they needed access to the AWS account of the project, which nobody else has.
 - **Decision**: (A) the section opens saying that the whole system runs on the reader's own computer, with no AWS account and no access keys, and says that the links to `localhost` open once it is running. A row of its own says that the system in AWS is private and off most of the time ([D-178](#d-178)), and how to ask for a live session.
-- **Alternatives considered**: (B) remove the section and leave the commands to [`docs/running.md`](running.md): shorter, but it hides that anyone can run the project, which few portfolios offer and every pull request proves (T38.3).
+- **Alternatives considered**: (B) remove the section and leave the commands to [`docs/running.md`](running.md): shorter, but it hides that anyone can run the project, which every pull request proves (T38.3).
 - **Why**: a reader decides in seconds whether to try it, and must not take a private account for a requirement.
 - **Consequences**: only words change: the commands of the block and the tests that read them stay as they were.
 
