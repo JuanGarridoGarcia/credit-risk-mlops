@@ -75,7 +75,7 @@ Status of every step of the playbook. Updated in every pull request.
 | | 8.6 The README | Done | #103 | [D-266](decisions.md#d-266): a visual showcase, with the commands in `docs/running.md` and the summary in `docs/overview.md`; its pictures drawn by `make readme-images`; every mention of a decision or an error is a link; no test changed |
 | | 8.6 The publisher tries again | Done | #104 | [D-267](decisions.md#d-267), [E-147](errors.md#e-147): a failure of the registry that passes by itself no longer leaves main without images; test T22.8 |
 | | 8.6 The message of the phone | Done | #105 | [D-268](decisions.md#d-268), [E-148](errors.md#e-148): a headline and one plain sentence for every alert that is delivered; tests T30.5 new, and T30.4, T32.4, T32.5, T32.11 changed |
-| | 8.6 The video, and what runs without AWS | In review | #106 | The video of the whole system, at the top of the README. [D-269](decisions.md#d-269): the README says that its commands need no AWS, and that the system in AWS is private and opened on request; no test changes |
+| | 8.6 The video, and what runs without AWS | Done | #106 | The video of the whole system, at the top of the README. [D-269](decisions.md#d-269): the README says that its commands need no AWS, and that the system in AWS is private and opened on request; no test changes |
 
 ---
 
