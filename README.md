@@ -7,7 +7,6 @@
 <a href="https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/workflows/aws-up.yml"><img src="https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/workflows/aws-up.yml/badge.svg?branch=main" alt="AWS up"></a>
 <a href="https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/workflows/aws-down.yml"><img src="https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/workflows/aws-down.yml/badge.svg?branch=main" alt="AWS down"></a>
 <a href="https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/workflows/infra-drift.yml"><img src="https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/workflows/infra-drift.yml/badge.svg?branch=main" alt="Infrastructure drift"></a>
-<a href="https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/workflows/notebooks.yml"><img src="https://github.com/JuanGarridoGarcia/credit-risk-mlops/actions/workflows/notebooks.yml/badge.svg?branch=main" alt="Notebooks"></a>
 </p>
 
 <p align="center">
